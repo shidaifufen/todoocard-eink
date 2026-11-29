@@ -24,11 +24,13 @@ internal object DomesticMedia {
             "tracks" -> Request(music + "api/song/detail/?ids=" + Uri.encode("[" + ids("ids") + "]"), music)
             "lyrics" -> Request(music + "api/song/lyric?lv=-1&id=" + ids("id").also { require(',' !in it) }, music)
             "shows" -> Request(shows + "j/subject_suggest?cat=1002&q=" + Uri.encode(query()), shows)
+            "wmdb" -> Request("https://api.wmdb.tv/api/v1/movie/search?q="+Uri.encode(query())+"&limit=20&skip=0&lang=Cn","https://www.wmdb.tv/")
             "books" -> Request(books + "j/subject_suggest?q=" + Uri.encode(query()), books)
             "image" -> {
                 val address = requireNotNull(uri.getQueryParameter("url"))
                 when {
                     songImage.matches(address) -> Request(address.substringBefore('?') + "?param=600y600", music, true)
+                    address.matches(Regex("https://img\\.wmdb\\.tv/movie/poster/[A-Za-z0-9_.-]+")) -> Request(address,"https://www.wmdb.tv/",true)
                     showImage.matches(address) -> Request(address, shows, true)
                     bookImage.matches(address) -> Request(address.replace("/subject/s/", "/subject/l/"), books, true)
                     else -> error("Unsupported artwork address")

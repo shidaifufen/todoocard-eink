@@ -95,6 +95,7 @@ private val pages = mapOf(
     "/online/index.html" to "text/html",
     "/online/ui.js" to "text/javascript",
     "/online/sources.js" to "text/javascript",
+    "/online/providers.js" to "text/javascript",
     "/online/china-holidays.js" to "text/javascript",
     "/online/holidays-cn/2026.json" to "application/json",
     "/online/holidays-cn/2027.json" to "application/json",
@@ -120,6 +121,7 @@ internal class OnlineBridge(
     private val onLyrics: (String) -> Unit,
     private val onError: (String) -> Unit,
     private val editor: String = "null",
+    private val onProvider: (String,String)->Unit = {_,_->},
 ) {
     @JavascriptInterface
     fun card(category: String, png: String, itemId: String, source: String) {
@@ -128,6 +130,8 @@ internal class OnlineBridge(
     }
     @JavascriptInterface
     fun initialEditor(): String = editor
+    @JavascriptInterface
+    fun provider(key: String, id: String) { onProvider(key,id) }
     @JavascriptInterface
     fun error(message: String) = onError(message.take(160))
 
@@ -154,7 +158,7 @@ private fun onlineWebView(
     settings.domStorageEnabled = true
     settings.allowFileAccess = false
     settings.allowContentAccess = false
-    addJavascriptInterface(OnlineBridge(onCard, onHeight, onLyrics, onError, editor), "TodooScene")
+    addJavascriptInterface(OnlineBridge({category,png,id,source->ApiSources.rememberEditor(ctx,category,source);onCard(category,png,id,source)}, onHeight, onLyrics, onError, editor) {key,id->ApiSources.select(ctx,key,id)}, "TodooScene")
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = true
 
@@ -195,7 +199,7 @@ private fun WebView.closeScene() {
     destroy()
 }
 
-private fun sceneUrl(scheduled: Boolean = false, category: String? = null): String {
+private fun sceneUrl(ctx: Context, scheduled: Boolean = false, category: String? = null): String {
     val presets = JSONObject().apply {
         PhotoEdit.Preset.entries.forEach { preset ->
             val tone = PlanStore.photoPreset(preset)
@@ -208,6 +212,7 @@ private fun sceneUrl(scheduled: Boolean = false, category: String? = null): Stri
         }
     }
     return android.net.Uri.parse("$LOCAL/online/index.html").buildUpon()
+        .appendQueryParameter("providers",ApiSources.snapshot(ctx).toString())
         .appendQueryParameter("scheduled", if (scheduled) "1" else "0")
         .apply { if (category != null) appendQueryParameter("category", category) }
         .appendQueryParameter("presets", presets.toString())
@@ -298,7 +303,7 @@ internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String
                         }, editor = editorSource ?: "null")
                     addView(view, FrameLayout.LayoutParams(-1, -1))
                     browser = view
-                    view.loadUrl(sceneUrl(category = category))
+                    view.loadUrl(sceneUrl(ctx,category = category))
                 }
             },
             onReset = null,
@@ -370,7 +375,7 @@ private suspend fun fetchRandomOnlineCard(ctx: Context, category: String, exclud
                                 fail("在线卡片渲染进程已退出")
                             })
                             browser.set(view)
-                            if (result.isActive) view.loadUrl(sceneUrl(scheduled = true))
+                            if (result.isActive) view.loadUrl(sceneUrl(ctx,scheduled = true))
                             else browser.getAndSet(null)?.closeScene()
                         } catch (error: Exception) { fail(error.message ?: "在线卡片初始化失败") }
                     }

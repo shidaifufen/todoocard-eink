@@ -37,15 +37,15 @@ object HistoryToday {
     suspend fun update(ctx: Context, force: Boolean, today: LocalDate = LocalDate.now()): Event =
         withContext(Dispatchers.IO) { requests.withLock {
             val p = prefs(ctx)
-            val sameDay = p.getString("date", null) == today.toString()
+            val preferred=ApiSources.preference(ctx,"history")
+            val sameDay = p.getString("date", null) == today.toString() && p.getString("preferred","auto")==preferred
             val stored = if (sameDay) decode(p.getString("events", null), today.toString()) else emptyList()
             val events = if (stored.isNotEmpty()) stored else {
                 val month = "%02d".format(java.util.Locale.ROOT, today.monthValue)
                 val url = "https://baike.baidu.com/cms/home/eventsOnHistory/$month.json"
-                val chinese = runCatching { parseEvents(ContentData.getJson(url, 2 * 1024 * 1024), today) }
-                chinese.getOrNull().orEmpty().ifEmpty {
-                    val fallback = "https://byabbe.se/on-this-day/${today.monthValue}/${today.dayOfMonth}/events.json"
-                    parseWikipedia(ContentData.getJson(fallback), today)
+                ApiSources.fetch(ctx,"history") { provider ->
+                    if(provider=="baike")parseEvents(ContentData.getJson(url,2*1024*1024),today)
+                    else parseWikipedia(ContentData.getJson("https://byabbe.se/on-this-day/${today.monthValue}/${today.dayOfMonth}/events.json"),today)
                 }
             }
             check(events.isNotEmpty()) { "历史上的今天暂无事件" }
@@ -64,7 +64,7 @@ object HistoryToday {
                     .put("description", it.description).put("source", it.source))
             }
             p.edit().putString("date", today.toString()).putString("events", json.toString())
-                .putInt("index", index).apply()
+                .putInt("index", index).putString("preferred",preferred).apply()
             events[index]
         } }
 

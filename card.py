@@ -203,6 +203,12 @@ class CardService:
 
     def save_cfg(self, patch: dict) -> dict:
         cur = dict(self.cfg)
+        if "api_preferences" in patch:
+            selected=dict(cur.get("api_preferences") or {})
+            for key,value in (patch.get("api_preferences") or {}).items():
+                if key in online_scene.provider_catalog() and value in {"auto", *(row[0] for row in online_scene.provider_catalog()[key])}:
+                    selected[key]=value
+            cur["api_preferences"]=selected
         if "intervals" in patch:
             cur["intervals"] = [
                 {**job, "kinds": kinds, "kind": kinds[0]}
@@ -1532,7 +1538,7 @@ class CardService:
         """按模板出图，返回 (路径, 展示名)。"""
         if kind in online_scene.CATEGORIES:
             saved = self.cards_dir / f"{kind}.png"
-            online_scene.draw(kind).save(saved)
+            online_scene.draw(kind,(self.cfg.get("api_preferences") or {}).get(kind.removeprefix("online_"),"auto")).save(saved)
             return saved, TEMPLATES[kind]
         if kind == "online":
             saved = self.cards_dir / "online.png"
@@ -1887,6 +1893,8 @@ class CardService:
                     if isinstance(_rssi, int) and _rssi < -75:
                         msg += f"（信号 {_rssi} dBm 偏弱，把卡片拿近或插上充电再试）"
                     _LOGGER.warning("土豆片发送失败 kind=%s 原始输出:\n%s", kind, out_text[:1200])
+                if kind in online_scene.CATEGORIES and (source_notice := online_scene.provider_notice(kind)):
+                    msg += " · " + source_notice
                 entry = {"ts": int(time.time()), "kind": kind, "file": label, "img": _img_name,
                          "ok": ok, "seconds": res.get("seconds", 0), "message": msg}
                 if not ok and requeue and _retryable(out_text):
@@ -2223,6 +2231,7 @@ class CardService:
             "ai_prompt": self.cfg.get("ai_prompt", ""),
             "ai_last": self._ai_last or {},
             "templates": TEMPLATES,
+            "api_preferences": self.cfg.get("api_preferences") or {},
             "image_tone": image_tone.settings(self.cfg.get("image_tone")),
             "countdowns": self.cfg.get("countdowns") or [],
             "quote": self.daily_quote(),

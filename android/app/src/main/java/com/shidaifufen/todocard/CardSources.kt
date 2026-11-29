@@ -99,7 +99,7 @@ object CardSources {
                     "poem" -> nextPoem(ctx).let { result.copy(poemTitle = it.title,
                         poemBy = listOf(it.dynasty, it.author).filter(String::isNotBlank).joinToString(" · "),
                         poemLines = it.lines, poemNote = it.note) }
-                    else -> WeatherData.refresh(result)
+                    else -> WeatherData.refresh(result,ctx)
                 }
                 currentCoroutineContext().ensureActive()
                 if (!online()) return card
@@ -114,7 +114,7 @@ object CardSources {
 
     suspend fun nextQuote(ctx: Context): ContentData.Quote {
         repeat(6) {
-            val quote = ContentData.quote()
+            val quote = ContentData.quote(ctx)
             if (ContentOptions.claim(ctx, "quote", quote.text)) {
                 return quote
             }
@@ -124,7 +124,7 @@ object CardSources {
 
     suspend fun nextPoem(ctx: Context): ContentData.Poem {
         repeat(6) {
-            val poem = ContentData.poem()
+            val poem = ContentData.poem(ctx)
             val identity = poem.title + poem.author
             if (ContentOptions.claim(ctx, "poem", identity)) {
                 return poem

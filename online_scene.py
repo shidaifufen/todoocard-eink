@@ -135,7 +135,7 @@ def draw_domestic(kind):
     raise ValueError("备用来源暂无可用的封面")
 
 
-def draw(kind):
+def draw_legacy(kind, allow_domestic=True):
     mode = kind.removeprefix("online_")
     if mode in INFORMATION_COLORS:
         title, subtitle, rows, source = information_fields(mode)
@@ -146,7 +146,9 @@ def draw(kind):
         try:
             entries = chart(mode)
         except (OSError, ValueError):
-            return draw_domestic(kind)
+            if allow_domestic:
+                return draw_domestic(kind)
+            raise
         keys = [entry["im:name"]["label"] for entry in entries]
     elif mode == "english":
         if "english_phrases" not in cache:
@@ -177,7 +179,7 @@ def draw(kind):
             continue
         recent[kind].append(title)
         return image
-    if mode in ("music", "movie"):
+    if mode in ("music", "movie") and allow_domestic:
         return draw_domestic(kind)
     raise ValueError("暂时无法生成此类别的在线卡片")
 
@@ -446,5 +448,186 @@ def phrase_card(title, entry):
             text(painter, value, text_x, y + body_offset + row * step, size, text_width)
         y += height
     painter.rectangle((0, 741, W, H), fill="black")
-    text(painter, "土豆片英语词条", x, 756, 20, width, "white")
+    text(painter, entry.get("source", "土豆片英语词条"), x, 756, 20, width, "white")
     return render.snap_palette(image)
+
+
+# The portable desktop scheduler uses the same saved interface preference as its page.
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FetchTimeout
+from threading import BoundedSemaphore, Event
+_provider_workers = ThreadPoolExecutor(max_workers=4, thread_name_prefix="todocard-source")
+_provider_slots = BoundedSemaphore(4)
+provider_info = {}
+
+
+def provider_catalog():
+    return json.loads((dictionary_dir / "provider-catalog.json").read_text(encoding="utf-8"))
+
+
+def provider_notice(kind):
+    info = provider_info.get(kind, {})
+    if not info.get("fallback"):
+        return ""
+    return "备用接口：" + info["name"] + "（" + "；".join(f["name"] + "：" + f["message"] for f in info["failures"]) + "）"
+
+
+def draw(kind, preferred="auto", *, per_provider=7.0, total=16.5):
+    mode = kind.removeprefix("online_")
+    choices = provider_catalog().get(mode, [])
+    if not choices:
+        return draw_legacy(kind)
+    if preferred != "auto" and preferred not in {row[0] for row in choices}:
+        raise ValueError("接口选项无效")
+    first = "apple" if mode == "movie" and preferred == "auto" else preferred
+    order = [row for row in choices if row[0] == first] + [row for row in choices if row[0] != first]
+    failures, deadline = [], time.monotonic() + total
+    for source_id, name in order:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        abandoned = Event()
+        future = None
+        try:
+            if not _provider_slots.acquire(blocking=False):
+                raise ValueError("联网请求仍在释放，请稍后重试")
+            try:
+                future = _provider_workers.submit(draw_provider, kind, source_id)
+            except BaseException:
+                _provider_slots.release()
+                raise
+            def release(done, cancelled=abandoned):
+                _provider_slots.release()
+                if cancelled.is_set():
+                    try:
+                        result = done.result()
+                        if hasattr(result, "close"):
+                            result.close()
+                    except Exception:
+                        pass
+            future.add_done_callback(release)
+            value = future.result(timeout=min(per_provider, remaining))
+            provider_info[kind] = dict(id=source_id, name=name, requested=preferred, fallback=bool(failures), failures=failures)
+            return value
+        except Exception as error:
+            abandoned.set()
+            failures.append(dict(id=source_id, name=name, message="连接超时" if isinstance(error, FetchTimeout) else str(error)[:160]))
+    provider_info[kind] = dict(requested=preferred, failures=failures)
+    raise ValueError("可用接口均获取失败：" + "；".join(f["name"] + "：" + f["message"] for f in failures))
+
+
+def _poster(kind, candidates, referer=None):
+    eligible = [row for row in candidates if row[0] not in recent[kind]] or candidates
+    for title, year, image in random.sample(eligible, min(3, len(eligible))):
+        try:
+            result = art_card("movie", title, {}, image, str(year or ""), referer)
+            recent[kind].append(title)
+            return result
+        except (OSError, ValueError):
+            pass
+    raise ValueError("暂无可用封面")
+
+
+def draw_provider(kind, provider):
+    mode = kind.removeprefix("online_")
+    if provider == "netease" or provider == "douban":
+        return draw_domestic(kind)
+    if provider == "apple":
+        return draw_legacy(kind, allow_domestic=False)
+    if provider == "wmdb":
+        query=random.choice(("灌篮高手","葬送的芙莉莲","海贼王")) if mode=="manga" else random.choice(("繁花","漫长的季节","请回答1988")) if mode=="series" else random.choice(("流浪地球","哪吒之魔童闹海","星际穿越"))
+        data=feed("https://api.wmdb.tv/api/v1/movie/search?"+urlencode(dict(q=query,limit=20,skip=0,lang="Cn")))
+        rows=[]
+        for row in data.get("data",[]):
+            item=next((v for v in row.get("data",[]) if v.get("lang")=="Cn"),None) or next(iter(row.get("data",[])),{})
+            series=row.get("type") in ("TVSeries","TV") or (row.get("episodes") or 0)>0
+            if mode=="manga":
+                if not re.search("动画|動漫|动漫|animation|anime",item.get("genre", ""),re.I):continue
+            elif series!=(mode=="series"):continue
+            art=item.get("poster", "")
+            if art.startswith("https://img.wmdb.tv/movie/poster/"):
+                rows.append((item.get("name") or row.get("originalName"),row.get("year", ""),art))
+        return _poster(kind,rows,"https://www.wmdb.tv/")
+    if mode in ("movie", "series"):
+        query = random.choice(SHOWS if mode == "series" else ("Dune", "Interstellar", "Inception", "The Matrix"))
+        rows = []
+        if provider == "cinemeta":
+            values = feed("https://v3-cinemeta.strem.io/catalog/" + mode + "/top/search=" + urlencode({"q": query})[2:] + ".json").get("metas", [])
+            for row in values:
+                imdb = row.get("imdb_id") or row.get("id", "")
+                if row.get("type") == mode and re.fullmatch(r"tt\d{7,10}", imdb) and row.get("name"):
+                    rows.append((row["name"], str(row.get("releaseInfo", ""))[:4], "https://images.metahub.space/poster/medium/" + imdb + "/img"))
+        elif provider == "tvmaze":
+            for row in feed("https://api.tvmaze.com/search/shows?" + urlencode({"q": query})):
+                show = row.get("show", {})
+                art = (show.get("image") or {}).get("original", "")
+                if art.startswith("https://static.tvmaze.com/uploads/"):
+                    rows.append((show.get("name", ""), (show.get("premiered") or "")[:4], art))
+        elif provider == "wikipedia":
+            data = feed("https://en.wikipedia.org/w/api.php?" + urlencode(dict(action="query", generator="search", gsrsearch=query+" film", gsrlimit=12, prop="pageimages|description", pilicense="any", pithumbsize=650, format="json")))
+            for row in data.get("query", {}).get("pages", {}).values():
+                art = row.get("thumbnail", {})
+                if art.get("source", "").startswith("https://upload.wikimedia.org/") and art.get("height", 0) > art.get("width", 0)*1.12:
+                    rows.append((row["title"], "", art["source"]))
+        return _poster(kind, rows)
+    if mode == "manga" and provider == "anilist":
+        query = random.choice(("Slam Dunk", "One Piece", "Sousou no Frieren", "Naruto"))
+        body = json.dumps({"query":"query($term:String!){Page(perPage:15){media(search:$term,type:MANGA,isAdult:false){id format title{english native romaji} startDate{year} coverImage{large}}}}", "variables":{"term":query}}).encode()
+        request = Request("https://graphql.anilist.co", data=body, headers={"Content-Type":"application/json", "User-Agent":"TodooCard"})
+        with urlopen(request, timeout=6) as response:
+            data = json.loads(response.read(1024*1024))
+        rows = []
+        for row in data.get("data", {}).get("Page", {}).get("media", []):
+            art = (row.get("coverImage") or {}).get("large", "")
+            if row.get("format") != "NOVEL" and art.startswith("https://s4.anilist.co/file/anilistcdn/media/manga/"):
+                title = row.get("title") or {}
+                rows.append((title.get("english") or title.get("native") or title.get("romaji"), (row.get("startDate") or {}).get("year"), art))
+        return _poster(kind, rows)
+    if mode == "english":
+        if provider == "phrases":
+            return draw_legacy(kind)
+        word = random.choice(("breakthrough", "resilience", "perspective"))
+        if provider == "dictionary":
+            data = feed("https://api.dictionaryapi.dev/api/v2/entries/en/"+word)
+            meanings = [definition for row in data for meaning in row.get("meanings", []) for definition in meaning.get("definitions", []) if definition.get("definition")]
+            if not meanings:
+                raise ValueError("没有可用释义")
+            entry = dict(type="英语词条", senses=[["此接口提供英文释义", row["definition"]] for row in meanings[:3]], example=next((r.get("example") for r in meanings if r.get("example")), ""), translation="", note="暂无中文用法解析", source="Free Dictionary / Wiktionary")
+            return phrase_card(word, entry)
+        words = feed("https://api.datamuse.com/words?"+urlencode(dict(sp=random.choice(("get *","take *","look *")),md="d",max=45)))
+        choices = [r for r in words if " " in r.get("word", "") and r.get("defs")]
+        if not choices:
+            raise ValueError("没有可用短语")
+        entry = random.choice(choices)
+        return phrase_card(entry["word"], dict(type="英语短语",senses=[["此接口提供英文释义",d.split("\t")[-1]] for d in entry["defs"][:3]],example="",translation="",note="暂无中文用法解析",source="Datamuse / Wiktionary"))
+    if mode == "holidays":
+        return _mainland_holiday(provider)
+    raise ValueError("此接口暂时没有可用内容")
+
+
+def _mainland_holiday(provider):
+    today = date.today()
+    days = []
+    for year in (today.year, today.year+1):
+        try:
+            data = feed(f"https://timor.tech/api/holiday/year/{year}" if provider == "timor" else f"https://shidaifufen.github.io/todoocard-eink/holidays-cn/{year}.json")
+            entries = data.get("days") if provider == "official" else [dict(date=r["date"],name=r["name"],isOffDay=r["holiday"]) for r in data.get("holiday",{}).values()]
+            days.extend(r for r in entries or [] if r.get("isOffDay") is True)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    if not days:
+        raise ValueError("已公布的中国内地假期暂时不可用")
+    ordered = sorted(days,key=lambda r:r["date"])
+    periods = []
+    for row in ordered:
+        at=date.fromisoformat(row["date"])
+        name="春节" if re.fullmatch(r"除夕|初[一二三四五六七八九十]+",row["name"]) else row["name"].replace("调休", "")
+        if periods and periods[-1]["name"]==name and (at-periods[-1]["end"]).days==1:
+            periods[-1].update(end=at,length=periods[-1]["length"]+1)
+        else:
+            periods.append(dict(name=name,start=at,end=at,length=1))
+    periods=[r for r in periods if r["end"]>=today]
+    if not periods:
+        raise ValueError("暂无未来已公布假期")
+    next_day=max(0,(periods[0]["start"]-today).days)
+    rows=[(r["name"]+f" · {r['length']}天",r["start"].strftime("%m-%d")+f" · {max(0,(r['start']-today).days)}天后") for r in periods[:4]]
+    return information_card("holidays",f"还有 {next_day} 天" if next_day else "正在放假","中国内地",rows,"Timor · 已公布假期" if provider=="timor" else "国务院办公厅假期安排")

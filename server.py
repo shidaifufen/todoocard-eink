@@ -52,7 +52,7 @@ async def domestic_media(request):
     books = "https://book.douban.com/"
     referer = music
     image = action == "image"
-    if action in {"music", "shows", "books"}:
+    if action in {"music", "shows", "books", "wmdb"}:
         query = request.query.get("q", "").strip()
         if not 1 <= len(query) <= 100:
             raise web.HTTPBadRequest()
@@ -61,6 +61,9 @@ async def domestic_media(request):
         elif action == "shows":
             referer = shows
             url = shows + "j/subject_suggest?" + urlencode({"cat": 1002, "q": query})
+        elif action == "wmdb":
+            referer = "https://www.wmdb.tv/"
+            url = "https://api.wmdb.tv/api/v1/movie/search?" + urlencode({"q":query,"limit":20,"skip":0,"lang":"Cn"})
         else:
             referer = books
             url = books + "j/subject_suggest?" + urlencode({"q": query})
@@ -78,6 +81,8 @@ async def domestic_media(request):
         url = request.query.get("url", "")
         if re.fullmatch(r"https://p\d+\.music\.126\.net/[A-Za-z0-9_=-]+/\d+\.jpg", url, re.ASCII):
             url += "?param=600y600"
+        elif re.fullmatch(r"https://img\.wmdb\.tv/movie/poster/[A-Za-z0-9_.-]+",url,re.ASCII):
+            referer = "https://www.wmdb.tv/"
         elif re.fullmatch(r"https://img\d+\.doubanio\.com/view/photo/s_ratio_poster/public/p\d+\.jpg", url, re.ASCII):
             referer = shows
         elif re.fullmatch(r"https://img\d+\.doubanio\.com/view/subject/[sl]/public/s\d+\.jpg", url, re.ASCII):
@@ -110,10 +115,10 @@ def build_app(svc) -> web.Application:
     app = web.Application()
     app.router.add_get("/", index)
     app.router.add_get("/card.html", index)
-    app.router.add_get(r"/online/media/{action:music|tracks|lyrics|shows|books|image}", domestic_media)
+    app.router.add_get(r"/online/media/{action:music|tracks|lyrics|shows|books|wmdb|image}", domestic_media)
     app.router.add_get(r"/{name:online/idiom-dictionary-[1-8]\.json\.gz}", idiom_dictionary)
     app.router.add_get(r"/{name:scenes\.html|layout-ui\.js}", page)
-    app.router.add_get(r"/{name:online/(?:index\.html|ui\.js|render\.js|sources\.js|tone\.js|controls\.css|english-phrases\.json)}", page)
+    app.router.add_get(r"/{name:online/(?:index\.html|ui\.js|render\.js|sources\.js|providers\.js|tone\.js|controls\.css|english-phrases\.json)}", page)
     for method, path, handler in card.make_routes():
         app.router.add_route(method, path, handler)
     app["svc"] = svc

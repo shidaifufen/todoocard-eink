@@ -46,20 +46,11 @@ object WeatherData {
         }
     }
 
-    suspend fun load(place: Place, card: Render.Card): Render.Card = withContext(Dispatchers.IO) {
-        try {
-            DomesticWeather.load(place, card)
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            throw cancelled
-        } catch (primary: Exception) {
-            try {
-                openMeteo(place, card)
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (domestic: Exception) {
-                throw IllegalStateException("腾讯天气：${primary.message}，Open-Meteo：${domestic.message}", primary)
-            }
-        }
+    suspend fun load(place: Place, card: Render.Card, ctx: android.content.Context? = null): Render.Card = withContext(Dispatchers.IO) {
+        val choices=listOf(ApiSources.Choice("domestic","腾讯天气"),ApiSources.Choice("openmeteo","Open-Meteo"))
+        ApiSources.ordered(choices,ctx?.let { ApiSources.preference(it,"weather") }?:"auto", { provider ->
+            if(provider=="domestic") DomesticWeather.load(place,card) else openMeteo(place,card)
+        }) { info -> ctx?.let { ApiSources.remember(it,"weather",info) } }
     }
 
     private suspend fun openMeteo(place: Place, card: Render.Card): Render.Card = supervisorScope {
@@ -122,17 +113,17 @@ object WeatherData {
         )
     }
 
-    suspend fun refresh(card: Render.Card): Render.Card {
+    suspend fun refresh(card: Render.Card, ctx: android.content.Context? = null): Render.Card {
         if (card.weatherAuto || card.weatherLatitude.isBlank() || card.weatherLongitude.isBlank())
-            return automatic(card)
-        return load(Place(card.weatherCity, card.weatherLatitude.toDouble(), card.weatherLongitude.toDouble()), card)
+            return automatic(card,ctx)
+        return load(Place(card.weatherCity, card.weatherLatitude.toDouble(), card.weatherLongitude.toDouble()), card,ctx)
     }
 
     /** 按当前网络出口估算城市，无需填写城市和申请定位权限。用户可随时改为指定城市。 */
-    suspend fun automatic(card: Render.Card): Render.Card = withContext(Dispatchers.IO) {
+    suspend fun automatic(card: Render.Card, ctx: android.content.Context? = null): Render.Card = withContext(Dispatchers.IO) {
         // 已解析城市继续用其坐标，避免每次刷新重复串行定位和城市搜索。
         if (card.weatherLatitude.toDoubleOrNull() != null && card.weatherLongitude.toDoubleOrNull() != null)
-            return@withContext load(Place(card.weatherCity, card.weatherLatitude.toDouble(), card.weatherLongitude.toDouble()), card).copy(weatherAuto = true)
+            return@withContext load(Place(card.weatherCity, card.weatherLatitude.toDouble(), card.weatherLongitude.toDouble()), card,ctx).copy(weatherAuto = true)
         val location = runCatching {
             json("https://ipwho.is/?lang=zh").also {
                 check(it.optBoolean("success", false)) { "网络城市接口暂不可用" }
@@ -140,7 +131,7 @@ object WeatherData {
         }.getOrElse { json("https://ipapi.co/json/") }
         check(location.has("latitude") && location.has("longitude")) { "无法获取网络所在城市，请手动选择城市" }
         val city = location.optString("city").ifBlank { "网络所在城市" }
-        load(Place(city, location.getDouble("latitude"), location.getDouble("longitude")), card)
+        load(Place(city, location.getDouble("latitude"), location.getDouble("longitude")), card,ctx)
             .copy(weatherAuto = true)
     }
 

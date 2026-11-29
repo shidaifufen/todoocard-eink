@@ -1,3 +1,4 @@
+import {optionsFor,preferredFor,usageText} from '../../shared/providers.js';
 import {fetchBoard,isLive,sidebar,moveCard,withDeadline} from '../../lib/boards.js';
 import {cloudContent,publicImage} from '../../shared/miniplatform.js';
 import * as templates from '../../shared/templates.js';
@@ -41,7 +42,7 @@ Page({
     nav:'cards', cards, sceneKinds:scenes, planCards, presets, adjustmentFields, blockTypes,
     kind:'summary', title:'每日总结', ready:false, busy:false, fetching:false, status:'', progress:0,
     searchCards:'',sorting:false,addingCards:false,cloudManager:false,cloudTab:'catalog',catalog:[],catalogQuery:'',
-    fieldEditor:false,boardFields:[],storageInfo:null,
+    fieldEditor:false,boardFields:[],storageInfo:null,providerRows:[],
     drawer:false, editor:false, layoutEditor:false, photoControls:false, historyItem:null,
     artworkPrompt:'',artworkBusy:false,
     scene:'music', sceneTitle:'音乐封面', sceneResults:[], sceneItem:null, lyrics:[], lyricRows:[], lyricStart:-1, lyricEnd:-1,
@@ -71,6 +72,7 @@ Page({
       lyricStart:this.state.sceneItem?.start ?? -1,
       lyricEnd:this.state.sceneItem?.end ?? -1, lyricMode:this.state.sceneItem?.mode || 'cover',
     });
+    this.updateProviderRows();
   },
   onReady() {
     wx.createSelectorQuery().in(this).select('#screen').fields({node:true}).exec(results => {
@@ -101,11 +103,46 @@ Page({
     })), history, layoutName:layout?.name || '内置版式', layoutVersions:layouts,
       device, photoPreset,scenePreset, autoLayout,lookupCity,city,online,caption,captionSize,elementSpacing:this.state.elementSpacing,textSnap:this.state.textSnap,
       captionFields:captionFields || {},scale,spacing, ai, layoutLink});
+    this.updateProviderRows();
   },
   commit(patch, updateView = true) {
+    if(patch.providerUsage)patch={...patch,providerUsage:{...this.state.providerUsage,...patch.providerUsage}};
     Object.assign(this.state,patch);
     save(this.state);
     if (updateView) this.applyView();
+  },
+  providerKeys(kind=this.data.kind) {
+    if(kind==='online'||kind.startsWith('scene:'))return [this.data.scene];
+    if(kind==='summary')return ['weather','quote'];
+    const board=this.board(kind);
+    if(board)return [...new Set(board.pack.templates[board.kind].sources||[])];
+    if(kind==='weather2'||kind==='custom'&&this.state.customBlocks?.includes('weather'))return ['weather'];
+    if(['weather','quote','poem'].includes(kind))return [kind];
+    return [];
+  },
+  updateProviderRows() {
+    const names={weather:'天气接口',quote:'句子接口',poem:'诗词接口',history:'历史接口',holidays:'中国内地接口',english:'词条来源'};
+    const online=this.data.kind==='online'||this.data.kind.startsWith('scene:');
+    const rows=this.providerKeys().filter(key=>!(key==='holidays'&&this.data.query?.trim()&&!/^(中国|中国内地|中国大陆|内地|大陆|cn|china)$/i.test(this.data.query.trim()))).map(key=>{
+      const options=optionsFor(key),id=preferredFor(this.state,key),index=Math.max(0,options.findIndex(o=>o.id===id));
+      const info=online?this.data.sceneItem?.kind===key?this.data.sceneItem.requestProvider:null:this.state.providerUsage?.[key];
+      return {key,label:names[key]||'封面接口',options,index,selectedName:options[index]?.name||'自动选择',used:usageText(info)};
+    }).filter(row=>row.options.length>2);
+    this.setData({providerRows:rows});
+  },
+  chooseProvider({detail,currentTarget:{dataset:{key}}}) {
+    const selected=optionsFor(key)[Number(detail.value)];if(!selected)return;
+    this.sceneSequence++;this.feedSequence++;
+    const cached=this.state.sceneCache?.[key];
+    this.commit({providerPreferences:{...this.state.providerPreferences,[key]:selected.id},
+      updated:{...this.state.updated,[key]:0,...(['weather','quote'].includes(key)?{summary:0}:{})},
+      ...(cached?{sceneCache:{...this.state.sceneCache,[key]:{...cached,savedAt:0}}}:{})});
+    this.setData({sceneResults:[],status:'首选已设为'+selected.name+'；刷新时生效，失败会自动尝试备用接口'});
+  },
+  providerNotice(kind,scene) {
+    const infos=kind==='online'||kind.startsWith('scene:')?[(scene||this.data.sceneItem)?.requestProvider]:
+      this.providerKeys(kind).map(key=>this.state.providerUsage?.[key]);
+    return infos.filter(info=>info?.fallback).map(usageText).join(' · ');
   },
   kindName(id) {return id.startsWith('board:')?(this.state.boards||[]).find(b=>b.id===id.slice(6))?.pack.name||'已移除看板':cardName(id);},
   board(id=this.data.kind) {return id.startsWith('board:')?(this.state.boards||[]).find(b=>b.id===id.slice(6)):null;},
@@ -166,7 +203,7 @@ Page({
       if (requestId === this.feedSequence && this.state.city === originalCity) {
         this.commit({...patch,updated:{...this.state.updated,[key]:Date.now()}});
         this.redraw();
-        if (!quiet) this.setData({status:'内容已更新'});
+        if (!quiet) this.setData({status:['内容已更新',this.providerNotice(this.data.kind)].filter(Boolean).join(' · ')});
       }
     } catch (error) {
       if (!quiet) this.setData({status:message(error) + ' · 保留现有内容'});
@@ -265,7 +302,7 @@ Page({
     }
     const current=resolved;
     for(const source of current.pack.templates[current.kind].sources||[]) {
-      if(['weather','quote','poem','history'].includes(source))Object.assign(patch,await refreshContent(source,this.state));
+      if(['weather','quote','poem','history'].includes(source)){const next=await refreshContent(source,this.state);Object.assign(patch,{...next,providerUsage:{...patch.providerUsage,...next.providerUsage}});}
     }
     const result={...patch,boards:this.state.boards.map(b=>b.id===board.id?resolved:b)};
     if(commit)this.commit(result);return result;
@@ -346,6 +383,7 @@ Page({
       const category=id.slice(6),saved=this.state.sceneCache?.[category];
       this.setData({scene:category,sceneTitle:kinds[category].name,sceneItem:saved||null,lyrics:saved?.lyrics||[],lyricRows:lyricRows(saved?.lyrics||[]),lyricMode:saved?.mode||'cover',lyricStart:saved?.start??-1,lyricEnd:saved?.end??-1});
     }
+    this.updateProviderRows();
     this.redraw();
     if(refresh)this.autoRefresh();
   },
@@ -633,9 +671,9 @@ Page({
     const saved=this.state.sceneCache?.[id];
     this.setData({scene:id,sceneTitle:kinds[id].name,sceneResults:[],sceneItem:saved||null,lyrics:saved?.lyrics||[],lyricRows:lyricRows(saved?.lyrics||[]),lyricStart:saved?.start??-1,lyricEnd:saved?.end??-1,lyricMode:saved?.mode||'cover',query:'',status:'',
       tone:presetTone(this.state,this.state.scenePreset),sceneLoading:false});
-    this.redraw();
+    this.updateProviderRows();this.redraw();
   },
-  queryInput({detail}) { this.setData({query:detail.value}); },
+  queryInput({detail}) { this.setData({query:detail.value});this.updateProviderRows(); },
   searchScene() { return this.loadSceneResults(false); },
   randomScene() { return this.loadSceneResults(true); },
   async pickScene(kind, items) {
@@ -653,10 +691,10 @@ Page({
     const kind=this.data.scene;
     this.setData({sceneLoading:true,status:''});
     try {
-      const items=await withDeadline(random ? randomItems(kind) : findItems(kind,this.data.query),18000);
+      const items=await withDeadline(random ? randomItems(kind,preferredFor(this.state,kind)) : findItems(kind,this.data.query,preferredFor(this.state,kind)),18000);
       if (seq !== this.sceneSequence) return;
       if (random || kinds[kind].action) {const item=await this.pickScene(kind,items);if(seq===this.sceneSequence)this.showScene(item);}
-      else this.setData({sceneResults:items.slice(0,30),status:items.length ? '' : '未找到相关结果'});
+      else this.setData({sceneResults:items.slice(0,30),status:items.length ? (items[0]?.requestProvider?.fallback?usageText(items[0].requestProvider):'') : '未找到相关结果'});
     } catch (error) { if (seq === this.sceneSequence) this.setData({status:message(error)}); }
     finally { if (seq === this.sceneSequence) this.setData({sceneLoading:false}); }
   },
@@ -665,8 +703,8 @@ Page({
     if (item) this.showScene({...item,kind:this.data.scene});
   },
   showScene(item) {
-    this.setData({sceneItem:item,sceneResults:[],lyrics:[],lyricRows:[],lyricMode:'cover',lyricStart:-1,lyricEnd:-1,status:''});
-    this.saveScene();
+    this.setData({sceneItem:item,sceneResults:[],lyrics:[],lyricRows:[],lyricMode:'cover',lyricStart:-1,lyricEnd:-1,status:item.requestProvider?.fallback?usageText(item.requestProvider):''});
+    this.updateProviderRows();this.saveScene();
     this.redraw();
   },
   saveScene() {
@@ -759,7 +797,7 @@ Page({
       }
       if (kind.startsWith('scene:') && !options.scene && !options.replay) {
         const category=kind.slice(6);
-        options.scene=await this.pickScene(category,await randomItems(category));
+        options.scene=await this.pickScene(category,await randomItems(category,preferredFor(this.state,category)));
       }
       if (options.scheduled && kind === 'bing' && !options.replay) {
         options.photo=await fetchArtwork(kind,this.state).catch(() => this.imageCard(kind));
@@ -777,7 +815,7 @@ Page({
       const result=await push(this.state.device,payload,status=>this.setData({status}),
         progress=>this.setData({progress:Math.round(progress*100)}));
       confirmed=result.acked;
-      detail=confirmed ? '已收到显影确认' : '数据已写入，等待显影超时';
+      detail=[confirmed ? '已收到显影确认' : '数据已写入，等待显影超时',this.providerNotice(kind,options.scene)].filter(Boolean).join(' · ');
     } catch (error) { detail=message(error); }
     finally {
       if (wx.setKeepScreenOn) wx.setKeepScreenOn({keepScreenOn:false,fail() {}});
@@ -851,7 +889,7 @@ Page({
             const started=Date.now();
             try {
               const patch=await withDeadline((async()=>{
-                if(candidate.startsWith('scene:'))return {scene:await this.pickScene(candidate.slice(6),await randomItems(candidate.slice(6)))};
+                if(candidate.startsWith('scene:'))return {scene:await this.pickScene(candidate.slice(6),await randomItems(candidate.slice(6),preferredFor(this.state,candidate.slice(6))))};
                 if(this.board(candidate))return {content:await this.updateBoard(this.board(candidate),{commit:false})};
                 if(this.state.online&&this.canRefresh(candidate))return {content:await refreshContent(this.feedKind(candidate),this.state,{strict:true})};
                 return {};

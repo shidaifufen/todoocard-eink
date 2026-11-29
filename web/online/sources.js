@@ -1,3 +1,4 @@
+import {catalog as providerCatalog,tryProviders} from './providers.js';
 import { chinaDate, normalizeCalendar, buildChinaHolidayItem } from './china-holidays.js';
 const endpoints = {
   apple: 'https://itunes.apple.com',
@@ -19,7 +20,7 @@ export const kinds = {
   music: { name: '音乐封面', placeholder: '歌名、歌手或专辑' },
   movie: { name: '电影海报', placeholder: '简体、繁体或英文片名' },
   series: { name: '电视剧海报', placeholder: '例如 繁花、漫长的季节、Sherlock' },
-  manga: { name: '漫画封面', placeholder: '例如 灌篮高手、葬送的芙莉莲、One Piece' },
+  manga: { name: '动漫 / 漫画', placeholder: '例如 灌篮高手、葬送的芙莉莲、One Piece' },
   english: { name: '英语短语', placeholder: '例如 catch on、look forward to、放弃' },
   idiom: { name: '成语词条', placeholder: '例如 持之以恒，或搜索拼音' },
   rates: { name: '汇率速览', placeholder: '例如 USD、人民币，或 USD HKD', action: '更新汇率' },
@@ -198,27 +199,24 @@ async function seriesPosters(query) {
   return shows.filter(show => show.artwork).map(show => ({ ...show, id: 'series:' + show.id }));
 }
 
+async function doubanBooks(query) {
+  const books = await json(mediaUrl('books', { q: query }), undefined, 6500);
+  return unique(books.flatMap(book => {
+    if (!/^\d+$/.test(book.id) || !book.title || !book.pic) return [];
+    return [{ id: 'manga:douban:' + book.id, title: book.title, by: book.author_name, year: book.year,
+      artwork: mediaUrl('image', { url: book.pic }), source: '豆瓣读书' }];
+  }));
+}
 async function mangaCovers(query) {
-  if (hasMediaBackend()) {
-    const books = await json(mediaUrl('books', { q: query }), undefined, 6500).catch(() => []);
-    const matches = unique(books.flatMap(book => {
-      if (!/^\d+$/.test(book.id) || !book.title || !book.pic) return [];
-      return [{ id: 'manga:douban:' + book.id, title: book.title, by: book.author_name, year: book.year,
-        artwork: mediaUrl('image', { url: book.pic }), source: '豆瓣读书' }];
-    }));
-    if (matches.length) return matches;
-  }
+  const books=await doubanBooks(query).catch(()=>[]);if(books.length)return books;
+  return anilistManga(query);
+}
+async function anilistManga(query) {
   const search = mangaAliases.get(query) || query;
-  const response = await fetch('https://graphql.anilist.co', {
-    method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(8000),
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      query: 'query($term:String!){Page(perPage:15){media(search:$term,type:MANGA,isAdult:false,sort:SEARCH_MATCH){id format title{english native romaji} startDate{year} coverImage{large}}}}',
-      variables: { term: search },
-    }),
-  });
-  if (!response.ok) throw new Error('漫画检索服务暂时不可用');
-  const results = (await response.json()).data?.Page?.media;
+  const results = (await readJSON('https://graphql.anilist.co', {timeout:6500,method:'POST',body:JSON.stringify({
+    query:'query($term:String!){Page(perPage:15){media(search:$term,type:MANGA,isAdult:false,sort:SEARCH_MATCH){id format title{english native romaji} startDate{year} coverImage{large}}}}',
+    variables:{term:search}
+  })})).data?.Page?.media;
   if (!Array.isArray(results)) throw new Error('漫画检索服务返回的数据无效');
   return results.flatMap(manga => {
     const title = clean(manga.title?.english || manga.title?.native || manga.title?.romaji);
@@ -406,7 +404,7 @@ function localDay() {
   return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
-async function mainlandHolidays() {
+async function mainlandHolidays(provider) {
   const today = chinaDate();
   const year = Number(today.slice(0, 4));
   const calendars = await Promise.all([year, year + 1].map(async y => {
@@ -416,7 +414,8 @@ async function mainlandHolidays() {
       new URL('./holidays-cn/' + y + '.json', import.meta.url).href,
       'https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/' + y + '.json',
     ];
-    for (const address of sources) {
+    const addresses=provider==='timor'?sources.slice(0,1):provider==='official'?sources.slice(1):sources;
+    for (const address of addresses) {
       try { return normalizeCalendar(await json(address, 256 * 1024, 4500), y); }
       catch { /* use only published dates, never estimate missing years */ }
     }
@@ -482,7 +481,7 @@ async function television(query, includeArtwork = false) {
   }).filter(Boolean).slice(0, 15);
 }
 
-export async function findItems(kind, query) {
+async function findLegacy(kind, query) {
   query = clean(query).slice(0, 100);
   if (kind === 'rates') return rates(query);
   if (kind === 'holidays') return holidays(query);
@@ -501,7 +500,7 @@ export async function findItems(kind, query) {
 }
 
 const randomIndex = length => Math.floor(Math.random() * length);
-export async function randomItems(kind) {
+async function randomLegacy(kind) {
   if (kind === 'music') {
     const timeoutMs = 8000;
     const country = ['hk', 'us'][randomIndex(2)];
@@ -581,3 +580,78 @@ function loadArtwork(artwork) {
     image.src = artwork;
   });
 }
+
+async function readJSON(address,options) {
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),options.timeout||6500);
+  try {const response=await fetch(address,{method:options.method,headers:{'Content-Type':'application/json'},body:options.body,signal:controller.signal,credentials:'omit'});if(!response.ok)throw Error('接口返回 HTTP '+response.status);return await response.json();}
+  finally{clearTimeout(timer);}
+}
+async function wmdbPosters(query,kind) {
+  const address=hasMediaBackend()?mediaUrl('wmdb',{q:query}):url('https://api.wmdb.tv/api/v1/movie/search',{q:query,limit:20,skip:0,lang:'Cn'});
+  const reply=await json(address,1024*1024,6500);
+  const rows=Array.isArray(reply)?reply:reply.data;
+  if(!Array.isArray(rows))throw Error('中文影视接口返回的数据无效');
+  return unique(rows.flatMap(row=>{
+    const item=(row.data||[]).find(v=>v.lang==='Cn')||row.data?.[0];
+    if(!item)return [];
+    const series=row.type==='TVSeries'||row.type==='TV'||Number(row.episodes)>0;
+    if(kind==='manga'?!/动画|動漫|动漫|animation|anime/i.test(item.genre||''):series!==(kind==='series'))return [];
+    const artwork=item.poster,title=clean(item.name||row.originalName),id=row.doubanId||row.imdbId;
+    if(!title||!id||!/^https:\/\/img\.wmdb\.tv\/movie\/poster\//.test(artwork))return [];
+    return [{id:kind+':wmdb:'+id,title,year:String(row.year||''),by:item.genre||'',
+      artwork:hasMediaBackend()?mediaUrl('image',{url:artwork}):url(endpoints.posterRelay,{url:artwork}),artworkFallback:artwork,source:'WMDB 中文影视'}];
+  }));
+}
+
+async function appleSongs(query) {
+  const country=/[\u3400-\u9fff]/.test(query)?'hk':'us';
+  const reply=await json(url(endpoints.apple+'/search',{term:query,country,media:'music',entity:'song',limit:'30'}));
+  return (reply.results||[]).map(song).filter(Boolean);
+}
+async function appleFilms(query) {
+  const country=/[\u3400-\u9fff]/.test(query)?'hk':'us';
+  const reply=await json(url(endpoints.apple+'/search',{term:query,country,media:'movie',entity:'movie',limit:'25'}));
+  return (reply.results||[]).flatMap(item=>{
+    const artwork=imageURL(item.artworkUrl100,600,900);if(!artwork||!item.trackName)return [];
+    return [{id:'movie:apple:'+item.trackId,title:item.trackName,year:item.releaseDate?.slice(0,4),artwork,source:'Apple TV'}];
+  });
+}
+async function selectedItems(kind,query,preferred,random) {
+  if(!providerCatalog[kind])return random?randomLegacy(kind):findLegacy(kind,query);
+  query=clean(query||'').slice(0,100);
+  if(kind==='holidays' && query && !/^(中国|中国内地|中国大陆|内地|大陆|cn|china)$/i.test(query))return holidays(query);
+  if(!random&&!query&&!['holidays'].includes(kind))throw Error('请输入搜索内容');
+  const pick=list=>list[randomIndex(list.length)];
+  const term=random?pick(kind==='music'?fallbackTracks:kind==='movie'?fallbackFilms:kind==='series'?seriesTitles:kind==='manga'?mangaTitles:verbs):query;
+  const load=async provider=>{
+    if(provider==='wmdb')return wmdbPosters(term,kind);
+    if(kind==='music')return provider==='netease'?neteaseSongs(term):random?chart('music','hk',6500):appleSongs(term);
+    if(kind==='movie') {
+      if(provider==='douban')return doubanPosters(term,'movie');
+      if(provider==='cinemeta')return catalogFilms(term);
+      if(provider==='wikipedia')return wikipediaFilms(term,/[\u3400-\u9fff]/.test(term)?'zh':'en');
+      return random?chart('movie','us',6500):appleFilms(term);
+    }
+    if(kind==='series') {
+      if(provider==='douban')return doubanPosters(term,'series');
+      if(provider==='cinemeta')return catalogFilms(term,'series');
+      return (await television(term,true)).filter(s=>s.artwork).map(s=>({...s,id:'series:'+s.id}));
+    }
+    if(kind==='manga')return provider==='douban'?doubanBooks(term):anilistManga(term);
+    if(kind==='english') {
+      if(provider==='dictionary')return dictionaryPhrase(random?pick(['breakthrough','resilience','perspective','keep up with']):term);
+      if(provider==='datamuse')return phrases(random?term+' *':term);
+      const rows=await teachingPhrases();if(random)return rows;
+      const key=phraseKey(term),exact=rows.find(r=>phraseKey(r.title)===key);
+      return exact?[exact]:rows.filter(r=>phraseKey(r.title).includes(key)||r.details.join(' ').includes(term));
+    }
+    if(kind==='holidays')return mainlandHolidays(provider);
+    throw Error('未知接口类别');
+  };
+  const automaticFirst=kind==='movie'&&random?'apple':['movie','series'].includes(kind)&&!/[\u3400-\u9fff]/.test(term)?'cinemeta':undefined;
+  const {value,info}=await tryProviders(kind,preferred,load,{automaticFirst});
+  return value.map(item=>({...item,requestProvider:info}));
+}
+export async function findItems(kind,query,preferred='auto'){return selectedItems(kind,query,preferred,false);}
+export async function randomItems(kind,preferred='auto'){return selectedItems(kind,'',preferred,true);}
+

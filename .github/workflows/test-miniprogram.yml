@@ -1,10 +1,10 @@
-name: Test WeChat mini program
+name: Test content sources and WeChat mini program
 on:
   push:
     branches: [main]
-    paths: ['miniprogram/**', '.github/workflows/test-miniprogram.yml', 'layouts/boards/**']
+    paths: ['miniprogram/**', '.github/workflows/test-miniprogram.yml', 'layouts/boards/**', 'web/online/**', 'online_scene.py', 'card.py', 'server.py', 'tools/test-source-preferences.mjs', 'tools/test_source_preferences.py']
   pull_request:
-    paths: ['miniprogram/**', '.github/workflows/test-miniprogram.yml', 'layouts/boards/**']
+    paths: ['miniprogram/**', '.github/workflows/test-miniprogram.yml', 'layouts/boards/**', 'web/online/**', 'online_scene.py', 'card.py', 'server.py', 'tools/test-source-preferences.mjs', 'tools/test_source_preferences.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,3 +18,9 @@ jobs:
         with:
           node-version: '24'
       - run: node --test miniprogram/tests/*.test.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow
+      - run: node --test tools/test-source-preferences.mjs
+      - run: python tools/test_source_preferences.py

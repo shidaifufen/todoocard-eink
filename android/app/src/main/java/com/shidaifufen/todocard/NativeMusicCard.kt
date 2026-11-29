@@ -40,7 +40,11 @@ internal object NativeMusicCard {
         } finally { connection.disconnect() }
     }
 
-    suspend fun random(ctx: Context, excluded: String): Pair<Bitmap, String> = withContext(Dispatchers.IO) {
+    suspend fun random(ctx: Context, excluded: String): Pair<Bitmap,String> = ApiSources.fetch(ctx,"music") { provider ->
+        if(provider=="apple")appleRandom(ctx,excluded) else neteaseRandom(ctx,excluded)
+    }
+
+    private suspend fun neteaseRandom(ctx: Context, excluded: String): Pair<Bitmap, String> = withContext(Dispatchers.IO) {
         val search = JSONObject(String(download(
             "https://music.163.com/api/search/get?s=" + Uri.encode(queries.random()) + "&type=1&limit=12",
             1024 * 1024), Charsets.UTF_8))
@@ -63,27 +67,50 @@ internal object NativeMusicCard {
                 val url = song.getJSONObject("album").getString("picUrl").replace("http://", "https://").substringBefore('?') + "?param=600y600"
                 require(url.matches(Regex("https://p\\d+\\.music\\.126\\.net/[a-zA-Z0-9_=-]+/\\d+\\.jpg\\?param=600y600")))
                 val bytes = download(url, 4 * 1024 * 1024)
-                val original = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: error("封面图片无效")
-                try {
-                    val tone = PlanStore.photoPreset(PlanStore.defaultOnlinePhotoPreset)
-                    val theme = dominant(original)
-                    val item = JSONObject().put("id", id).put("title", title).put("by", by).put("artwork", url)
-                        .put("source", "网易云音乐").put("neteaseId", song.getLong("id")).put("duration", song.optDouble("duration") / 1000)
-                    val editor = JSONObject().put("version", 1).put("kind", "music").put("font", "140")
-                        .put("item", item).put("artwork", "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP))
-                        .put("verses", org.json.JSONArray()).put("anchor", -1).put("end", -1)
-                        .put("style", "cover").put("theme", theme.second).put("ink", "auto").put("query", title)
-                        .put("tone", JSONObject().put("brightness", (tone.brightness ?: 1f) * 100)
-                            .put("contrast", tone.contrast * 100).put("saturation", tone.saturation * 100)
-                            .put("shadows", tone.shadows * 100).put("snap", tone.snapThreshold).put("hue", tone.hue)
-                            .put("exposure", tone.exposure).put("gamma", tone.gamma).put("sharpness", tone.sharpness))
-                    HistoryDrafts.cacheOnline(ctx, "music", editor.toString())
-                    render(original, title, by, tone, theme.first) to id
-                } finally { original.recycle() }.let { return@withContext it }
+                val item=JSONObject().put("id",id).put("title",title).put("by",by).put("artwork",url)
+                    .put("source","网易云音乐").put("neteaseId",song.getLong("id")).put("duration",song.optDouble("duration")/1000)
+                return@withContext prepare(ctx,item,bytes) to id
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
             catch (error: Exception) { failure = error }
         }
         throw (failure ?: IllegalStateException("暂无其他音乐卡片"))
+    }
+
+    private suspend fun appleRandom(ctx: Context, excluded: String): Pair<Bitmap,String> = withContext(Dispatchers.IO) {
+        val address="https://itunes.apple.com/search?term="+Uri.encode(queries.random())+"&country=hk&media=music&entity=song&limit=25"
+        val rows=JSONObject(String(download(address,1024*1024),Charsets.UTF_8)).optJSONArray("results")?:error("音乐接口没有返回曲目")
+        var failure: Exception?=null
+        for(index in (0 until rows.length()).shuffled().take(3)) {
+            coroutineContext.ensureActive()
+            try {
+                val row=rows.getJSONObject(index)
+                val title=row.optString("trackName").trim()
+                val by=row.optString("artistName").trim()
+                check(title.isNotBlank()&&by.isNotBlank()){ "曲目信息不完整" }
+                val id="song:"+(by+" / "+title).lowercase(Locale.ROOT);if(id==excluded)continue
+                val art=row.optString("artworkUrl100").replace(Regex("/\\d+x\\d+bb\\.(?:jpg|png)"),"/600x600bb.jpg")
+                require(art.matches(Regex("https://is\\d+-ssl\\.mzstatic\\.com/image/.+")))
+                val bytes=download(art,4*1024*1024)
+                val item=JSONObject().put("id",id).put("title",title).put("by",by).put("artwork",art).put("source","Apple Music").put("duration",row.optDouble("trackTimeMillis")/1000)
+                return@withContext prepare(ctx,item,bytes) to id
+            }catch(cancelled: kotlinx.coroutines.CancellationException){throw cancelled}
+            catch(error: Exception){failure=error}
+        }
+        throw (failure?:IllegalStateException("暂无其他音乐卡片"))
+    }
+
+    private fun prepare(ctx: Context, item: JSONObject, bytes: ByteArray): Bitmap {
+        val original=BitmapFactory.decodeByteArray(bytes,0,bytes.size)?:error("封面图片无效")
+        try {
+            val tone=PlanStore.photoPreset(PlanStore.defaultOnlinePhotoPreset);val theme=dominant(original)
+            val editor=JSONObject().put("version",1).put("kind","music").put("font","140").put("item",item)
+                .put("artwork","data:image/jpeg;base64,"+Base64.encodeToString(bytes,Base64.NO_WRAP))
+                .put("verses",org.json.JSONArray()).put("anchor",-1).put("end",-1).put("style","cover").put("theme",theme.second).put("ink","auto").put("query",item.getString("title"))
+                .put("tone",JSONObject().put("brightness",(tone.brightness?:1f)*100).put("contrast",tone.contrast*100).put("saturation",tone.saturation*100)
+                    .put("shadows",tone.shadows*100).put("snap",tone.snapThreshold).put("hue",tone.hue).put("exposure",tone.exposure).put("gamma",tone.gamma).put("sharpness",tone.sharpness))
+            HistoryDrafts.cacheOnline(ctx,"music",editor.toString())
+            return render(original,item.getString("title"),item.getString("by"),tone,theme.first)
+        }finally{original.recycle()}
     }
 
     internal fun dominant(bitmap: Bitmap): Pair<Int, String> {

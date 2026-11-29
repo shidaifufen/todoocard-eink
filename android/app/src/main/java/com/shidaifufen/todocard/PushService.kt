@@ -104,6 +104,7 @@ class PushService : Service() {
                     BitmapFactory.decodeFile(path) ?: error("无法读取卡片图片")
                 }
             }
+            notice=listOf(notice,ApiSources.notice(this,kind)).filter(String::isNotBlank).distinct().joinToString(" · ")
             if (historyEditSource.isBlank() && kind.startsWith("online_")) {
                 historyEditSource = withContext(Dispatchers.IO) {
                     runCatching { HistoryDrafts.cachedOnline(this@PushService, kind.removePrefix("online_"))

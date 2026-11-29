@@ -39,10 +39,12 @@ object ContentData {
         } finally { connection.disconnect() }
     }
 
-    suspend fun quote(): Quote = withContext(Dispatchers.IO) {
-        val query = "?encode=json&max_length=60&t=${System.currentTimeMillis()}"
-        runCatching { parseQuote(getJson("https://v1.hitokoto.cn/$query")) }
-            .getOrElse { parseQuote(getJson("https://international.v1.hitokoto.cn/$query")) }
+    suspend fun quote(ctx: android.content.Context? = null): Quote = withContext(Dispatchers.IO) {
+        val load: suspend (String)->Quote = { provider ->
+            val host=if(provider=="hitokoto_backup")"international.v1.hitokoto.cn" else "v1.hitokoto.cn"
+            parseQuote(getJson("https://$host/?encode=json&max_length=60&t=${System.currentTimeMillis()}"))
+        }
+        if(ctx!=null)ApiSources.fetch(ctx,"quote",load) else ApiSources.ordered(listOf(ApiSources.Choice("hitokoto","一言国内线路"),ApiSources.Choice("hitokoto_backup","一言备用线路")),"auto",load)
     }
 
     internal fun parseQuote(data: JSONObject): Quote {
@@ -53,14 +55,17 @@ object ContentData {
         return Quote(text, author)
     }
 
-    suspend fun poem(): Poem = withContext(Dispatchers.IO) {
-        val nonce = System.currentTimeMillis()
-        runCatching { parsePoem(getJson("https://v2.jinrishici.com/one.json?t=$nonce")) }.getOrElse {
-            val verse = getJson("https://v1.jinrishici.com/all.json?t=$nonce")
-            val line = verse.optString("content").trim()
-            check(line.isNotBlank()) { "今日诗词暂不可用" }
-            Poem(verse.optString("origin", "今日诗词"), verse.optString("author"), "", listOf(line), "")
+    suspend fun poem(ctx: android.content.Context? = null): Poem = withContext(Dispatchers.IO) {
+        val load: suspend (String)->Poem = { provider ->
+            val nonce=System.currentTimeMillis()
+            if(provider=="jinrishici")parsePoem(getJson("https://v2.jinrishici.com/one.json?t=$nonce"))
+            else {
+                val verse=getJson("https://v1.jinrishici.com/all.json?t=$nonce")
+                val line=verse.optString("content").trim();check(line.isNotBlank()){ "今日诗词暂不可用" }
+                Poem(verse.optString("origin","古诗词"),verse.optString("author"),"",listOf(line),"")
+            }
         }
+        if(ctx!=null)ApiSources.fetch(ctx,"poem",load) else ApiSources.ordered(listOf(ApiSources.Choice("jinrishici","今日诗词"),ApiSources.Choice("jinrishici_v1","古诗词备用接口")),"auto",load)
     }
 
     internal fun parsePoem(data: JSONObject): Poem {

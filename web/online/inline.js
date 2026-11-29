@@ -18,6 +18,8 @@ const picker = mountOnline(root, canvas, {
   remember: !scheduled,
   fixedKind: options.get('category') || undefined,
   initialEditor,
+  initialProviders:JSON.parse(options.get('providers')||'{}'),
+  onProviderChange:(kind,id)=>window.TodooScene.provider?.(kind,id),
   presets: presets?.length ? presets : undefined,
   initialTone: presets?.find(([name]) => name === options.get('defaultPreset'))?.[1],
   openLyrics: selection => window.TodooScene.lyrics(JSON.stringify(selection)),

@@ -1,3 +1,12 @@
+<template name="providerPicker">
+  <view class="provider-controls">
+    <view wx:for="{{providerRows}}" wx:key="key">
+      <view class="provider-row"><text>{{item.label}}</text><picker class="provider-picker" mode="selector" range="{{item.options}}" range-key="name" value="{{item.index}}" data-key="{{item.key}}" bindchange="chooseProvider" disabled="{{busy || fetching || sceneLoading}}"><view class="provider-choice">{{item.selectedName}} ▾</view></picker></view>
+      <text wx:if="{{item.used}}" class="subtitle provider-used">{{item.used}}</text>
+    </view>
+    <text class="subtitle provider-hint">连接失败、超时或无结果时，自动尝试备用接口</text>
+  </view>
+</template>
 <view class="app">
   <view wx:if="{{nav === 'cards'}}" class="toolbar">
     <button class="icon" aria-label="选择卡片" bindtap="toggleDrawer">☰</button>
@@ -7,10 +16,12 @@
   <view wx:if="{{nav === 'photos'}}" class="pagehead"><text class="title">相册轮播</text><text class="subtitle">{{photos.length}} 张照片</text></view>
   <view wx:if="{{nav === 'plans'}}" class="pagehead"><text class="title">推送计划</text><text class="subtitle">打开小程序时执行计划</text></view>
   <view wx:if="{{nav === 'settings'}}" class="pagehead"><text class="title">设置</text><text class="subtitle">默认配置用于新卡片和定时推送</text></view>
+  <view wx:if="{{nav === 'cards' && providerRows.length && kind !== 'online' && !sceneShortcut}}" class="surface provider-panel"><template is="providerPicker" data="{{providerRows:providerRows,busy:busy,fetching:fetching,sceneLoading:sceneLoading}}"/></view>
   <view wx:if="{{nav === 'cards' && (kind === 'online' || sceneShortcut)}}" class="surface scene-input">
     <scroll-view wx:if="{{!sceneShortcut}}" scroll-x class="chip-scroll"><view class="chips">
       <button wx:for="{{sceneKinds}}" wx:key="id" class="chip {{scene === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="selectScene" disabled="{{busy}}">{{item.name}}</button>
     </view></scroll-view>
+    <template wx:if="{{providerRows.length}}" is="providerPicker" data="{{providerRows:providerRows,busy:busy,fetching:fetching,sceneLoading:sceneLoading}}"/>
     <view class="row search-row"><input class="field grow" placeholder="搜索{{sceneTitle}}" value="{{query}}" bindinput="queryInput" confirm-type="search" bindconfirm="searchScene"/>
       <button class="quiet" loading="{{sceneLoading}}" bindtap="searchScene" disabled="{{busy || sceneLoading}}">搜索</button></view>
     <button class="quiet wide" bindtap="randomScene" disabled="{{busy || sceneLoading}}">随机抽一张</button>
@@ -180,7 +191,7 @@
         <text>{{item.pack.name}}</text><text class="subtitle">{{item.at}} · 预览 ›</text></button>
     </view>
     <view class="surface"><view class="section-head"><text class="heading">关于与存储</text><button class="text-button" bindtap="storageUsage">刷新</button></view>
-      <text class="subtitle">小程序 1.1.1 · 当前版本会保留相册、看板与计划</text>
+      <text class="subtitle">小程序 1.2.0 · 当前版本会保留相册、看板与计划</text>
       <text class="subtitle">已保存文件 {{storageInfo.bytes || '0'}} MB · 照片 {{storageInfo.photos || 0}} 张 · 历史 {{storageInfo.history || 0}} 条</text>
       <button class="quiet small" bindtap="clearHistory" disabled="{{busy}}">清理发送历史</button>
       <text class="subtitle">微信限制小程序后台定时与系统小组件；自动计划仅在前台运行。</text>

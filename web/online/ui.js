@@ -1,12 +1,14 @@
+import {optionsFor,usageText} from './providers.js';
 import { findItems, kinds, loadArt, loadPhraseLayout, randomItems, songLyrics } from './sources.js';
 import { analyzeCover, mountTone, neutral, panelColors, vivid } from './tone.js';
 import { paint, paintPrompt } from './render.js';
 
 export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {}, showPrompt = true, openLyrics,
-  remember = false, initialTone = vivid, presets, fixedKind, initialEditor, onError = () => {} } = {}) {
+  remember = false, initialTone = vivid, presets, fixedKind, initialEditor, initialProviders = {}, onProviderChange = () => {}, onError = () => {} } = {}) {
   root.innerHTML = [
     '<div class="online-picker">',
     '<label>类型<select aria-label="类型" data-online="kind"></select></label>',
+    '<label data-online="provider-row" hidden>首选接口<select aria-label="首选接口" data-online="provider"></select></label><small data-online="provider-hint" hidden>连接失败、超时或无结果时，自动尝试备用接口</small>',
     '<form data-online="form"><label for="online-query">搜索</label><input id="online-query" aria-label="搜索关键词" data-online="query" type="search" maxlength="100">',
     '<div class="online-actions"><button data-online="submit" type="submit">搜索</button><button data-online="random" type="button">随机抽一张</button></div></form>',
     '<p data-online="status" role="status"></p>',
@@ -38,6 +40,10 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
   const cacheKey = 'todocard-online-editor-v1';
   let cache = {};
   try { if (remember) cache = JSON.parse(localStorage.getItem(cacheKey)) || {}; } catch {}
+  const preferred={...(cache.providers||{}),...initialProviders};
+  function provider() {const id=preferred[kind]||'auto';return optionsFor(kind).some(o=>o.id===id)?id:'auto';}
+  function updateProviders(){const choices=optionsFor(kind);$('provider').replaceChildren(...choices.map(o=>new Option(o.name,o.id)));$('provider').value=provider();$('provider-row').hidden=$('provider-hint').hidden=choices.length<3;}
+  $('provider').onchange=()=>{operation++;preferred[kind]=$('provider').value;cache.providers={...preferred};if(remember)try{localStorage.setItem(cacheKey,JSON.stringify(cache));}catch{}onProviderChange(kind,preferred[kind]);status.textContent='已保存首选接口；刷新时生效，失败后自动尝试备用接口';$('result-row').hidden=true;};
   let cachedArt = '';
   function editorState() {
     if (!item || item.artwork && !cachedArt) return null;
@@ -53,6 +59,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
 
   function persist() {
     if (!remember) return;
+    cache.providers={...preferred};
     if (!fixedKind) cache.kind = kind;
     cache.font = $('font').value;
     if (item && (!item.artwork || cachedArt)) cache[kind] = {
@@ -234,7 +241,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     $('lyrics-row').hidden = true;
     if (seen.size >= 150) seen.delete(seen.values().next().value);
     seen.add(item.id);
-    status.textContent = '已生成卡面';
+    status.textContent = ['已生成卡面',item.requestProvider?.fallback?usageText(item.requestProvider):item.source].filter(Boolean).join(' · ');
     draw();
     if (kind === 'music' && $('style').value !== 'cover') void refreshLyrics();
   }
@@ -280,7 +287,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
         $('results').replaceChildren(new Option('选择一项预览', ''));
         matches.forEach((hit, i) => $('results').add(new Option(hit.by ? hit.title + ' · ' + hit.by : hit.title, i + 1)));
         $('result-row').hidden = selectFirst && matches.length === 1;
-        status.textContent = '找到 ' + matches.length + ' 项';
+        status.textContent = '找到 ' + matches.length + ' 项'+(matches[0]?.requestProvider?.fallback?' · '+usageText(matches[0].requestProvider):'');
         if (matches.length === 1 || selectFirst) {
           const first = matches.find(candidate => candidate.id !== excluded);
           if (!first) throw new Error('暂无更新内容');
@@ -301,6 +308,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     operation++;
     lyricOperation++;
     kind = $('kind').value;
+    updateProviders();
     $('query').value = '';
     $('query').placeholder = kinds[kind].placeholder;
     $('submit').textContent = kinds[kind].action || '搜索';
@@ -321,9 +329,9 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
   };
   $('form').onsubmit = event => {
     event.preventDefault();
-    void choose(() => findItems(kind, $('query').value), false, undefined, Boolean(kinds[kind].action));
+    void choose(() => findItems(kind, $('query').value,provider()), false, undefined, Boolean(kinds[kind].action));
   };
-  $('random').onclick = () => void choose(() => randomItems(kind), true);
+  $('random').onclick = () => void choose(() => randomItems(kind,provider()), true);
   $('results').onchange = async () => {
     const hit = result[Number($('results').value) - 1];
     if (!hit) return;
@@ -390,6 +398,6 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       $('kind').onchange();
     }
     const direct = Boolean(kinds[category]?.action);
-    return choose(() => randomItems(category), !direct, excluded, direct);
+    return choose(() => randomItems(category,provider()), !direct, excluded, direct);
   } };
 }

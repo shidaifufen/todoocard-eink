@@ -3,7 +3,7 @@ export const kinds = {
   music: { name: '音乐封面', placeholder: '歌名、歌手或专辑' },
   movie: { name: '电影海报', placeholder: '简体、繁体或英文片名' },
   series: { name: '电视剧海报', placeholder: '例如 繁花、漫长的季节、Sherlock' },
-  manga: { name: '漫画封面', placeholder: '例如 灌篮高手、葬送的芙莉莲、One Piece' },
+  manga: { name: '动漫 / 漫画', placeholder: '例如 灌篮高手、葬送的芙莉莲、One Piece' },
   english: { name: '英语短语', placeholder: '例如 catch on、look forward to、放弃' },
   idiom: { name: '成语词条', placeholder: '例如 持之以恒，或搜索拼音' },
   rates: { name: '汇率速览', placeholder: '例如 USD、人民币，或 USD HKD', action: '更新汇率' },
@@ -15,8 +15,8 @@ export const defaultPhraseLayout = {
   inset: 28, markerWidth: 8, markerHeight: 16, markerGap: 10, headingSize: 21, bodyOffset: 32,
 };
 export async function loadPhraseLayout() {return defaultPhraseLayout;}
-export const findItems = (kind,query='') => cloudContent('scene',{kind,query});
-export const randomItems = kind => cloudContent('scene',{kind,random:true});
+export const findItems = (kind,query='',provider='auto') => cloudContent('scene',{kind,query,provider});
+export const randomItems = (kind,provider='auto') => cloudContent('scene',{kind,random:true,provider});
 export async function songLyrics(track) {
   const reply=await cloudContent('lyrics',{track});
   return reply.lines || [];

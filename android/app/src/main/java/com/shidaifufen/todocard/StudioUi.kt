@@ -177,6 +177,12 @@ internal fun StudioScreen(
             FilterChip(selected = onlineContent, onClick = { onSourceMode(true) }, enabled = !busy, label = { Text("联网更新") })
             FilterChip(selected = !onlineContent, onClick = { onSourceMode(false) }, enabled = !busy, label = { Text("手动内容") })
         }
+        if(hasOnlineSources && onlineContent && kind!="online") {
+            val sourceKeys=LayoutStore.sources(kind,card,selectedBoard?.template)?.toList().orEmpty().ifEmpty {
+                when(kind){"summary"->listOf("weather","quote");"weather","weather2"->listOf("weather");"quote","poem"->listOf(kind);else->emptyList()}
+            }
+            Column(Modifier.padding(horizontal=20.dp)) { sourceKeys.distinct().forEach { ApiSourcePicker(it,busy||refreshing) } }
+        }
         Spacer(Modifier.height(8.dp))
         if (kind == "online") {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp)) { onlineControls() }
@@ -450,7 +456,7 @@ private fun CardEditorDialog(
                         TextButton(enabled = !weatherBusy, onClick = {
                             scope.launch {
                                 weatherBusy = true
-                                runCatching { WeatherData.automatic(initial.copy(weatherLatitude = "", weatherLongitude = "")) }.onSuccess { value ->
+                                runCatching { WeatherData.automatic(initial.copy(weatherLatitude = "", weatherLongitude = ""),ctx) }.onSuccess { value ->
                                     weatherCity = value.weatherCity; weatherText = value.weatherText
                                     weatherTemp = value.weatherTemp; weatherHigh = value.weatherHigh
                                     weatherLow = value.weatherLow; weatherAqi = value.weatherAqi
@@ -478,7 +484,7 @@ private fun CardEditorDialog(
                                 scope.launch {
                                     weatherBusy = true
                                     weatherStatus = "正在获取天气…"
-                                    runCatching { WeatherData.load(place, initial) }
+                                    runCatching { WeatherData.load(place, initial,ctx) }
                                         .onSuccess { value ->
                                             weatherCity = value.weatherCity
                                             weatherText = value.weatherText
@@ -511,7 +517,7 @@ private fun CardEditorDialog(
                         RefreshContentButton(contentBusy) {
                             scope.launch {
                                 contentBusy = true
-                                runCatching { ContentData.quote() }.onSuccess {
+                                runCatching { ContentData.quote(ctx) }.onSuccess {
                                     quote = it.text; quoteBy = it.author
                                 }.onFailure { weatherStatus = it.message ?: "每日一句获取失败" }
                                 contentBusy = false
@@ -614,4 +620,23 @@ private fun EditorField(
 internal fun LayoutSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Text("$label · "+"%.0f%%".format(value * 100), fontSize = 12.sp, color = StudioMuted)
     Slider(value = value.coerceIn(range), onValueChange = onChange, valueRange = range)
+}
+
+@Composable
+private fun ApiSourcePicker(key: String, disabled: Boolean) {
+    val ctx=LocalContext.current
+    val options=remember(key){listOf(ApiSources.Choice("auto","自动选择"))+ApiSources.options(ctx,key)}
+    if(options.size<3)return
+    var selected by remember(key){mutableStateOf(ApiSources.preference(ctx,key))}
+    var expanded by remember(key){mutableStateOf(false)}
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+        Text(when(key){"weather"->"天气接口";"quote"->"句子接口";"poem"->"诗词接口";"history"->"历史接口";else->"首选接口"},fontSize=12.sp,color=StudioMuted)
+        Box {
+            TextButton(onClick={expanded=true},enabled=!disabled){Text(options.find{it.id==selected}?.name?:"自动选择");Icon(Icons.Outlined.KeyboardArrowDown,null)}
+            DropdownMenu(expanded=expanded,onDismissRequest={expanded=false}){
+                options.forEach { option->DropdownMenuItem(text={Text(option.name)},onClick={ApiSources.select(ctx,key,option.id);selected=option.id;expanded=false}) }
+            }
+        }
+    }
+    Text("不可用时自动尝试备用接口"+ApiSources.recent(ctx,key).takeIf(String::isNotBlank)?.let{" · $it"}.orEmpty(),fontSize=11.sp,color=StudioMuted)
 }

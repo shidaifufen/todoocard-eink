@@ -272,4 +272,4 @@ git tag v1.0.14-windows && git push origin v1.0.14-windows
 
 ### 微信小程序
 
-[微信小程序 1.1.1 使用与部署](miniprogram/README.md)：云端在线场景、云端看板、作者自定义字段、原素材历史再编辑和前台随机计划。看板作者请阅读[投稿与联网配置教程](layouts/CONTRIBUTING.md)。
+[微信小程序 1.2.0 使用与部署](miniprogram/README.md)：云端在线场景、云端看板、作者自定义字段、原素材历史再编辑和前台随机计划。看板作者请阅读[投稿与联网配置教程](layouts/CONTRIBUTING.md)。
