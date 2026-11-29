@@ -18,6 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -86,46 +87,28 @@ internal fun CardSidebar(
     }
 
     Column(Modifier.fillMaxSize()) {
-        // Search stays at the very top, outside the scrolling list.
-        OutlinedTextField(query, { query = it }, placeholder = { Text("搜索卡片") },
+        OutlinedTextField(query, { query = it }, label = { Text("搜索卡片") },
             singleLine = true, enabled = !sorting,
-            leadingIcon = { Icon(Icons.Outlined.Search, null) },
-            trailingIcon = {
-                IconButton(onClick = { if (query.isNotEmpty()) query = "" else onClose() }) {
-                    Icon(Icons.Outlined.Close, if (query.isNotEmpty()) "清空搜索" else "收起侧栏")
-                }
-            },
-            shape = RoundedCornerShape(18.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp))
-        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(if (sorting) "调整顺序" else "我的卡片", style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold)
-                Text(if (sorting) "长按卡片拖动排序" else "${order.size} 张 · 长按可移除",
-                    style = MaterialTheme.typography.labelMedium, color = StudioMuted)
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("切换卡片", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, "收起侧栏") }
+        }
+        Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilledTonalButton(onClick = { cloud = true }, enabled = !busy && !saving,
+                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 10.dp)) {
+                Text("云端看板", maxLines = 1)
+            }
+            IconButton(onClick = { adding = true }, enabled = !busy && !saving) {
+                Icon(Icons.Outlined.Add, "添加卡片")
             }
             TextButton(enabled = !saving && !busy, onClick = {
                 if (sorting) commitSort() else { query = ""; draft = order }
                 sorting = !sorting
             }) { Text(if (sorting) "完成" else "排序") }
         }
-        if (!sorting) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = { adding = true }, enabled = !busy && !saving,
-                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("添加卡片", maxLines = 1)
-            }
-            OutlinedButton(onClick = { cloud = true }, enabled = !busy && !saving,
-                modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 8.dp)) {
-                Text("云端看板", maxLines = 1)
-            }
-        }
+        if (sorting) Text("长按卡片拖动排序", style = MaterialTheme.typography.bodySmall,
+            color = StudioMuted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
         if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (error.isNotBlank()) Text(error, color = StudioRed, modifier = Modifier.padding(horizontal = 16.dp))
         val matches = if (sorting || query.isBlank()) displayed else displayed.filter {
@@ -134,7 +117,6 @@ internal fun CardSidebar(
         }
         SidebarCardList(matches, selectedKey, sorting, !busy && !saving,
             title = ::title,
-            cloudCard = { it in boardMap },
             onSelect = { onSelect(it); onClose() },
             onRemove = { remove = it },
             onMove = { key, target -> draft = CardSidebarStore.move(draft ?: order, key, target) },
@@ -221,7 +203,7 @@ private fun SidebarAddDialog(
 @Composable
 private fun SidebarCardList(
     keys: List<String>, selected: String, sorting: Boolean, enabled: Boolean,
-    title: (String) -> String, cloudCard: (String) -> Boolean,
+    title: (String) -> String,
     onSelect: (String) -> Unit, onRemove: (String) -> Unit,
     onMove: (String, String) -> Unit, onDrop: () -> Unit, modifier: Modifier = Modifier,
 ) {
@@ -279,7 +261,7 @@ private fun SidebarCardList(
             onDragCancel = { dragging = null; drop() },
         )
     }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (keys.isEmpty()) item {
             Text("没有卡片，点击「添加卡片」加入常用内容。", color = StudioMuted,
                 modifier = Modifier.padding(12.dp))
@@ -290,15 +272,16 @@ private fun SidebarCardList(
             val isDragging = dragging == key
             val item = list.layoutInfo.visibleItemsInfo.find { it.key == key }
             val background = when {
-                isDragging -> MaterialTheme.colorScheme.tertiaryContainer
-                active -> MaterialTheme.colorScheme.secondaryContainer
+                isDragging -> MaterialTheme.colorScheme.surfaceVariant
+                active && !sorting -> MaterialTheme.colorScheme.secondaryContainer
                 else -> MaterialTheme.colorScheme.surface.copy(alpha = 0f)
             }
             val index = keys.indexOf(key)
             Row(Modifier.fillMaxWidth().zIndex(if (isDragging) 1f else 0f)
                 .graphicsLayer { translationY = if (isDragging && item != null) pointerY - touchOffset - item.offset else 0f }
                 .then(if (!isDragging) Modifier.animateItem() else Modifier)
-                .background(background, RoundedCornerShape(14.dp))
+                .clip(MaterialTheme.shapes.extraLarge)
+                .background(background, MaterialTheme.shapes.extraLarge)
                 .combinedClickable(enabled = enabled && !sorting, onClick = { onSelect(key) },
                     onLongClickLabel = "从侧栏移除", onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -310,18 +293,13 @@ private fun SidebarCardList(
                         if (index < keys.lastIndex) CustomAccessibilityAction("下移") { move(key, keys[index + 1]); drop(); true } else null,
                     ) else listOf(CustomAccessibilityAction("从侧栏移除") { onRemove(key); true })
                 }
-                .heightIn(min = 56.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+                .heightIn(min = if (sorting) 48.dp else 56.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (sorting) Icon(Icons.Outlined.DragHandle, "长按拖动$name", tint = StudioMuted, modifier = Modifier.size(20.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
-                    if (cloudCard(key) || CardSidebarStore.category(key) != null) Text(
-                        if (cloudCard(key)) "云端看板" else "在线类别",
-                        style = MaterialTheme.typography.labelSmall, color = StudioMuted)
-                }
-                if (active && !sorting) Icon(Icons.Outlined.Check, "当前卡片", tint = StudioGreen, modifier = Modifier.size(18.dp))
+                Text(name, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (active && !sorting) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant)
+
             }
         }
     }

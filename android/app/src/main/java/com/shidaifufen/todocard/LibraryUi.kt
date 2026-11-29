@@ -391,25 +391,21 @@ internal fun PhotoPresetSettings() {
         }
         Text("默认：照片 · ${defaultPreset.label}　在线 · ${onlinePreset.label}",
             fontSize = 12.sp, color = StudioMuted)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilledTonalButton(onClick = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(enabled = preset != defaultPreset, onClick = {
                 defaultPreset = preset
                 PlanStore.defaultPhotoPreset = preset
-            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = if (preset == defaultPreset) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
                 Text("照片默认", fontSize = 12.sp, maxLines = 1)
             }
-            FilledTonalButton(onClick = {
+            TextButton(enabled = preset != onlinePreset, onClick = {
                 onlinePreset = preset
                 PlanStore.defaultOnlinePhotoPreset = preset
-            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = if (preset == onlinePreset) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp)) {
                 Text("场景默认", fontSize = 12.sp, maxLines = 1)
             }
-            OutlinedButton(onClick = { update(preset.defaults) }, modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)) {
+            TextButton(onClick = { update(preset.defaults) }, modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 2.dp)) {
                 Text("恢复默认", fontSize = 12.sp, maxLines = 1)
             }
         }

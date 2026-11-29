@@ -54,7 +54,7 @@ class CardSidebarUiTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 MaterialTheme(colorScheme = if (dark) StudioDarkColors else StudioColors) {
-                    Surface(Modifier.width(312.dp)) {
+                    Surface(Modifier.width(252.dp)) {
                         if (content != null) content()
                         else CardSidebar(emptyList(), selected, false, {}, { selected = it }, {})
                     }
@@ -79,7 +79,7 @@ class CardSidebarUiTest {
     @Test fun searchIsAboveActionsAndRemainsVisibleWhileCardsScroll() {
         show(dark = true)
         val search = compose.onNode(hasSetTextAction()).fetchSemanticsNode().boundsInRoot
-        val add = compose.onNodeWithText("添加卡片").fetchSemanticsNode().boundsInRoot
+        val add = compose.onNodeWithContentDescription("添加卡片").fetchSemanticsNode().boundsInRoot
         assertTrue(search.bottom <= add.top)
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("在线场景"))
         compose.onNode(hasSetTextAction()).assertIsDisplayed()
@@ -95,7 +95,7 @@ class CardSidebarUiTest {
         compose.onNodeWithText("移除").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("每日总结").assertDoesNotExist()
-        compose.onNodeWithText("添加卡片").performClick()
+        compose.onNodeWithContentDescription("添加卡片").performClick()
         compose.onAllNodesWithText("添加").onFirst().performClick()
         compose.waitForIdle()
         assertFalse("summary" in CardSidebarStore.load(ctx).hidden)
@@ -106,7 +106,7 @@ class CardSidebarUiTest {
 
     @Test fun onlineCategoriesCanBeAddedAndOpenTheirOwnShortcut() {
         show()
-        compose.onNodeWithText("添加卡片").performClick()
+        compose.onNodeWithContentDescription("添加卡片").performClick()
         compose.onNodeWithText("在线类别").performClick()
         capture("add-online-categories")
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("电影")
@@ -145,7 +145,7 @@ class CardSidebarUiTest {
 
     @Test fun largeFontSidebarKeepsSearchAndActionsWithinNarrowScreen() {
         show(fontScale = 1.3f)
-        compose.onNodeWithText("添加卡片").assertIsDisplayed()
+        compose.onNodeWithContentDescription("添加卡片").assertIsDisplayed()
         compose.onNodeWithText("云端看板").assertIsDisplayed()
         compose.onNodeWithText("排序").assertIsDisplayed()
         capture("sidebar-large-font")

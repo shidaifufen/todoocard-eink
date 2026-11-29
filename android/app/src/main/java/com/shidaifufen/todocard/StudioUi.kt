@@ -139,7 +139,7 @@ internal fun StudioScreen(
     }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            ModalDrawerSheet(Modifier.width(312.dp)) {
+            ModalDrawerSheet(Modifier.width(252.dp)) {
                 CardSidebar(boards, selectedBoard?.id ?: onlineCategory?.let(CardSidebarStore::sceneKey) ?: kind,
                     busy, onSaveBoards, onSelect = { key ->
                         val board = boards.find { it.id == key }
