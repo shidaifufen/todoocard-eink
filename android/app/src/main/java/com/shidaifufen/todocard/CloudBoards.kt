@@ -45,7 +45,7 @@ internal object CloudBoards {
 
     suspend fun latest(ctx: Context, board: Board): Board = withContext(Dispatchers.IO) {
         if (!board.autoUpdates) return@withContext board
-        val updated = withPack(board, LayoutDownload.fetch(board.origin))
+        val updated = withPack(board, CancellableFetch.run { LayoutDownload.fetch(board.origin) })
         val file = cachedFile(ctx, board)
         synchronized(this@CloudBoards) {
             val out = file.startWrite()

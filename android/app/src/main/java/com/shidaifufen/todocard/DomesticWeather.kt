@@ -17,7 +17,7 @@ internal object DomesticWeather {
 
     private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
 
-    fun load(place: WeatherData.Place, card: Render.Card): Render.Card {
+    suspend fun load(place: WeatherData.Place, card: Render.Card): Render.Card {
         check(place.latitude in 18.0..54.0 && place.longitude in 73.0..135.0) { "国内天气未覆盖此地点" }
         val name = place.label.substringBefore(" · ").trim()
         val city = cities[name] ?: resolve(name).also { cities[name] = it }
@@ -27,8 +27,9 @@ internal object DomesticWeather {
             city.name, place, card, LocalDateTime.now(china))
     }
 
-    private fun resolve(name: String): City {
-        val address = "https://toy1.weather.com.cn/search?cityname=${encode(name)}"
+    private suspend fun resolve(name: String): City {
+        val query = weatherCityQueries[name.removeSuffix("市")] ?: name
+        val address = "https://toy1.weather.com.cn/search?cityname=${encode(query)}"
         val reply = WeatherData.request(address, referer = "https://www.weather.com.cn/")
         val matches = JSONArray(reply.trim().removePrefix("(").removeSuffix(")"))
         val candidate = (0 until matches.length()).map {

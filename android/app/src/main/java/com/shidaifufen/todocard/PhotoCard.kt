@@ -163,7 +163,9 @@ object PhotoCard {
         if (resolvedPlaces.containsKey(path) || locationNote(path).isNotBlank() || !activePlaceLookups.add(path)) return@withContext false
         try {
             val (lat, lon) = readExif(path).coordinates ?: return@withContext false
-            val place = reverseGeocode(lat, lon) ?: return@withContext false
+            val place = try { CancellableFetch.run(3_500) { reverseGeocode(lat, lon) } }
+                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { null } ?: return@withContext false
             resolvedPlaces[path] = place
             runCatching { File(path + ".place").writeText(place) }
             true

@@ -17,14 +17,14 @@ import kotlin.coroutines.coroutineContext
 internal object NativeMusicCard {
     private val queries = listOf("周杰伦", "陈奕迅", "孙燕姿", "林俊杰", "五月天", "张学友",
         "王菲", "陶喆", "蔡依林", "莫文蔚", "梁静茹", "许巍", "张惠妹", "李健")
-    private fun download(url: String, limit: Int): ByteArray {
+    private suspend fun download(url: String, limit: Int): ByteArray = CancellableFetch.run(4_500) {
         require(url.startsWith("https://"))
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 4000
         connection.readTimeout = 4000
         connection.setRequestProperty("User-Agent", "Mozilla/5.0")
         connection.setRequestProperty("Referer", "https://music.163.com/")
-        return try {
+        try {
             check(connection.responseCode == 200) { "音乐接口暂不可用" }
             connection.inputStream.use { input ->
                 val out = java.io.ByteArrayOutputStream()

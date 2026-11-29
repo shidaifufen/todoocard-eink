@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** 计划和手动入口共用数据准备规则，API 失败时保留已保存内容。 */
 object CardSources {
@@ -99,6 +101,7 @@ object CardSources {
                         poemLines = it.lines, poemNote = it.note) }
                     else -> WeatherData.refresh(result)
                 }
+                currentCoroutineContext().ensureActive()
                 if (!online()) return card
                 val latest = PlanStore.card(ctx)
                 // Persist only the resource that just finished, even if its own layout has other dependencies.

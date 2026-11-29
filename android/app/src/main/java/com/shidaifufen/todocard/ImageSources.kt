@@ -23,11 +23,11 @@ object ImageSources {
         if (old != file.path && old.startsWith(dir.path)) File(old).delete()
         return file.path
     }
-    private fun download(url: String): ByteArray {
+    private suspend fun download(url: String): ByteArray = CancellableFetch.run(40_000) {
         require(url.startsWith("https://")) { "图片地址必须使用 HTTPS" }
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = 12_000; c.readTimeout = 25_000
-        return try {
+        try {
             check(c.responseCode in 200..299) { "图片服务返回 ${c.responseCode}" }
             c.inputStream.use { input ->
                 val out = java.io.ByteArrayOutputStream()

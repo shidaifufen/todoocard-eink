@@ -17,13 +17,13 @@ object ContentData {
         val note: String,
     )
 
-    internal fun getJson(url: String, limit: Int = 512 * 1024): JSONObject {
+    internal suspend fun getJson(url: String, limit: Int = 512 * 1024): JSONObject = CancellableFetch.run {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = 8_000
         connection.readTimeout = 8_000
         connection.useCaches = false
         connection.setRequestProperty("User-Agent", "TodooCard Android")
-        return try {
+        try {
             check(connection.responseCode in 200..299) { "内容服务暂时不可用" }
             connection.inputStream.use { input ->
                 val bytes = java.io.ByteArrayOutputStream()

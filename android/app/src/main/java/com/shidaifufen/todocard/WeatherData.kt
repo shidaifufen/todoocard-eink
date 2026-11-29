@@ -18,7 +18,7 @@ import kotlin.math.roundToInt
 object WeatherData {
     data class Place(val label: String, val latitude: Double, val longitude: Double)
 
-    internal fun request(url: String, timeout: Int = 4_500, referer: String? = null): String {
+    internal suspend fun request(url: String, timeout: Int = 4_500, referer: String? = null): String = CancellableFetch.run(timeout.toLong() + 500) {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = timeout
         connection.readTimeout = timeout
@@ -26,13 +26,13 @@ object WeatherData {
         connection.setRequestProperty("Cache-Control", "no-cache")
         referer?.let { connection.setRequestProperty("Referer", it) }
         connection.setRequestProperty("User-Agent", "Mozilla/5.0")
-        return try {
+        try {
             check(connection.responseCode in 200..299) { "天气服务暂时不可用" }
             connection.inputStream.bufferedReader().use { it.readText() }
         } finally { connection.disconnect() }
     }
 
-    private fun json(url: String, timeout: Int = 4_500) = JSONObject(request(url, timeout))
+    private suspend fun json(url: String, timeout: Int = 4_500) = JSONObject(request(url, timeout))
 
     suspend fun search(city: String): List<Place> = withContext(Dispatchers.IO) {
         val name = URLEncoder.encode(city.trim(), "UTF-8")
@@ -48,16 +48,16 @@ object WeatherData {
 
     suspend fun load(place: Place, card: Render.Card): Render.Card = withContext(Dispatchers.IO) {
         try {
-            openMeteo(place, card)
+            DomesticWeather.load(place, card)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (primary: Exception) {
             try {
-                DomesticWeather.load(place, card)
+                openMeteo(place, card)
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (domestic: Exception) {
-                throw IllegalStateException("Open-Meteo：${primary.message}，腾讯天气：${domestic.message}", primary)
+                throw IllegalStateException("腾讯天气：${primary.message}，Open-Meteo：${domestic.message}", primary)
             }
         }
     }

@@ -54,6 +54,55 @@ class RandomCardRefreshTest {
         assertEquals(1, calls)
     }
 
+    @Test fun blockedSocketDoesNotHoldTheDeadlineOrApplyItsLateResult() = runBlocking {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        var applied = false
+        val failures = mutableListOf<Long>()
+        val started = System.nanoTime()
+        try {
+            val result = RandomCardRefresh.choose(listOf("weather2", "photo"), perCandidateMs = 100,
+                totalMs = 1500, now = { System.nanoTime() / 1_000_000 },
+                onFailure = { _, elapsed, _ -> failures += elapsed }) { kind ->
+                if (kind == "weather2") {
+                    CancellableFetch.run {
+                        entered.countDown()
+                        while (release.count > 0) {
+                            try { release.await() } catch (_: InterruptedException) { }
+                        }
+                        "late weather"
+                    }
+                    applied = true
+                }
+                "fresh:$kind"
+            }
+            assertEquals("photo", result.kind)
+            assertEquals(1, result.failures)
+            assertTrue("Deadline must not wait for an uninterruptible lookup", (System.nanoTime()-started)/1_000_000 < 1000)
+            assertEquals(0L, entered.count)
+            assertFalse(applied)
+            release.countDown()
+            delay(80)
+            assertFalse("A cancelled request must not overwrite newer content", applied)
+        } finally { release.countDown() }
+    }
+
+    @Test fun requestDeadlineLeavesTheCallerActiveForFallback() = runBlocking {
+        val release = java.util.concurrent.CountDownLatch(1)
+        try {
+            try {
+                CancellableFetch.run(80) {
+                    while (release.count > 0) {
+                        try { release.await() } catch (_: InterruptedException) { }
+                    }
+                }
+                fail("Request must time out")
+            } catch (_: java.net.SocketTimeoutException) { }
+            assertTrue(currentCoroutineContext().isActive)
+            assertEquals("fallback", CancellableFetch.run { "fallback" })
+        } finally { release.countDown() }
+    }
+
     @Test fun nativeBackgroundMusicUsesTheOriginalArtAndCleanThemePanel() {
         val art = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GREEN) }
         assertEquals(Color.GREEN, NativeMusicCard.dominant(art).first)
