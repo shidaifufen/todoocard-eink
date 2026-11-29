@@ -16,6 +16,7 @@ const endpoints = {
 export const kinds = {
   music: { name: '音乐封面', placeholder: '歌名、歌手或专辑' },
   movie: { name: '电影海报', placeholder: '简体、繁体或英文片名' },
+  series: { name: '电视剧海报', placeholder: '例如 繁花、漫长的季节、Sherlock' },
   english: { name: '英语短语', placeholder: '例如 take off 或 look forward to' },
   idiom: { name: '成语词条', placeholder: '例如 持之以恒，或搜索拼音' },
   rates: { name: '汇率速览', placeholder: '例如 USD、人民币，或 USD HKD', action: '更新汇率' },
@@ -92,13 +93,38 @@ function song(item) {
     by: item.artistName, artwork, source: 'Apple Music', duration: item.trackTimeMillis / 1000 };
 }
 
-async function songs(query, market, timeoutMs) {
+const mediaUrl = (path, parameters) => url(new URL('./media/' + path, import.meta.url), parameters);
+const hasMediaBackend = () => !globalThis.location?.hostname?.endsWith('.github.io');
+const fallbackTracks = ['周杰伦 晴天', '陈奕迅 十年', '孙燕姿 遇见', '周杰伦 青花瓷'];
+const fallbackFilms = ['流浪地球', '星际穿越', '盗梦空间', '哪吒之魔童闹海'];
+const seriesTitles = ['繁花', '漫长的季节', '神探夏洛克', '请回答1988', 'The Crown'];
+
+async function neteaseSongs(query) {
+  if (!hasMediaBackend()) return [];
+  const search = await json(mediaUrl('music', { q: query }), undefined, 6500);
+  const ids = (search.result?.songs || []).map(song => song.id).filter(Number.isSafeInteger).slice(0, 12);
+  if (!ids.length) return [];
+  const detail = await json(mediaUrl('tracks', { ids: ids.join(',') }), undefined, 6500);
+  return unique((detail.songs || []).flatMap(track => {
+    const title = clean(track.name);
+    const by = (track.artists || []).map(artist => clean(artist.name)).filter(Boolean).join(' / ');
+    if (!title || !by || !track.album?.picUrl || !ids.includes(track.id)) return [];
+    return [{ id: 'song:' + normalized(by + ' / ' + title), title, by,
+      artwork: mediaUrl('image', { url: track.album.picUrl }), neteaseId: track.id,
+      duration: track.duration / 1000, source: '网易云音乐' }];
+  }));
+}
+
+async function songs(query, market, timeoutMs = 6500) {
   const region = market || (/\p{Script=Han}/u.test(query) ? 'hk' : 'us');
   const search = country => json(url(endpoints.apple + '/search', {
     term: query, country, media: 'music', entity: 'song', limit: '30',
   }), undefined, timeoutMs).then(data => (data.results || []).map(song).filter(Boolean));
-  const first = await search(region);
-  return first.length || region === 'us' ? unique(first) : unique(await search('us'));
+  const first = await search(region).catch(() => []);
+  if (first.length) return unique(first);
+  const domestic = await neteaseSongs(query).catch(() => []);
+  if (domestic.length) return domestic;
+  return region === 'us' ? [] : unique(await search('us'));
 }
 
 async function chart(kind, country, timeoutMs) {
@@ -117,22 +143,47 @@ async function chart(kind, country, timeoutMs) {
   });
 }
 
-async function catalogFilms(query) {
+async function catalogFilms(query, kind = 'movie') {
   const term = encodeURIComponent(query.normalize('NFKC'));
-  const data = await json(endpoints.movies + 'search=' + term + '.json', undefined, 8000);
+  const catalog = endpoints.movies.replace('/movie/', '/' + kind + '/');
+  const data = await json(catalog + 'search=' + term + '.json', undefined, 6500);
   if (!Array.isArray(data.metas)) throw new Error('电影索引返回的数据无效');
   return unique(data.metas.flatMap(movie => {
     const id = movie.imdb_id || movie.id;
     const title = clean(movie.name);
-    if (movie.type !== 'movie' || !/^tt\d{7,10}$/.test(id) || !title || !movie.poster) return [];
+    if (movie.type !== kind || !/^tt\d{7,10}$/.test(id) || !title || !movie.poster) return [];
     const poster = endpoints.posters + id + '/img';
     const year = clean(movie.releaseInfo).match(/^(?:18|19|20)\d{2}(?=\b)/)?.[0];
     return [{
-      id: 'movie:' + id, title, by: year, year,
+      id: kind + ':' + id, title, by: year, year,
       artwork: url(endpoints.posterRelay, { url: poster }), artworkFallback: poster,
       source: 'Cinemeta',
     }];
   })).slice(0, 25);
+}
+
+async function doubanPosters(query, kind) {
+  if (!hasMediaBackend()) return [];
+  const data = await json(mediaUrl('shows', { q: query }), undefined, 6500);
+  return unique(data.flatMap(show => {
+    const isSeries = Number(show.episode) > 0 || show.type === 'tv';
+    if (!['movie', 'tv'].includes(show.type) || isSeries !== (kind === 'series') ||
+        !/^\d+$/.test(show.id) || !show.img || !show.title) return [];
+    return [{ id: kind + ':douban:' + show.id, title: show.title, year: show.year,
+      by: [show.year, isSeries && show.episode && show.episode + ' 集'].filter(Boolean).join(' · '),
+      artwork: mediaUrl('image', { url: show.img }), source: '豆瓣' }];
+  })).sort((a, b) => Number(normalized(b.title) === normalized(query)) -
+    Number(normalized(a.title) === normalized(query)));
+}
+
+async function seriesPosters(query) {
+  const sources = [catalogFilms(query, 'series'), doubanPosters(query, 'series')];
+  if (/\p{Script=Han}/u.test(query)) sources.reverse();
+  const [preferred, secondary] = await Promise.allSettled(sources);
+  if (preferred.value?.length) return preferred.value;
+  if (secondary.value?.length) return secondary.value;
+  const shows = await television(query, true).catch(() => []);
+  return shows.filter(show => show.artwork).map(show => ({ ...show, id: 'series:' + show.id }));
 }
 
 function wikipediaFilms(query, language) {
@@ -156,18 +207,15 @@ function wikipediaFilms(query, language) {
 }
 
 async function films(query) {
-  let unavailable = false;
-  try {
-    const matches = await catalogFilms(query);
-    if (matches.length) return matches;
-  } catch {
-    unavailable = true;
-  }
+  const [catalog, local] = await Promise.allSettled([catalogFilms(query), doubanPosters(query, 'movie')]);
+  if (/\p{Script=Han}/u.test(query) && local.value?.length) return local.value;
+  if (catalog.value?.length) return catalog.value;
+  if (local.value?.length) return local.value;
   const language = /\p{Script=Han}/u.test(query) ? 'zh' : 'en';
   const [wiki, top] = await Promise.allSettled([wikipediaFilms(query, language), chart('movie', 'us', 6500)]);
   const matching = (top.value || []).filter(film => normalized(film.title).includes(normalized(query)));
   const result = unique([...(wiki.value || []), ...matching]);
-  if (!result.length && unavailable && wiki.status === 'rejected') {
+  if (!result.length && catalog.status === 'rejected' && wiki.status === 'rejected') {
     throw new Error('电影检索服务暂时不可用，请稍后重试');
   }
   return result;
@@ -273,13 +321,16 @@ async function earthquakes(query) {
   }).filter(Boolean).sort((a, b) => b.time - a.time).slice(0, 18);
 }
 
-async function television(query) {
+async function television(query, includeArtwork = false) {
   const data = await json(url(endpoints.television, { q: query }));
   return data.map(({ show }) => {
     if (!show?.name || !show.id) return null;
     const summary = clean(show.summary?.replace(/<[^>]*>/g, ' ')
       .replace(/&(?:amp|quot|#39|nbsp);/g, entity => ({ '&amp;': '&', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' })[entity]));
+    const artwork = includeArtwork && /^https:\/\/static\.tvmaze\.com\/uploads\//.test(show.image?.original) ?
+      show.image.original : '';
     return { id: 'tv:' + show.id, title: clean(show.name), by: show.genres?.join(' · ') || show.language || '',
+      year: show.premiered?.slice(0, 4), artwork,
       rows: [['首播', show.premiered], ['状态', ({ Running: '播出中', Ended: '已完结', 'In Development': '制作中' })[show.status] || show.status],
         ['平台', show.network?.name || show.webChannel?.name], ['评分', show.rating?.average ? num(show.rating.average, 1) + ' / 10' : '暂无']]
         .filter(([, value]) => value), summary: summary.slice(0, 450), source: 'TVmaze · CC BY-SA' };
@@ -295,6 +346,7 @@ export async function findItems(kind, query) {
   switch (kind) {
     case 'music': return songs(query);
     case 'movie': return films(query);
+    case 'series': return seriesPosters(query);
     case 'english': {
       const exact = await phrases(query);
       return exact.length ? exact : phrases(query + '*');
@@ -316,12 +368,14 @@ export async function randomItems(kind) {
       return items;
     };
     const other = country === 'hk' ? 'us' : 'hk';
-    return loadChart(country).catch(() => loadChart(other)).catch(() => {
-      const performers = country === 'hk' ? ['周杰伦', '陈奕迅', '孙燕姿'] : ['Adele', 'Coldplay', 'Taylor Swift'];
-      return songs(performers[randomIndex(performers.length)], country, timeoutMs);
-    });
+    return loadChart(country).catch(() => loadChart(other)).catch(() =>
+      songs(fallbackTracks[randomIndex(fallbackTracks.length)], 'hk', 6500));
   }
-  if (kind === 'movie') return chart(kind, 'us');
+  if (kind === 'movie') {
+    const items = await chart(kind, 'us', 6500).catch(() => []);
+    return items.length ? items : films(fallbackFilms[randomIndex(fallbackFilms.length)]);
+  }
+  if (kind === 'series') return seriesPosters(seriesTitles[randomIndex(seriesTitles.length)]);
   if (kind === 'english') return phrases(verbs[randomIndex(verbs.length)] + ' *');
   if (kind === 'idiom') return idioms('');
   if (kind === 'television') {
@@ -331,9 +385,9 @@ export async function randomItems(kind) {
   return findItems(kind, '');
 }
 
-export async function songLyrics(track) {
+async function lrclibLyrics(track) {
   const query = url(endpoints.lyrics + '/api/search', { track_name: track.title, artist_name: track.by });
-  const results = await json(query, 2 * 1024 * 1024);
+  const results = await json(query, 2 * 1024 * 1024, 6500);
   const comparable = value => normalized(value).replace(/[\p{P}\s]/gu, '');
   const title = comparable(track.title);
   const artist = comparable(track.by);
@@ -344,6 +398,23 @@ export async function songLyrics(track) {
     Math.abs(a.duration - track.duration) - Math.abs(b.duration - track.duration) : 0);
   const lyrics = matched[0]?.plainLyrics;
   return lyrics ? lyrics.split(/\r?\n/).map(line => line.trim()).filter(Boolean).slice(0, 180) : [];
+}
+
+export async function songLyrics(track) {
+  if (!track.neteaseId) {
+    const lines = await lrclibLyrics(track).catch(() => []);
+    if (lines.length || !hasMediaBackend()) return { lines, source: 'LRCLIB' };
+  }
+  const comparable = value => normalized(value).replace(/[\p{P}\s]/gu, '');
+  const match = track.neteaseId ? track : (await neteaseSongs(track.title + ' ' + track.by)).find(item =>
+    comparable(item.title) === comparable(track.title) && comparable(item.by) === comparable(track.by) &&
+    (!Number.isFinite(track.duration) || Math.abs(item.duration - track.duration) <= 15));
+  if (!match) return { lines: [], source: '' };
+  const data = await json(mediaUrl('lyrics', { id: match.neteaseId }), undefined, 6500);
+  const lines = (data.lrc?.lyric || '').split(/\r?\n/)
+    .filter(line => /^\[\d+:\d+/.test(line))
+    .map(line => line.replace(/^(?:\[[\d:.]+\])+\s*/, '').trim()).filter(Boolean).slice(0, 180);
+  return { lines, source: '网易云音乐' };
 }
 
 export async function loadArt(artwork, fallback) {

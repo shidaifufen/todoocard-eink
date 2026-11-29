@@ -161,9 +161,10 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     if (verses.length) { arrangeLyrics(); draw(); return; }
     status.textContent = '正在查找歌词…';
     try {
-      const lines = await songLyrics(track);
+      const { lines, source } = await songLyrics(track);
       if (!current() || token !== lyricOperation || item !== track) return;
       verses = lines;
+      item = { ...track, lyricSource: source };
       arrangeLyrics();
       status.textContent = lines.length ? ($('style').value === 'single' ? '卡片底部显示一行歌词' : '起止行之间的歌词会一起选中') : '这首歌暂无匹配歌词，已显示大封面。';
     } catch {
@@ -210,7 +211,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       const matches = await fetchItems();
       if (!current() || ticket !== operation) return;
       if (!matches.length) {
-        if (kind === 'movie') throw new Error('没有找到带海报的电影，试试其他译名或英文片名。');
+        if (kind === 'movie' || kind === 'series') throw new Error('没有找到带海报的作品，试试其他译名或英文片名。');
         if (kind === 'earthquake') throw new Error('近一周没有符合条件的重要地震。');
         throw new Error('没有匹配的内容，试试其他关键词。');
       }

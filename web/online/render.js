@@ -103,7 +103,7 @@ function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto',
     if (style === 'single' && verses[0]) {
       line(g, verses[0], 28, (artistBottom + creditTop) / 2, 472, size(26), textColor, true, 18, outline, true);
     }
-    line(g, item.source + (style === 'single' && verses[0] ? ' · 歌词 LRCLIB' : ''), 28, creditTop, 472, size(18), textColor, false, size(18), outline);
+    line(g, item.source + (style === 'single' && verses[0] ? ' · 歌词 ' + (item.lyricSource || 'LRCLIB') : ''), 28, creditTop, 472, size(18), textColor, false, size(18), outline);
     return { bounds, fits: true };
   }
   rect(g, 0, 0, W, 276, theme);
@@ -116,7 +116,7 @@ function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto',
   const { fits } = block(g, verses.join('\n'), 28, 294, 472, 433, autoFont ? 60 : size(34),
     lyricInk, true, autoFont, undefined, true);
   rect(g, 32, 736, 464, 3, BLUE);
-  line(g, item.source + ' · 歌词 LRCLIB', 32, 754, 464, size(18), lyricInk);
+  line(g, item.source + ' · 歌词 ' + (item.lyricSource || 'LRCLIB'), 32, 754, 464, size(18), lyricInk);
   return { bounds, fits };
 }
 
@@ -205,7 +205,7 @@ export function paint(canvas, kind, item, artwork, verses = [], tone = vivid, st
   rect(g, 0, 0, W, H, WHITE);
   let imageBounds, fits = true;
   if (kind === 'music') ({ bounds: imageBounds, fits } = music(g, item, artwork, verses, tone, style, typography));
-  else if (kind === 'movie') imageBounds = movie(g, item, artwork, tone);
+  else if (kind === 'movie' || kind === 'series') imageBounds = movie(g, item, artwork, tone);
   else if (item.rows) information(g, kind, item);
   else dictionary(g, kind, item);
   g.restore();

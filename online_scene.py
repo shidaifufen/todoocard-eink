@@ -20,6 +20,7 @@ from image_tone import INKS, VIVID, panel_preview, tune
 
 CATEGORIES = {
     "online_music": "随机音乐封面", "online_movie": "随机电影海报",
+    "online_series": "随机电视剧海报",
     "online_english": "随机英语短语", "online_idiom": "随机成语",
     "online_rates": "汇率速览", "online_holidays": "假日倒数",
     "online_earthquake": "一周地震", "online_television": "随机剧集档案",
@@ -33,8 +34,11 @@ cache = {}
 dictionary_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "web" / "online"
 
 
-def read(url, limit):
-    request = Request(url, headers={"User-Agent": "TodooCard/1.0 (https://github.com/shidaifufen/todoocard-eink)"})
+def read(url, limit, referer=None):
+    headers = {"User-Agent": "TodooCard/1.0 (https://github.com/shidaifufen/todoocard-eink)"}
+    if referer:
+        headers.update(Referer=referer, **{"User-Agent": "Mozilla/5.0"})
+    request = Request(url, headers=headers)
     with urlopen(request, timeout=12) as response:
         data = response.read(limit + 1)
     if len(data) > limit:
@@ -42,12 +46,12 @@ def read(url, limit):
     return data
 
 
-def feed(url, limit=1024 * 1024):
+def feed(url, limit=1024 * 1024, referer=None):
     now = time.monotonic()
     old = cache.get(url)
     if old and old[0] > now:
         return old[1]
-    data = json.loads(read(url, limit))
+    data = json.loads(read(url, limit, referer))
     cache[url] = (now + 900, data)
     return data
 
@@ -66,13 +70,69 @@ def chart(mode):
     raise ValueError("Apple 榜单暂时不可用")
 
 
+def domestic_art(kind):
+    music = kind == "music"
+    provider = "https://music.163.com/" if music else "https://movie.douban.com/"
+    search = ("周杰伦 晴天", "陈奕迅 十年", "孙燕姿 遇见", "周杰伦 青花瓷") if music else (
+        ("繁花", "漫长的季节", "请回答1988", "神探夏洛克") if kind == "series"
+        else ("流浪地球", "星际穿越", "盗梦空间", "哪吒之魔童闹海"))
+    candidates = []
+    for query in random.sample(search, len(search)):
+        try:
+            if music:
+                address = provider + "api/search/get?" + urlencode({"s": query, "limit": 5, "type": 1})
+                rows = feed(address, referer=provider).get("result", {}).get("songs", [])
+                ids = [str(row["id"]) for row in rows if isinstance(row.get("id"), int)]
+                if not ids:
+                    continue
+                address = provider + "api/song/detail/?" + urlencode({"ids": "[" + ",".join(ids) + "]"})
+                for item in feed(address, referer=provider).get("songs", []):
+                    cover = (item.get("album") or {}).get("picUrl") or ""
+                    if re.fullmatch(r"https://p\d+\.music\.126\.net/[A-Za-z0-9_=-]+/\d+\.jpg", cover, re.ASCII):
+                        artist = " / ".join(row["name"] for row in item.get("artists", []))
+                        candidates.append((item["name"], artist, cover + "?param=600y600"))
+            else:
+                address = provider + "j/subject_suggest?" + urlencode({"q": query, "cat": 1002})
+                for item in feed(address, referer=provider):
+                    cover = item.get("img") or ""
+                    series = str(item.get("episode", "")).isdigit() or item.get("type") == "tv"
+                    if series == (kind == "series") and item.get("type") in {"movie", "tv"} and re.fullmatch(
+                        r"https://img\d+\.doubanio\.com/view/photo/s_ratio_poster/public/p\d+\.jpg", cover, re.ASCII
+                    ):
+                        candidates.append((item["title"], item.get("year", ""), cover))
+            if candidates:
+                break
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    return provider, candidates
+
+
+def draw_domestic(kind):
+    mode = kind.removeprefix("online_")
+    provider, candidates = domestic_art(mode)
+    candidates = [item for item in candidates if item[0] not in recent[kind]]
+    for title, info, artwork in random.sample(candidates, min(3, len(candidates))):
+        try:
+            image = art_card("music" if mode == "music" else "movie", title, {}, artwork, info, provider)
+            recent[kind].append(title)
+            return image
+        except (OSError, ValueError):
+            continue
+    raise ValueError("备用来源暂无可用的封面")
+
+
 def draw(kind):
     mode = kind.removeprefix("online_")
     if mode in INFORMATION_COLORS:
         title, subtitle, rows, source = information_fields(mode)
         return information_card(mode, title, subtitle, rows, source)
+    if mode == "series":
+        return draw_domestic(kind)
     if mode in ("music", "movie"):
-        entries = chart(mode)
+        try:
+            entries = chart(mode)
+        except (OSError, ValueError):
+            return draw_domestic(kind)
         keys = [entry["im:name"]["label"] for entry in entries]
     elif mode == "english":
         entries = []
@@ -107,6 +167,8 @@ def draw(kind):
             continue
         recent[kind].append(title)
         return image
+    if mode in ("music", "movie"):
+        return draw_domestic(kind)
     raise ValueError("暂时无法生成此类别的在线卡片")
 
 
@@ -245,14 +307,15 @@ def analyze_cover(image):
     return INKS[winner], image.crop(crop)
 
 
-def art_card(mode, title, entry):
+def art_card(mode, title, entry, address=None, info=None, referer=None):
     movie = mode == "movie"
-    address = entry["im:image"][-1]["label"]
-    parsed = urlsplit(address)
-    if parsed.scheme != "https" or not re.fullmatch(r"is\d+-ssl\.mzstatic\.com", parsed.netloc):
-        raise ValueError("封面地址无效")
-    address = re.sub(r"/\d+x\d+bb\.(?:jpg|png)$", f"/600x{900 if movie else 600}bb.jpg", address)
-    with Image.open(BytesIO(read(address, 6 * 1024 * 1024))) as source:
+    if address is None:
+        address = entry["im:image"][-1]["label"]
+        parsed = urlsplit(address)
+        if parsed.scheme != "https" or not re.fullmatch(r"is\d+-ssl\.mzstatic\.com", parsed.netloc):
+            raise ValueError("封面地址无效")
+        address = re.sub(r"/\d+x\d+bb\.(?:jpg|png)$", f"/600x{900 if movie else 600}bb.jpg", address)
+    with Image.open(BytesIO(read(address, 6 * 1024 * 1024, referer))) as source:
         size = (W, H if movie else W)
         cover = source.convert("RGB")
         theme, cover = (INKS[0], cover) if movie else analyze_cover(cover)
@@ -263,7 +326,7 @@ def art_card(mode, title, entry):
     painter = ImageDraw.Draw(image)
     if movie:
         named_year = re.search(r"\s*\(((?:18|19|20)\d{2})\)$", title)
-        year = named_year[1] if named_year else entry.get("im:releaseDate", {}).get("label", "")[:4]
+        year = info or (named_year[1] if named_year else entry.get("im:releaseDate", {}).get("label", "")[:4])
         if named_year:
             title = title[:named_year.start()]
         mask = Image.linear_gradient("L").resize((W, 96))
@@ -276,8 +339,8 @@ def art_card(mode, title, entry):
         accent = "blue" if theme in (INKS[1], INKS[2]) else "yellow"
         painter.rectangle((28, 551, 92, 559), fill=accent)
         title_bottom = text(painter, title, 28, 575, 41, 472, ink, True)
-        text(painter, entry.get("im:artist", {}).get("label"), 28, title_bottom + 9, 24, 472, ink)
-        text(painter, "Apple Music", 28, 758, 17, 472, ink)
+        text(painter, info or entry.get("im:artist", {}).get("label"), 28, title_bottom + 9, 24, 472, ink)
+        text(painter, "网易云音乐" if referer else "Apple Music", 28, 758, 17, 472, ink)
         image = render.snap_palette(image, keep=[(0, 0, W, W)])
     return image
 
