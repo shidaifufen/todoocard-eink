@@ -15,7 +15,6 @@
 | [香港假日倒数](live-holidays-hk.json) | 中国香港公众假期和最近一个假期的倒数，可独立添加 |
 | [一周地震](live-earthquake.json) | 美国地质调查局近一周最新重要地震，显示震级、时间和深度 |
 | [剧集档案](live-television.json) | 每日轮换，包含剧集首播日期、平台、状态、评分及简介 |
-
 | [历史一页](online-history-note.json) | 按当天日期联网查询历史事件，可切换条目 |
 | [晨间简报](online-daily-brief.json) | 联网天气、每日一句、待办和年度进度 |
 | [通勤气温](online-commute-forecast.json) | 当地气温、小时趋势和未来三天预报 |
