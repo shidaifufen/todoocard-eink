@@ -42,6 +42,19 @@ jobs:
           Copy-Item $zip.FullName "release/todocard-portable-$ver-windows.zip"
           Get-ChildItem release | Format-Table Name,Length
 
+      - name: Verify bundled interface picker resources
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $file = Get-ChildItem release/todocard-portable-*-windows.zip | Select-Object -First 1
+          $archive = [IO.Compression.ZipFile]::OpenRead($file.FullName)
+          try {
+            $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
+            foreach ($required in @('web/online/providers.js','web/online/provider-catalog.json')) {
+              if (-not ($names | Where-Object { $_.EndsWith($required) })) { throw "Missing $required" }
+            }
+          } finally { $archive.Dispose() }
+
       - uses: actions/upload-artifact@v4
         with:
           name: todoocard-windows-portable
