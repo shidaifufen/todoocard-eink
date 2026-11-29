@@ -1,0 +1,14 @@
+{
+  "pages": [
+    "pages/workshop/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "土豆片",
+    "navigationBarBackgroundColor": "@bar",
+    "navigationBarTextStyle": "@ink",
+    "backgroundColor": "@bar"
+  },
+  "style": "v2",
+  "darkmode": true,
+  "themeLocation": "theme.json"
+}

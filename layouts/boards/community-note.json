@@ -1,0 +1,107 @@
+{
+  "boardVersion": 1,
+  "name": "联网资料便笺",
+  "fields": {
+    "heading": {
+      "label": "标题",
+      "type": "text",
+      "default": "我的资料看板"
+    },
+    "note": {
+      "label": "我的备注",
+      "type": "text",
+      "default": "在小程序中填写自己的文字"
+    },
+    "repo": {
+      "label": "项目名称",
+      "type": "text",
+      "default": "todoocard-eink"
+    },
+    "stars": {
+      "label": "GitHub 收藏数",
+      "type": "number",
+      "default": 0
+    }
+  },
+  "feeds": [
+    {
+      "name": "GitHub 项目资料",
+      "url": "https://api.github.com/repos/shidaifufen/todoocard-eink",
+      "bindings": {
+        "repo": "name",
+        "stars": "stargazers_count"
+      },
+      "ttlMinutes": 30
+    }
+  ],
+  "template": {
+    "name": "联网资料便笺",
+    "nodes": [
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "width": 528,
+        "height": 792,
+        "fill": "white"
+      },
+      {
+        "type": "rect",
+        "x": 0,
+        "y": 0,
+        "width": 528,
+        "height": 178,
+        "fill": "yellow"
+      },
+      {
+        "type": "text",
+        "x": 28,
+        "y": 28,
+        "width": 472,
+        "height": 100,
+        "text": "{{heading}}",
+        "textSize": 40,
+        "color": "black",
+        "bold": true,
+        "wrap": true,
+        "shrink": true
+      },
+      {
+        "type": "text",
+        "x": 28,
+        "y": 220,
+        "width": 472,
+        "height": 66,
+        "text": "{{repo}}",
+        "textSize": 32,
+        "color": "black",
+        "bold": true,
+        "shrink": true
+      },
+      {
+        "type": "text",
+        "x": 28,
+        "y": 310,
+        "width": 472,
+        "height": 100,
+        "text": "收藏  {{stars}}",
+        "textSize": 50,
+        "color": "blue",
+        "bold": true,
+        "shrink": true
+      },
+      {
+        "type": "text",
+        "x": 28,
+        "y": 480,
+        "width": 472,
+        "height": 200,
+        "text": "{{note}}",
+        "textSize": 32,
+        "color": "black",
+        "wrap": true,
+        "shrink": true
+      }
+    ]
+  }
+}

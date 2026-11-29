@@ -2,6 +2,8 @@
 import argparse
 from pathlib import Path
 import sys
+import json
+import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import layout_pack
@@ -12,7 +14,13 @@ args = parser.parse_args()
 errors = 0
 for path in args.files:
     try:
-        pack = layout_pack.parse(path.read_bytes())
+        raw = path.read_bytes()
+        data = json.loads(raw.decode("utf-8-sig"))
+        if data.get("boardVersion") == 1 or any("history" in t.get("sources", []) for t in data.get("templates", {}).values()):
+            result = subprocess.run(["node", "tools/validate-board.mjs", str(path)], capture_output=True, text=True, encoding="utf-8", check=True)
+            pack = json.loads(result.stdout)
+        else:
+            pack = layout_pack.parse(raw)
         print(f"OK {path}: {pack['name']} ({', '.join(pack['templates'])})")
     except Exception as error:
         errors += 1
