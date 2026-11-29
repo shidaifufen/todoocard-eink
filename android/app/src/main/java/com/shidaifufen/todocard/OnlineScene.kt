@@ -151,10 +151,13 @@ private fun onlineWebView(
             if (req.url.scheme != "https" || req.url.host != "appassets.androidplatform.net")
                 return super.shouldInterceptRequest(view, req)
             val path = req.url.path ?: return null
-            val mime = pages[path] ?: if (path.matches(Regex("/online/idiom-dictionary-[1-8]\\.json\\.gz")))
-                "application/gzip" else return null
-            return WebResourceResponse(mime, if (mime == "application/gzip") null else "UTF-8",
-                ctx.assets.open(path.removePrefix("/")))
+            // AAPT unpacks .gz assets and removes their suffix.
+            if (path.matches(Regex("/online/idiom-dictionary-[1-8]\\.json\\.gz"))) {
+                return WebResourceResponse("application/json", "UTF-8",
+                    ctx.assets.open(path.removePrefix("/").removeSuffix(".gz")))
+            }
+            val mime = pages[path] ?: return null
+            return WebResourceResponse(mime, "UTF-8", ctx.assets.open(path.removePrefix("/")))
         }
 
         override fun onPageFinished(view: WebView, url: String) {

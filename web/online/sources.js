@@ -39,7 +39,8 @@ async function fetchJSON(address, maxBytes, timeoutMs, compressed = false) {
     const reply = await fetch(address, { signal: timer.signal, credentials: 'omit' });
     if (!reply.ok) throw new Error('接口返回 HTTP ' + reply.status);
     if (Number(reply.headers.get('content-length')) > maxBytes) throw new Error('返回数据过大');
-    const body = compressed ? reply.body.pipeThrough(new DecompressionStream('gzip')) : reply.body;
+    const isJson = reply.headers.get('content-type')?.startsWith('application/json');
+    const body = compressed && !isJson ? reply.body.pipeThrough(new DecompressionStream('gzip')) : reply.body;
     const reader = body.getReader();
     const decoder = new TextDecoder();
     let source = '';
