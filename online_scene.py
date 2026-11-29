@@ -21,6 +21,7 @@ from image_tone import INKS, VIVID, panel_preview, tune
 CATEGORIES = {
     "online_music": "随机音乐封面", "online_movie": "随机电影海报",
     "online_series": "随机电视剧海报",
+    "online_manga": "随机漫画封面",
     "online_english": "随机英语短语", "online_idiom": "随机成语",
     "online_rates": "汇率速览", "online_holidays": "假日倒数",
     "online_earthquake": "一周地震", "online_television": "随机剧集档案",
@@ -72,10 +73,14 @@ def chart(mode):
 
 def domestic_art(kind):
     music = kind == "music"
-    provider = "https://music.163.com/" if music else "https://movie.douban.com/"
+    manga = kind == "manga"
+    provider = "https://music.163.com/" if music else (
+        "https://book.douban.com/" if manga else "https://movie.douban.com/")
     search = ("周杰伦 晴天", "陈奕迅 十年", "孙燕姿 遇见", "周杰伦 青花瓷") if music else (
         ("繁花", "漫长的季节", "请回答1988", "神探夏洛克") if kind == "series"
         else ("流浪地球", "星际穿越", "盗梦空间", "哪吒之魔童闹海"))
+    if manga:
+        search = ("灌篮高手", "葬送的芙莉莲", "海贼王", "火影忍者", "鬼灭之刃")
     candidates = []
     for query in random.sample(search, len(search)):
         try:
@@ -91,6 +96,12 @@ def domestic_art(kind):
                     if re.fullmatch(r"https://p\d+\.music\.126\.net/[A-Za-z0-9_=-]+/\d+\.jpg", cover, re.ASCII):
                         artist = " / ".join(row["name"] for row in item.get("artists", []))
                         candidates.append((item["name"], artist, cover + "?param=600y600"))
+            elif manga:
+                address = provider + "j/subject_suggest?" + urlencode({"q": query})
+                for item in feed(address, referer=provider):
+                    cover = item.get("pic") or ""
+                    if re.fullmatch(r"https://img\d+\.doubanio\.com/view/subject/[sl]/public/s\d+\.jpg", cover, re.ASCII):
+                        candidates.append((item["title"], item.get("year", ""), cover.replace("/subject/s/", "/subject/l/")))
             else:
                 address = provider + "j/subject_suggest?" + urlencode({"q": query, "cat": 1002})
                 for item in feed(address, referer=provider):
@@ -126,7 +137,7 @@ def draw(kind):
     if mode in INFORMATION_COLORS:
         title, subtitle, rows, source = information_fields(mode)
         return information_card(mode, title, subtitle, rows, source)
-    if mode == "series":
+    if mode in ("series", "manga"):
         return draw_domestic(kind)
     if mode in ("music", "movie"):
         try:

@@ -9,6 +9,7 @@ internal object DomesticMedia {
     private val trackIds = Regex("[1-9]\\d{0,14}(?:,[1-9]\\d{0,14}){0,11}")
     private val songImage = Regex("https://p\\d+\\.music\\.126\\.net/[a-zA-Z0-9_=-]+/\\d+\\.jpg(?:\\?param=600y600)?")
     private val showImage = Regex("https://img\\d+\\.doubanio\\.com/view/photo/s_ratio_poster/public/p\\d+\\.jpg")
+    private val bookImage = Regex("https://img\\d+\\.doubanio\\.com/view/subject/[sl]/public/s\\d+\\.jpg")
 
     private data class Request(val url: String, val referer: String, val image: Boolean = false)
 
@@ -17,16 +18,19 @@ internal object DomesticMedia {
         fun ids(key: String) = requireNotNull(uri.getQueryParameter(key)).also { require(trackIds.matches(it)) }
         val music = "https://music.163.com/"
         val shows = "https://movie.douban.com/"
+        val books = "https://book.douban.com/"
         return when (action) {
             "music" -> Request(music + "api/search/get?s=" + Uri.encode(query()) + "&type=1&limit=12", music)
             "tracks" -> Request(music + "api/song/detail/?ids=" + Uri.encode("[" + ids("ids") + "]"), music)
             "lyrics" -> Request(music + "api/song/lyric?lv=-1&id=" + ids("id").also { require(',' !in it) }, music)
             "shows" -> Request(shows + "j/subject_suggest?cat=1002&q=" + Uri.encode(query()), shows)
+            "books" -> Request(books + "j/subject_suggest?q=" + Uri.encode(query()), books)
             "image" -> {
                 val address = requireNotNull(uri.getQueryParameter("url"))
                 when {
                     songImage.matches(address) -> Request(address.substringBefore('?') + "?param=600y600", music, true)
                     showImage.matches(address) -> Request(address, shows, true)
+                    bookImage.matches(address) -> Request(address.replace("/subject/s/", "/subject/l/"), books, true)
                     else -> error("Unsupported artwork address")
                 }
             }

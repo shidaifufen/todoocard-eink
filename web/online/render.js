@@ -205,7 +205,7 @@ export function paint(canvas, kind, item, artwork, verses = [], tone = vivid, st
   rect(g, 0, 0, W, H, WHITE);
   let imageBounds, fits = true;
   if (kind === 'music') ({ bounds: imageBounds, fits } = music(g, item, artwork, verses, tone, style, typography));
-  else if (kind === 'movie' || kind === 'series') imageBounds = movie(g, item, artwork, tone);
+  else if (kind === 'movie' || kind === 'series' || kind === 'manga') imageBounds = movie(g, item, artwork, tone);
   else if (item.rows) information(g, kind, item);
   else dictionary(g, kind, item);
   g.restore();

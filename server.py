@@ -49,17 +49,21 @@ async def domestic_media(request):
     action = request.match_info["action"]
     music = "https://music.163.com/"
     shows = "https://movie.douban.com/"
+    books = "https://book.douban.com/"
     referer = music
     image = action == "image"
-    if action in {"music", "shows"}:
+    if action in {"music", "shows", "books"}:
         query = request.query.get("q", "").strip()
         if not 1 <= len(query) <= 100:
             raise web.HTTPBadRequest()
         if action == "music":
             url = music + "api/search/get?" + urlencode({"s": query, "type": 1, "limit": 12})
-        else:
+        elif action == "shows":
             referer = shows
             url = shows + "j/subject_suggest?" + urlencode({"cat": 1002, "q": query})
+        else:
+            referer = books
+            url = books + "j/subject_suggest?" + urlencode({"q": query})
     elif action == "tracks":
         ids = request.query.get("ids", "")
         if not re.fullmatch(r"[1-9]\d{0,14}(?:,[1-9]\d{0,14}){0,11}", ids, re.ASCII):
@@ -76,6 +80,9 @@ async def domestic_media(request):
             url += "?param=600y600"
         elif re.fullmatch(r"https://img\d+\.doubanio\.com/view/photo/s_ratio_poster/public/p\d+\.jpg", url, re.ASCII):
             referer = shows
+        elif re.fullmatch(r"https://img\d+\.doubanio\.com/view/subject/[sl]/public/s\d+\.jpg", url, re.ASCII):
+            url = url.replace("/subject/s/", "/subject/l/")
+            referer = books
         else:
             raise web.HTTPBadRequest()
 
@@ -103,7 +110,7 @@ def build_app(svc) -> web.Application:
     app = web.Application()
     app.router.add_get("/", index)
     app.router.add_get("/card.html", index)
-    app.router.add_get(r"/online/media/{action:music|tracks|lyrics|shows|image}", domestic_media)
+    app.router.add_get(r"/online/media/{action:music|tracks|lyrics|shows|books|image}", domestic_media)
     app.router.add_get(r"/{name:online/idiom-dictionary-[1-8]\.json\.gz}", idiom_dictionary)
     app.router.add_get(r"/{name:scenes\.html|layout-ui\.js}", page)
     app.router.add_get(r"/{name:online/(?:index\.html|ui\.js|render\.js|sources\.js|tone\.js|controls\.css)}", page)

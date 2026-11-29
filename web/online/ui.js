@@ -211,7 +211,9 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       const matches = await fetchItems();
       if (!current() || ticket !== operation) return;
       if (!matches.length) {
-        if (kind === 'movie' || kind === 'series') throw new Error('没有找到带海报的作品，试试其他译名或英文片名。');
+        if (kind === 'movie' || kind === 'series' || kind === 'manga') {
+          throw new Error('没有找到封面，试试其他译名或原名。');
+        }
         if (kind === 'earthquake') throw new Error('近一周没有符合条件的重要地震。');
         throw new Error('没有匹配的内容，试试其他关键词。');
       }

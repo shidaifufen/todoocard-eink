@@ -17,6 +17,7 @@ export const kinds = {
   music: { name: '音乐封面', placeholder: '歌名、歌手或专辑' },
   movie: { name: '电影海报', placeholder: '简体、繁体或英文片名' },
   series: { name: '电视剧海报', placeholder: '例如 繁花、漫长的季节、Sherlock' },
+  manga: { name: '漫画封面', placeholder: '例如 灌篮高手、葬送的芙莉莲、One Piece' },
   english: { name: '英语短语', placeholder: '例如 take off 或 look forward to' },
   idiom: { name: '成语词条', placeholder: '例如 持之以恒，或搜索拼音' },
   rates: { name: '汇率速览', placeholder: '例如 USD、人民币，或 USD HKD', action: '更新汇率' },
@@ -98,6 +99,15 @@ const hasMediaBackend = () => !globalThis.location?.hostname?.endsWith('.github.
 const fallbackTracks = ['周杰伦 晴天', '陈奕迅 十年', '孙燕姿 遇见', '周杰伦 青花瓷'];
 const fallbackFilms = ['流浪地球', '星际穿越', '盗梦空间', '哪吒之魔童闹海'];
 const seriesTitles = ['繁花', '漫长的季节', '神探夏洛克', '请回答1988', 'The Crown'];
+const mangaTitles = ['灌篮高手', '海贼王', '葬送的芙莉莲', '鬼灭之刃', '进击的巨人', '火影忍者', '咒术回战'];
+const mangaAliases = new Map([
+  ['灌篮高手', 'Slam Dunk'], ['灌籃高手', 'Slam Dunk'],
+  ['海贼王', 'One Piece'], ['海賊王', 'One Piece'], ['航海王', 'One Piece'],
+  ['葬送的芙莉莲', 'Sousou no Frieren'], ['葬送的芙莉蓮', 'Sousou no Frieren'],
+  ['鬼灭之刃', 'Kimetsu no Yaiba'], ['鬼滅之刃', 'Kimetsu no Yaiba'],
+  ['进击的巨人', 'Shingeki no Kyojin'], ['進擊的巨人', 'Shingeki no Kyojin'],
+  ['火影忍者', 'Naruto'], ['咒术回战', 'Jujutsu Kaisen'], ['咒術迴戰', 'Jujutsu Kaisen'],
+]);
 
 async function neteaseSongs(query) {
   if (!hasMediaBackend()) return [];
@@ -184,6 +194,37 @@ async function seriesPosters(query) {
   if (secondary.value?.length) return secondary.value;
   const shows = await television(query, true).catch(() => []);
   return shows.filter(show => show.artwork).map(show => ({ ...show, id: 'series:' + show.id }));
+}
+
+async function mangaCovers(query) {
+  if (hasMediaBackend()) {
+    const books = await json(mediaUrl('books', { q: query }), undefined, 6500).catch(() => []);
+    const matches = unique(books.flatMap(book => {
+      if (!/^\d+$/.test(book.id) || !book.title || !book.pic) return [];
+      return [{ id: 'manga:douban:' + book.id, title: book.title, by: book.author_name, year: book.year,
+        artwork: mediaUrl('image', { url: book.pic }), source: '豆瓣读书' }];
+    }));
+    if (matches.length) return matches;
+  }
+  const search = mangaAliases.get(query) || query;
+  const response = await fetch('https://graphql.anilist.co', {
+    method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(8000),
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      query: 'query($term:String!){Page(perPage:15){media(search:$term,type:MANGA,isAdult:false,sort:SEARCH_MATCH){id format title{english native romaji} startDate{year} coverImage{large}}}}',
+      variables: { term: search },
+    }),
+  });
+  if (!response.ok) throw new Error('漫画检索服务暂时不可用');
+  const results = (await response.json()).data?.Page?.media;
+  if (!Array.isArray(results)) throw new Error('漫画检索服务返回的数据无效');
+  return results.flatMap(manga => {
+    const title = clean(manga.title?.english || manga.title?.native || manga.title?.romaji);
+    const artwork = manga.coverImage?.large;
+    if (manga.format === 'NOVEL' || !title || !/^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/manga\//.test(artwork)) return [];
+    return [{ id: 'manga:anilist:' + manga.id, title, year: manga.startDate?.year,
+      artwork: url(endpoints.posterRelay, { url: artwork }), artworkFallback: artwork, source: 'AniList' }];
+  });
 }
 
 function wikipediaFilms(query, language) {
@@ -347,6 +388,7 @@ export async function findItems(kind, query) {
     case 'music': return songs(query);
     case 'movie': return films(query);
     case 'series': return seriesPosters(query);
+    case 'manga': return mangaCovers(query);
     case 'english': {
       const exact = await phrases(query);
       return exact.length ? exact : phrases(query + '*');
@@ -376,6 +418,7 @@ export async function randomItems(kind) {
     return items.length ? items : films(fallbackFilms[randomIndex(fallbackFilms.length)]);
   }
   if (kind === 'series') return seriesPosters(seriesTitles[randomIndex(seriesTitles.length)]);
+  if (kind === 'manga') return mangaCovers(mangaTitles[randomIndex(mangaTitles.length)]);
   if (kind === 'english') return phrases(verbs[randomIndex(verbs.length)] + ' *');
   if (kind === 'idiom') return idioms('');
   if (kind === 'television') {
