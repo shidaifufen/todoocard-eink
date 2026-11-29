@@ -1,9 +1,11 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { findItems } from '../web/online/sources.js';
+import { buildChinaHolidayItem, loadChinaCalendars } from './china-holidays.mjs';
 
 const jobs = [
   { kind: 'rates', title: '汇率速览', color: 'blue', query: '' },
-  { kind: 'holidays', title: '假日倒数', color: 'yellow', query: '香港' },
+  { kind: 'holidays', title: '假日倒数', color: 'yellow', provider: 'china' },
+  { kind: 'holidays', file: 'holidays-hk', title: '香港假日倒数', color: 'yellow', query: '香港' },
   { kind: 'earthquake', title: '一周地震', color: 'red', query: '' },
   { kind: 'television', title: '剧集档案', color: 'black', titles: [
     'Sherlock', 'The Office', 'Planet Earth', 'Friends', 'Doctor Who', 'The Crown',
@@ -46,14 +48,15 @@ async function publish(job) {
   // Anchor the daily television rotation to Hong Kong time.
   const day = Math.floor((Date.now() + 8 * 3600_000) / 86400_000);
   const query = job.titles?.[day % job.titles.length] ?? job.query;
-  const items = await findItems(job.kind, query);
+  const items = job.provider === 'china' ?
+    [buildChinaHolidayItem(await loadChinaCalendars())] : await findItems(job.kind, query);
   const item = items[0] || (job.kind === 'earthquake' && {
     title: '暂无记录', by: 'USGS 近一周重要地震', rows: [['数据范围', '最近七天']],
     source: 'USGS · 近一周重要地震',
   });
   if (!item) throw new Error(job.title + '暂无数据');
-  const path = new URL('../layouts/scenes/live-' + job.kind + '.json', import.meta.url);
-  const next = JSON.stringify(createPack(job, item), null, 2) + '\n';
+  const path = new URL('../layouts/scenes/live-' + (job.file || job.kind) + '.json', import.meta.url);
+  const next = JSON.stringify(job.provider === 'china' ? createChinaPack(item) : createPack(job, item), null, 2) + '\n';
   const previous = await readFile(path, 'utf8').catch(error => {
     if (error.code !== 'ENOENT') throw error;
     return '';
@@ -62,6 +65,36 @@ async function publish(job) {
   console.log(job.title, item.title);
 }
 
-const results = await Promise.allSettled(jobs.map(publish));
+function createChinaPack(item) {
+  const nodes = [
+    rect(0, 0, 528, 230, 'yellow'),
+    text(28, 22, 472, 42, '假日倒数 · 中国内地', 26, 'black', { bold: true }),
+    rect(28, 65, 48, 5, 'black'),
+    text(28, 78, 472, 103, item.title, 75, 'black', { bold: true }),
+    text(28, 186, 472, 39, item.by, 25, 'black'),
+  ];
+  item.periods.forEach((period, i) => {
+    const y = 248 + i * 110;
+    nodes.push(text(28, y, 364, 46, period.name, 33, 'black', { bold: true }));
+    nodes.push(text(402, y, 98, 46, period.length + ' 天', 28, 'blue', { bold: true, align: 'right' }));
+    const dates = period.start.replaceAll('-', '.') +
+      (period.end === period.start ? '' : ' — ' + period.end.slice(5).replace('-', '.'));
+    nodes.push(text(28, y + 50, 472, 35, dates, 25, 'black'));
+    nodes.push(rect(28, y + 99, 472, 2, 'black'));
+  });
+  if (!item.periods.length) {
+    nodes.push(text(28, 270, 472, 120, '下一年度假期尚未公布，请以官方通知为准。', 32, 'black', { wrap: true }));
+  }
+  const makeup = item.workdays.map(day => day.date.slice(5).replace('-', '.')).join(' / ');
+  nodes.push(rect(0, 708, 528, 84, 'black'));
+  nodes.push(text(28, 715, 472, 30, '国务院办公厅假期安排 · 含调休', 20, 'white'));
+  nodes.push(text(28, 752, 472, 28, item.today + (makeup ? ' · 补班 ' + makeup : ' · 暂无后续补班'), 19, 'white'));
+  return { schemaVersion: 1, name: '假日倒数', templates: { custom: { name: '假日倒数', nodes } } };
+}
+
+const only = process.argv.find(arg => arg.startsWith('--only='))?.slice(7).split(',');
+const selected = only ? jobs.filter(job => only.includes(job.file || job.kind)) : jobs;
+if (!selected.length) throw new Error('没有匹配的云端看板');
+const results = await Promise.allSettled(selected.map(publish));
 for (const result of results) if (result.status === 'rejected') console.error(result.reason.message);
 if (results.some(result => result.status === 'rejected')) process.exitCode = 1;

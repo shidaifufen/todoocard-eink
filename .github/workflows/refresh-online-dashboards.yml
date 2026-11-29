@@ -9,6 +9,9 @@ on:
     paths:
       - '.github/workflows/refresh-online-dashboards.yml'
       - 'tools/refresh-online-dashboards.mjs'
+      - 'tools/china-holidays.mjs'
+      - 'tools/test-china-holidays.mjs'
+      - 'data/holidays-cn/**'
       - 'web/online/sources.js'
 
 permissions:
@@ -31,6 +34,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Verify mainland holiday calendar
+        run: node --test tools/test-china-holidays.mjs
       - name: Fetch upstream data
         id: data
         continue-on-error: true
