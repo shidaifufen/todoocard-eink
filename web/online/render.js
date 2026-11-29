@@ -131,6 +131,29 @@ function movie(g, item, img, tone) {
   return {x:0,y:0,width:W,height:686};
 }
 
+function phraseCard(g, item) {
+  const x = 28, width = 472;
+  rect(g, 0, 0, W, 167, BLUE);
+  line(g, item.by || '英语短语', x, 22, width, 23, WHITE, true);
+  block(g, item.title, x, 60, width, 101, 65, WHITE, true);
+  const sections = (item.details || []).map((value, i) => ({
+    value, label: item.labels?.[i] || '英文释义', weight: (value || '').split('\n').length,
+  })).filter(section => section.value);
+  const weights = sections.map(({ value, weight }) => Math.max(1, weight, Math.ceil(value.length / 68)));
+  const remaining = 542 - 65 * sections.length;
+  const sum = weights.reduce((total, weight) => total + weight, 0);
+  let y = 184;
+  sections.forEach(({ value, label }, i) => {
+    const height = 65 + Math.floor(remaining * weights[i] / sum);
+    rect(g, x, y + 4, 8, 22, i % 2 ? RED : BLUE);
+    line(g, label, x + 18, y, width - 18, 21, BLACK, true);
+    block(g, value, x, y + 32, width, height - 39, label === '中文释义' ? 30 : 25);
+    y += height;
+  });
+  rect(g, 0, 741, W, 51, BLACK);
+  line(g, item.source, x, 756, width, 20, WHITE);
+}
+
 function dictionary(g, kind, item) {
   const idiom = kind === 'idiom';
   rect(g, 0, 0, W, 248, idiom ? YELLOW : BLUE);
@@ -206,6 +229,7 @@ export function paint(canvas, kind, item, artwork, verses = [], tone = vivid, st
   let imageBounds, fits = true;
   if (kind === 'music') ({ bounds: imageBounds, fits } = music(g, item, artwork, verses, tone, style, typography));
   else if (kind === 'movie' || kind === 'series' || kind === 'manga') imageBounds = movie(g, item, artwork, tone);
+  else if (kind === 'english') phraseCard(g, item);
   else if (item.rows) information(g, kind, item);
   else dictionary(g, kind, item);
   g.restore();

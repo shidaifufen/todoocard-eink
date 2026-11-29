@@ -95,6 +95,7 @@ private val pages = mapOf(
     "/online/index.html" to "text/html",
     "/online/ui.js" to "text/javascript",
     "/online/sources.js" to "text/javascript",
+    "/online/english-phrases.json" to "application/json",
     "/online/render.js" to "text/javascript",
     "/online/tone.js" to "text/javascript",
     "/online/inline.js" to "text/javascript",

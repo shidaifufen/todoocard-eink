@@ -400,6 +400,8 @@ private fun PhotoPresetSettings() {
             onlinePreset = preset
             PlanStore.defaultOnlinePhotoPreset = preset
         }) { Text(if (preset == onlinePreset) "在线场景默认" else "设为在线场景默认") }
+        Text("定时推送和桌面小组件抽取照片时会使用「照片默认」。调节后自动保存。",
+            fontSize = 12.sp, color = StudioMuted)
         PhotoToneAdjustments(tone, ::update, showPresets = false)
         Adjustment("色相", tone.hue, -180f..180f, { update(tone.copy(hue = it)) }, "%+.0f°")
         Adjustment("杂色吸附", tone.snapThreshold.toFloat(), 0f..100f,

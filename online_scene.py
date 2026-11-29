@@ -28,7 +28,6 @@ CATEGORIES = {
 }
 INFORMATION_COLORS = {"rates": "blue", "holidays": "yellow", "earthquake": "red", "television": "black"}
 SHOWS = ("Sherlock", "The Office", "Planet Earth", "Friends", "Doctor Who", "The Crown")
-VERBS = "bring call carry come cut drop fall figure find get give go hold keep leave look make move pick point pull put run set show stand take turn work".split()
 W, H = 528, 792
 recent = {kind: deque(maxlen=45) for kind in CATEGORIES}
 cache = {}
@@ -146,14 +145,10 @@ def draw(kind):
             return draw_domestic(kind)
         keys = [entry["im:name"]["label"] for entry in entries]
     elif mode == "english":
-        entries = []
-        for verb in random.sample(VERBS, 3):
-            query = urlencode({"sp": f"{verb} *", "md": "d", "max": 45})
-            entries = [entry for entry in feed("https://api.datamuse.com/words?" + query)
-                       if " " in entry["word"] and len(entry["word"]) <= 42 and entry.get("defs")]
-            if any(entry["word"] not in recent[kind] for entry in entries):
-                break
-        keys = [entry["word"] for entry in entries]
+        if "english_phrases" not in cache:
+            cache["english_phrases"] = json.loads((dictionary_dir / "english-phrases.json").read_text(encoding="utf-8"))
+        entries = cache["english_phrases"]
+        keys = [entry["title"] for entry in entries]
     else:
         if "idioms" not in cache:
             entries = []
@@ -357,18 +352,15 @@ def art_card(mode, title, entry, address=None, info=None, referer=None):
 
 
 def text_card(mode, title, entry):
-    idiom = mode == "idiom"
+    if mode == "english":
+        return phrase_card(title, entry)
     image = Image.new("RGB", (W, H), "white")
     painter = ImageDraw.Draw(image)
-    background, ink = ("yellow", "black") if idiom else ("blue", "white")
-    painter.rectangle((0, 0, W, 247), fill=background)
-    text(painter, "成语" if idiom else "英语短语", 30, 26, 24, 468, ink, True)
-    text(painter, title, 30, 86, 86 if idiom else 45, 468, ink, True)
-    if idiom:
-        text(painter, entry.get("pinyin"), 32, 197, 26, 464, ink)
-        fields = [(label, entry.get(key)) for label, key in zip(("释义", "例句", "出处"), ("explanation", "example", "derivation"))]
-    else:
-        fields = [(f"释义 {index}", value.rsplit("\t", 1)[-1]) for index, value in enumerate(entry["defs"][:3], 1)]
+    painter.rectangle((0, 0, W, 247), fill="yellow")
+    text(painter, "成语", 30, 26, 24, 468, "black", True)
+    text(painter, title, 30, 86, 86, 468, "black", True)
+    text(painter, entry.get("pinyin"), 32, 197, 26, 464, "black")
+    fields = [(label, entry.get(key)) for label, key in zip(("释义", "例句", "出处"), ("explanation", "example", "derivation"))]
     fields = [(label, value) for label, value in fields if value and value.strip()]
     height = 464 // max(1, len(fields))
     for index, (label, value) in enumerate(fields):
@@ -384,5 +376,42 @@ def text_card(mode, title, entry):
                 line += "…"
             text(painter, line, 30, y + 35 + row * step, size, 468)
     painter.rectangle((0, 744, W, H), fill="black")
-    text(painter, "chinese-xinhua" if idiom else "Datamuse / Wiktionary", 30, 756, 18, 468, "white")
+    text(painter, "chinese-xinhua", 30, 756, 18, 468, "white")
+    return render.snap_palette(image)
+
+
+def phrase_card(title, entry):
+    image = Image.new("RGB", (W, H), "white")
+    painter = ImageDraw.Draw(image)
+    painter.rectangle((0, 0, W, 166), fill="blue")
+    text(painter, entry["type"], 28, 22, 23, 472, "white", True)
+    text(painter, title, 28, 72, 57, 472, "white", True)
+    fields = [
+        ("中文释义", " / ".join(zh for zh, _ in entry["senses"])),
+        ("英文释义", "\n".join(f"{i}. {en}" for i, (_, en) in enumerate(entry["senses"], 1))),
+        ("双语例句", entry["example"] + "\n" + entry["translation"]),
+        ("用法解析", entry["note"]),
+    ]
+    weights = [max(len(value.splitlines()), (len(value) + 67) // 68) for _, value in fields]
+    y = 184
+    for index, ((label, value), weight) in enumerate(zip(fields, weights)):
+        height = 65 + 282 * weight // sum(weights)
+        painter.rectangle((28, y + 4, 35, y + 25), fill="blue" if index % 2 == 0 else "red")
+        text(painter, label, 46, y, 21, 454, bold=True)
+        size = 30 if index == 0 else 25
+        while True:
+            font = render.font_px("light", size)
+            lines = [row for paragraph in value.splitlines() for row in render.wrap(painter, paragraph, font, 472)]
+            step = round(size * 1.34)
+            if (len(lines) - 1) * step + size <= height - 39 or size <= 17:
+                break
+            size -= 2
+        capacity = max(1, (height - 39 - size) // step + 1)
+        for row, value in enumerate(lines[:capacity]):
+            if row == capacity - 1 and len(lines) > capacity:
+                value += "…"
+            text(painter, value, 28, y + 32 + row * step, size, 472)
+        y += height
+    painter.rectangle((0, 741, W, H), fill="black")
+    text(painter, "土豆片英语词条", 28, 756, 20, 472, "white")
     return render.snap_palette(image)

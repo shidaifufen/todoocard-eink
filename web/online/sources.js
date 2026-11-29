@@ -7,6 +7,7 @@ const endpoints = {
   idioms: 'https://cdn.jsdelivr.net/gh/pwxcoo/chinese-xinhua@master/data/idiom.json',
   idiomsFallback: 'https://raw.githubusercontent.com/pwxcoo/chinese-xinhua/master/data/idiom.json',
   english: 'https://api.datamuse.com/words',
+  phraseDictionary: 'https://api.dictionaryapi.dev/api/v2/entries/en/',
   rates: 'https://api.frankfurter.dev/v1/latest',
   holidays: 'https://date.nager.at/api/v3/PublicHolidays',
   earthquakes: 'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_week.geojson',
@@ -18,7 +19,7 @@ export const kinds = {
   movie: { name: '电影海报', placeholder: '简体、繁体或英文片名' },
   series: { name: '电视剧海报', placeholder: '例如 繁花、漫长的季节、Sherlock' },
   manga: { name: '漫画封面', placeholder: '例如 灌篮高手、葬送的芙莉莲、One Piece' },
-  english: { name: '英语短语', placeholder: '例如 take off 或 look forward to' },
+  english: { name: '英语短语', placeholder: '例如 catch on、look forward to、放弃' },
   idiom: { name: '成语词条', placeholder: '例如 持之以恒，或搜索拼音' },
   rates: { name: '汇率速览', placeholder: '例如 USD、人民币，或 USD HKD', action: '更新汇率' },
   holidays: { name: '假日倒数', placeholder: '例如 香港、美国、日本', action: '查看假日' },
@@ -265,17 +266,66 @@ async function films(query) {
 const verbs = ['bring','call','carry','come','cut','drop','fall','figure','find','get','give','go','hold',
   'keep','leave','look','make','move','pick','point','pull','put','run','set','show','stand','take','turn','work'];
 
+const phraseKey = value => normalized(value).replace(/[-‐‑–—]/g, ' ').replace(/\s+/g, ' ');
+const phraseSource = new URL('./english-phrases.json', import.meta.url).href;
+
+async function teachingPhrases() {
+  const rows = await json(phraseSource, 256 * 1024, 4000);
+  return rows.map(row => {
+    const meanings = row.senses.map(([zh]) => zh).join(' / ');
+    const definitions = row.senses.map(([, en], index) => (index + 1) + '. ' + en).join('\n');
+    return { id: 'phrase:' + phraseKey(row.title), title: row.title, by: row.type,
+      labels: ['中文释义', '英文释义', '双语例句', '用法解析'],
+      details: [meanings, definitions, row.example + '\n' + row.translation, row.note],
+      source: '土豆片英语词条' };
+  });
+}
+
+async function dictionaryPhrase(query) {
+  const rows = await json(endpoints.phraseDictionary + encodeURIComponent(query), 512 * 1024, 4000);
+  const definitions = rows.flatMap(row => (row.meanings || []).flatMap(meaning =>
+    (meaning.definitions || []).map(definition => ({ ...definition, part: meaning.partOfSpeech }))));
+  const distinct = [...new Map(definitions.filter(def => def.definition)
+    .map(def => [normalized(def.definition), def])).values()];
+  if (!distinct.length) return [];
+  const synonyms = [...new Set(distinct.flatMap(def => def.synonyms || []))].slice(0, 6).join(' / ');
+  const example = distinct.find(def => def.example)?.example;
+  return [{ id: 'phrase:' + phraseKey(query), title: rows[0].word || query, by: distinct[0].part,
+    labels: ['英文释义', '例句原文', '近义表达'],
+    details: [distinct.slice(0, 4).map((def, index) => (index + 1) + '. ' + clean(def.definition)).join('\n'),
+      clean(example), synonyms],
+    source: 'Wiktionary · CC BY-SA 3.0', sourceUrl: rows[0].sourceUrls?.find(address =>
+      typeof address === 'string' && address.startsWith('https://en.wiktionary.org/wiki/')) }];
+}
+
 async function phrases(query) {
   // Datamuse reflects the request origin. Keep shared caches separated by origin.
   const words = await json(url(endpoints.english, {
     sp: query, md: 'd', max: '45', todocard_cache: dictionaryCacheKey,
-  }));
+  }), undefined, 4500);
   return words.flatMap(item => {
     if (!item.word?.includes(' ') || item.word.length > 42) return [];
     const meanings = (item.defs || []).map(def => clean(def.split('\t').at(-1))).filter(Boolean);
     if (!meanings.length) return [];
     return [{ id: 'phrase:' + normalized(item.word), title: item.word, details: meanings.slice(0, 3), source: 'Datamuse / Wiktionary' }];
   });
+}
+
+async function findPhrases(query) {
+  const curated = await teachingPhrases().catch(() => []);
+  const key = phraseKey(query);
+  const exact = curated.find(item => phraseKey(item.title) === key);
+  if (exact) return [exact];
+  const related = curated.filter(item => phraseKey(item.title).includes(key) || item.details[0].includes(query));
+  if (/\p{Script=Han}/u.test(query)) return related;
+  const detailed = await dictionaryPhrase(key).catch(() => []);
+  if (detailed.length) return detailed;
+  const online = await phrases(query).then(items => items.length ? items : phrases(query + '*')).catch(error => {
+    if (related.length) return [];
+    throw error;
+  });
+  const curatedIds = new Set(related.map(item => item.id));
+  return [...related, ...online.filter(item => !curatedIds.has(item.id))];
 }
 
 async function idioms(query) {
@@ -389,10 +439,7 @@ export async function findItems(kind, query) {
     case 'movie': return films(query);
     case 'series': return seriesPosters(query);
     case 'manga': return mangaCovers(query);
-    case 'english': {
-      const exact = await phrases(query);
-      return exact.length ? exact : phrases(query + '*');
-    }
+    case 'english': return findPhrases(query);
     case 'idiom': return idioms(query);
     case 'television': return television(query);
     default: throw new Error('未支持的场景');
@@ -419,7 +466,7 @@ export async function randomItems(kind) {
   }
   if (kind === 'series') return seriesPosters(seriesTitles[randomIndex(seriesTitles.length)]);
   if (kind === 'manga') return mangaCovers(mangaTitles[randomIndex(mangaTitles.length)]);
-  if (kind === 'english') return phrases(verbs[randomIndex(verbs.length)] + ' *');
+  if (kind === 'english') return teachingPhrases().catch(() => phrases(verbs[randomIndex(verbs.length)] + ' *'));
   if (kind === 'idiom') return idioms('');
   if (kind === 'television') {
     const titles = ['Sherlock', 'The Office', 'Planet Earth', 'Friends', 'Doctor Who', 'The Crown'];

@@ -11,6 +11,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     '<div class="online-actions"><button data-online="submit" type="submit">搜索</button><button data-online="random" type="button">随机抽一张</button></div></form>',
     '<p data-online="status" role="status"></p>',
     '<label data-online="result-row" hidden>匹配结果<select aria-label="匹配结果" data-online="results"></select></label>',
+    '<details data-online="phrase" hidden><summary>查看完整词条</summary><div data-online="phrase-body"></div></details>',
     '<section data-online="music" hidden><label>版面<select aria-label="版面" data-online="style">',
     '<option value="cover">大封面</option><option value="single">大封面＋一句</option><option value="lyrics">封面＋歌词</option></select></label>',
     '<details data-online="appearance"><summary>文字与主题</summary><div class="theme-control"><label>主题色<select aria-label="主题色" data-online="theme"></select></label><span class="theme-swatch" data-online="theme-swatch" aria-hidden="true"></span></div>',
@@ -130,6 +131,31 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
 
   function draw() {
     if (!current()) return;
+    const phrase = kind === 'english' && item;
+    $('phrase').hidden = !phrase;
+    const body = $('phrase-body');
+    body.replaceChildren();
+    if (phrase) {
+      (item.details || []).forEach((value, i) => {
+        if (!value) return;
+        const label = document.createElement('strong');
+        label.textContent = item.labels?.[i] || '英文释义';
+        const text = document.createElement('p');
+        text.textContent = value;
+        text.style.whiteSpace = 'pre-line';
+        body.append(label, text);
+      });
+      const source = document.createElement('small');
+      if (item.sourceUrl?.startsWith('https://en.wiktionary.org/wiki/')) {
+        const link = document.createElement('a');
+        link.href = item.sourceUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = item.source;
+        source.append(link);
+      } else source.textContent = item.source;
+      body.append(source);
+    } else $('phrase').open = false;
     if (item) {
       const style = $('style').value;
       const color = theme.value === 'auto' ? cover?.color : theme.value;
