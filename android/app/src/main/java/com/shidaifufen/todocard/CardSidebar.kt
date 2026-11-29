@@ -116,6 +116,7 @@ internal fun CardSidebar(
                 .contains(query.trim(), ignoreCase = true)
         }
         SidebarCardList(matches, selectedKey, sorting, !busy && !saving,
+            search = query,
             title = ::title,
             onSelect = { onSelect(it); onClose() },
             onRemove = { remove = it },
@@ -202,12 +203,13 @@ private fun SidebarAddDialog(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SidebarCardList(
-    keys: List<String>, selected: String, sorting: Boolean, enabled: Boolean,
+    keys: List<String>, selected: String, sorting: Boolean, enabled: Boolean, search: String,
     title: (String) -> String,
     onSelect: (String) -> Unit, onRemove: (String) -> Unit,
     onMove: (String, String) -> Unit, onDrop: () -> Unit, modifier: Modifier = Modifier,
 ) {
     val list = rememberLazyListState()
+    LaunchedEffect(search) { if (search.isNotBlank()) list.scrollToItem(0) }
     val haptics = LocalHapticFeedback.current
     val edge = with(LocalDensity.current) { 54.dp.toPx() }
     val speed = with(LocalDensity.current) { 14.dp.toPx() }
@@ -270,7 +272,7 @@ private fun SidebarCardList(
             val name = title(key)
             val active = selected == key
             val isDragging = dragging == key
-            val item = list.layoutInfo.visibleItemsInfo.find { it.key == key }
+            val item = if (isDragging) list.layoutInfo.visibleItemsInfo.find { it.key == key } else null
             val background = when {
                 isDragging -> MaterialTheme.colorScheme.surfaceVariant
                 active && !sorting -> MaterialTheme.colorScheme.secondaryContainer
@@ -279,7 +281,6 @@ private fun SidebarCardList(
             val index = keys.indexOf(key)
             Row(Modifier.fillMaxWidth().zIndex(if (isDragging) 1f else 0f)
                 .graphicsLayer { translationY = if (isDragging && item != null) pointerY - touchOffset - item.offset else 0f }
-                .then(if (!isDragging) Modifier.animateItem() else Modifier)
                 .clip(MaterialTheme.shapes.extraLarge)
                 .background(background, MaterialTheme.shapes.extraLarge)
                 .combinedClickable(enabled = enabled && !sorting, onClick = { onSelect(key) },
