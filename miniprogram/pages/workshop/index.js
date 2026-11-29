@@ -403,7 +403,7 @@ Page({
           if(item.artwork&&!item.localArtwork) {
             const path=await publicImage(item.artwork).catch(error=>item.artworkFallback?publicImage(item.artworkFallback):Promise.reject(error));
             item.localArtwork=await rememberFile(path);
-            if(!options.scheduled){this.setData({sceneItem:{...item}});this.saveScene();}
+            if(!options.scheduled && this.data.sceneItem?.id===item.id && this.data.scene===sceneKind){this.setData({sceneItem:{...item}});this.saveScene();}
           }
           this.artwork=item.localArtwork?await image(canvas,item.localArtwork):null;
           this.artworkUrl = item.artwork || '';

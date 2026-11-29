@@ -23,7 +23,9 @@ function line(g, value, x, y, width, size, color = BLACK, bold = false, minSize 
     text = short ? short + '…' : '';
   }
   const metrics = g.measureText(text);
-  if (center) y += (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+  const ascent = Number.isFinite(metrics.actualBoundingBoxAscent) ? metrics.actualBoundingBoxAscent : size * .8;
+  const descent = Number.isFinite(metrics.actualBoundingBoxDescent) ? metrics.actualBoundingBoxDescent : size * .2;
+  if (center) y += (ascent - descent) / 2;
   if (outline) {
     g.lineWidth = 3;
     g.lineJoin = 'round';
@@ -32,7 +34,7 @@ function line(g, value, x, y, width, size, color = BLACK, bold = false, minSize 
   }
   g.fillStyle = color;
   g.fillText(text, x, y);
-  return y + metrics.actualBoundingBoxDescent;
+  return y + descent;
 }
 
 function wrap(g, text, width) {
@@ -74,7 +76,14 @@ function block(g, value, x, y, width, height, size, color = BLACK, bold = false,
   return { fits: rows.length <= cap, bottom };
 }
 
-function artwork(g, img, x, y, width, height, tone, crop = [0, 0, img.naturalWidth, img.naturalHeight]) {
+function artwork(g, img, x, y, width, height, tone, crop) {
+  const sourceWidth = Number(img?.naturalWidth || img?.width);
+  const sourceHeight = Number(img?.naturalHeight || img?.height);
+  if (![sourceWidth, sourceHeight].every(v => Number.isFinite(v) && v > 0))
+    throw new Error('封面尺寸无效，请重新获取图片');
+  crop = crop || [0, 0, sourceWidth, sourceHeight];
+  if (!Array.isArray(crop) || crop.length !== 4 || !crop.every(Number.isFinite) || crop[2] <= 0 || crop[3] <= 0)
+    throw new Error('封面裁切区域无效，请重新获取图片');
   const ratio = Math.max(width / crop[2], height / crop[3]);
   const w = Math.round(crop[2] * ratio), h = Math.round(crop[3] * ratio);
   const left = x + Math.floor((width - w) / 2), top = y + Math.floor((height - h) / 2);
@@ -151,7 +160,8 @@ function phraseCard(g, item, layout = defaultPhraseLayout) {
     const height = 65 + Math.floor(remaining * weights[i] / sum);
     line(g, label, textX, y, textWidth, headingSize, BLACK, true);
     const bounds = g.measureText(label);
-    const center = (bounds.actualBoundingBoxDescent - bounds.actualBoundingBoxAscent) / 2;
+    const center = ((Number.isFinite(bounds.actualBoundingBoxDescent) ? bounds.actualBoundingBoxDescent : headingSize * .2) -
+      (Number.isFinite(bounds.actualBoundingBoxAscent) ? bounds.actualBoundingBoxAscent : headingSize * .8)) / 2;
     rect(g, x, Math.round(y + center - markerHeight / 2), markerWidth, markerHeight, i % 2 ? RED : BLUE);
     block(g, value, textX, y + bodyOffset, textWidth, height - bodyOffset - 7, label === '中文释义' ? 30 : 25);
     y += height;

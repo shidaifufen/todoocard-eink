@@ -46,3 +46,8 @@ cli cloud functions deploy --project . --env <环境ID> --names todocardContent 
 离线保留已经下载的内容与原素材。照片机型使用离线产品名映射，来源和许可见 `shared/camera-models-LICENSE.txt`。设置可查看照片/历史条数和文件占用，确认后清除历史快照。
 
 本版本保留原有视觉样式及 D 版 BLE 协议。微信只支持前台计划检查，不能同步安卓的系统后台唤醒、桌面小组件或灵动岛。上传开发版本不等于微信公众平台审核发布。
+
+
+## 1.1.1 封面预览修复
+
+修复微信图片对象缺少浏览器 naturalWidth/naturalHeight 时，电影、电视剧和漫画海报裁切得到无效尺寸，导致 getImageData 报错并显示空白的问题。封面读取兼容微信 width/height，并校验尺寸和裁切参数；文字测量缺少高级字段时使用字号估算。切换类别时，迟到的封面下载不再覆盖当前所选卡片。传输、量化和调色算法保持不变。
