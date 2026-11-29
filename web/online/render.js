@@ -179,6 +179,7 @@ function dictionary(g, kind, item) {
 }
 
 function information(g, kind, item) {
+  if (kind === 'holidays' && item.region === 'CN') return chinaHolidayCard(g, item);
   const colors = { rates: BLUE, holidays: YELLOW, earthquake: RED, television: BLACK };
   const theme = colors[kind];
   const ink = theme === YELLOW ? BLACK : WHITE;
@@ -223,6 +224,30 @@ function information(g, kind, item) {
   }
   rect(g, 0, 736, W, H - 736, BLACK);
   line(g, item.source, inset, 754, width, 21, WHITE);
+}
+
+function chinaHolidayCard(g, item) {
+  rect(g, 0, 0, W, 230, YELLOW);
+  line(g, '假日倒数 · 中国内地', 28, 22, 472, 26, BLACK, true);
+  block(g, item.title, 28, 88, 472, 86, 66, BLACK, true);
+  line(g, item.by, 28, 186, 472, 25, BLACK);
+  item.periods.forEach((period, i) => {
+    const y = 248 + i * 110;
+    line(g, period.name + ' · 放' + period.length + '天', 28, y, 304, 30, BLACK, true);
+    const until = Math.max(0, (Date.parse(period.start) - Date.parse(item.today)) / 86400000);
+    g.textAlign = 'right';
+    line(g, until ? until + ' 天后' : '放假中', 500, y, 156, 28, BLUE, true);
+    g.textAlign = 'left';
+    const dates = period.start.replaceAll('-', '.') +
+      (period.end === period.start ? '' : ' — ' + period.end.slice(5).replace('-', '.'));
+    line(g, dates, 28, y + 50, 472, 25, BLACK);
+    rect(g, 28, y + 99, 472, 2, BLACK);
+  });
+  if (!item.periods.length) block(g, '下一年度假期尚未公布，请以官方通知为准。', 28, 270, 472, 120, 32);
+  rect(g, 0, 708, W, 84, BLACK);
+  line(g, '国务院办公厅假期安排 · 含调休', 28, 715, 472, 20, WHITE);
+  const makeup = item.workdays.map(day => day.date.slice(5).replace('-', '.')).join(' / ');
+  line(g, item.today + (makeup ? ' · 补班 ' + makeup : ' · 暂无后续补班'), 28, 752, 472, 19, WHITE);
 }
 
 export function paint(canvas, kind, item, artwork, verses = [], tone = vivid, style = 'cover', typography) {

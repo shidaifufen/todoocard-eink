@@ -128,6 +128,8 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
     val tabState = rememberSaveableStateHolder()
     LaunchedEffect(Unit) { SchedulerWorker.clearLegacyWork(ctx) }
     var onlineSaving by remember { mutableStateOf(false) }
+    var onlineOrigin by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var onlineHistoryEditor by remember { mutableStateOf<String?>(null) }
     var historyEditing by rememberSaveable { mutableStateOf(false) }
     var historyEditRequest by remember { mutableIntStateOf(0) }
     val onlineSaveMutex = remember { kotlinx.coroutines.sync.Mutex() }
@@ -546,6 +548,7 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
         val sentCard = card.copy(kind = kind)
         val sentBoard = selectedBoard
         val sentCategory = onlineCategory
+        val sentOnlineOrigin = onlineOrigin
         val sentPath = photoPath
         val sentFields = fields
         val sentEdit = edit
@@ -575,6 +578,7 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                     runCatching {
                         val source = when {
                             sentKind in listOf("photo", "bing", "ai") -> HistoryDrafts.photo(sentPath, sentFields, sentEdit)
+                            sentKind == "online" -> sentOnlineOrigin
                             sentKind in LayoutPack.kinds -> HistoryDrafts.native(sentKind, sentCard).apply {
                                 sentBoard?.let { put("pack", it.pack.json) }
                             }
@@ -639,7 +643,20 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                 val pack = source?.optString("pack")?.takeIf(String::isNotBlank)?.let {
                     runCatching { LayoutPack.parse(it) }.getOrNull()
                 }
-                if (nativeKind in LayoutPack.kinds && source != null) {
+                if (nativeKind == "online" && source != null) {
+                    val category = source.getString("category")
+                    val editor = source.getJSONObject("editor").toString()
+                    require(CardSidebarStore.scenes.any { it.first == category })
+                    onlineOrigin = source
+                    onlineHistoryEditor = editor
+                    kind = "online"
+                    onlineCategory = category
+                    boardId = null
+                    preview = null
+                    tab = 0
+                    historyEditing = false
+                    status = "已引用当次原封面、歌词与调色参数，正在恢复在线编辑器"
+                } else if (nativeKind in LayoutPack.kinds && source != null) {
                     historyEditing = true
                     card = PlanStore.decodeCard(source.getString("card"))
                     onlineCategory = null
@@ -663,8 +680,9 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                     }
                     val selected = original ?: withContext(Dispatchers.IO) { HistoryCards.file(ctx, item.snapshot) }
                         ?: error("历史图片已不可用")
-                    val imported = withContext(Dispatchers.IO) { PhotoCard.importToFiles(ctx, Uri.fromFile(selected)) }
-                        ?: error("无法载入历史图片")
+                    val imported = original?.absolutePath ?: withContext(Dispatchers.IO) {
+                        PhotoCard.importToFiles(ctx, Uri.fromFile(selected))
+                    } ?: error("无法载入历史图片")
                     photoPath = imported
                     imageKind = "photo"
                     PlanStore.lastPhoto = imported
@@ -774,6 +792,8 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                         },
                         onBoard = { board ->
                             historyEditing = false
+                            onlineOrigin = null
+                            onlineHistoryEditor = null
                             if (boardId != board.id) {
                                 preview = null
                                 card = PlanStore.defaultLayout(ctx, card)
@@ -784,6 +804,8 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                         },
                         onKind = { key ->
                             historyEditing = false
+                            onlineOrigin = null
+                            onlineHistoryEditor = null
                             val category = CardSidebarStore.category(key)
                             val next = if (category != null) "online" else key
                             if (kind != next || onlineCategory != category || boardId != null) {
@@ -819,8 +841,9 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                         onScanAll = { requestScan(true) }, scanTimedOut = scanTimedOut,
                         onGenerate = ::generateImage, onlineContent = onlineContent,
                         onlineControls = {
-                            key(onlineCategory) {
-                            OnlineSceneInline(!busy, dark, category = onlineCategory) { category, raw ->
+                            key(onlineCategory, onlineHistoryEditor) {
+                            OnlineSceneInline(!busy, dark, category = onlineCategory,
+                                editorSource = onlineHistoryEditor) { category, raw, source ->
                                 val sequence = ++onlineSequence
                                 onlineSaving = true
                                 scope.launch {
@@ -834,12 +857,16 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                                                         OnlineCard.save(ctx, image)
                                                         try {
                                                             OnlineCard.save(ctx, image, category)
+                                                            runCatching { HistoryDrafts.cacheOnline(ctx, category, source) }
                                                         } catch (error: java.io.IOException) {
                                                             android.util.Log.w("TodooOnline", "Could not save category cache", error)
                                                         }
                                                     }
                                                 } finally { image.recycle() }
                                             } finally { onlineSaveMutex.unlock() }
+                                        }
+                                        if (sequence == onlineSequence) {
+                                            onlineOrigin = runCatching { HistoryDrafts.online(category, source) }.getOrNull()
                                         }
                                         onlineRevision++
                                     } catch (error: kotlinx.coroutines.CancellationException) {

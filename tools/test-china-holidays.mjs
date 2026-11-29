@@ -104,3 +104,19 @@ test('Total failure preserves the old card rather than publishing invented infor
     warn: () => {},
   }), /保留上次/);
 });
+
+
+test('published holiday layout separates the large title and shows countdowns beside each break', async () => {
+  const pack = JSON.parse(await readFile(new URL('../layouts/scenes/live-holidays.json', import.meta.url), 'utf8'));
+  const nodes = pack.templates.custom.nodes;
+  const title = nodes.find(n => n.type === 'text' && n.y === 88);
+  assert.ok(title.y >= 85);
+  assert.ok(title.y + title.height < 186);
+  assert.equal(nodes.filter(n => n.type === 'rect' && n.y > 60 && n.y < 90).length, 0);
+  const day = nodes.find(n => n.y === 752).text.slice(0, 10);
+  for (const label of nodes.filter(n => / · 放\d+天$/.test(n.text || ''))) {
+    const date = nodes.find(n => n.y === label.y + 50).text.slice(0, 10).replaceAll('.', '-');
+    const remaining = Math.max(0, (Date.parse(date) - Date.parse(day)) / 86400000);
+    assert.equal(nodes.find(n => n.x === 344 && n.y === label.y).text, remaining ? remaining + ' 天后' : '放假中');
+  }
+});

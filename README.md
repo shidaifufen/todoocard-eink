@@ -9,11 +9,13 @@
 
 ## 安卓版（原生 Kotlin）
 
-- 安装包 [Android 1.8.18](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.8.18-android)。使用固定签名，可覆盖升级已采用该签名的版本。安装后可在「设置 → 关于 → 在线升级」检查并安装后续正式版。
+- 安装包 [Android 1.8.19](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.8.19-android)。使用固定签名，可覆盖升级已采用该签名的版本。安装后可在「设置 → 关于 → 在线升级」检查并安装后续正式版。
 - 源码：`android/`；构建：push 到 main 触发 `.github/workflows/build-android.yml`
 - 功能：卡片模板、照片裁切与调色、相册、每日计划与发送历史、配对后等广播推送、Android 系统分享与跨窗口拖放图片
 - 荣耀任意门由 MagicOS 推荐服务。土豆片已接入 Android 系统图片分享入口，任意门的厂商级独立服务仍需荣耀官方推荐服务接入。[荣耀任意门说明](https://www.honor.com/cn/support/content/zh-cn15868678/)
 - 交接与真机调试：见 [HANDOFF-ANDROID.md](HANDOFF-ANDROID.md)
+
+本次更新见 [Android 1.8.19](docs/ANDROID-1.8.19.md)：中国内地假日查询、原素材历史编辑与 EXIF 产品名映射。
 
 ### Android 1.8.18 操作更新
 
@@ -24,6 +26,8 @@
 - 「设置 → 关于 → 存储与缓存」显示应用文件与安装包占用，可分别清理临时缓存、升级安装包、离线场景或发送历史。每项清理前说明影响，推送期间暂停清理；相册原件、卡片配置、计划、设备和密钥保留。历史编辑源和图片快照随发送历史一起管理。
 
 ### 在线场景与看板版式
+
+第三方看板作者可参考 [制作与投稿教程](layouts/CONTRIBUTING.md)，从入门 JSON 制作、预览并提交 PR；维护者审核通过后合并到官方场景目录，普通版式无需重新打包客户端。
 
 Android 1.8.13 起，「卡片 → 切换卡片 → 云端看板 → 官方场景 → 联网看板」可添加汇率速览、假日倒数、一周地震和剧集档案。加入「我的看板」后，可以选入每日计划或间隔推送。官方实时看板在打开、手动刷新或执行计划时取 GitHub 最新内容。
 

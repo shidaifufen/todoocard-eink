@@ -95,6 +95,9 @@ private val pages = mapOf(
     "/online/index.html" to "text/html",
     "/online/ui.js" to "text/javascript",
     "/online/sources.js" to "text/javascript",
+    "/online/china-holidays.js" to "text/javascript",
+    "/online/holidays-cn/2026.json" to "application/json",
+    "/online/holidays-cn/2027.json" to "application/json",
     "/online/english-phrases.json" to "application/json",
     "/online/render.js" to "text/javascript",
     "/online/tone.js" to "text/javascript",
@@ -112,15 +115,19 @@ internal val OnlinePlanCategories = listOf(
 )
 
 internal class OnlineBridge(
-    private val onCard: (String, String, String) -> Unit,
+    private val onCard: (String, String, String, String) -> Unit,
     private val onHeight: (Int) -> Unit,
     private val onLyrics: (String) -> Unit,
     private val onError: (String) -> Unit,
+    private val editor: String = "null",
 ) {
     @JavascriptInterface
-    fun card(category: String, png: String, itemId: String) {
-        if (OnlinePlanCategories.any { it.first == "online_$category" }) onCard(category, png, itemId)
+    fun card(category: String, png: String, itemId: String, source: String) {
+        if (OnlinePlanCategories.any { it.first == "online_$category" } && source.length <= 2 * 1024 * 1024)
+            onCard(category, png, itemId, source)
     }
+    @JavascriptInterface
+    fun initialEditor(): String = editor
     @JavascriptInterface
     fun error(message: String) = onError(message.take(160))
 
@@ -134,19 +141,20 @@ internal class OnlineBridge(
 @SuppressLint("SetJavaScriptEnabled")
 private fun onlineWebView(
     ctx: Context,
-    onCard: (String, String, String) -> Unit,
+    onCard: (String, String, String, String) -> Unit,
     onHeight: (Int) -> Unit = {},
     onReady: (WebView) -> Unit = {},
     onLyrics: (String) -> Unit = {},
     onError: (String) -> Unit = {},
     onRendererGone: (WebView) -> Unit,
+    editor: String = "null",
 ): WebView = WebView(ctx).apply {
     setBackgroundColor(android.graphics.Color.TRANSPARENT)
     settings.javaScriptEnabled = true
     settings.domStorageEnabled = true
     settings.allowFileAccess = false
     settings.allowContentAccess = false
-    addJavascriptInterface(OnlineBridge(onCard, onHeight, onLyrics, onError), "TodooScene")
+    addJavascriptInterface(OnlineBridge(onCard, onHeight, onLyrics, onError, editor), "TodooScene")
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = true
 
@@ -257,7 +265,8 @@ private fun LyricsDialog(selection: LyricSelection, onDismiss: () -> Unit, onApp
 }
 
 @Composable
-internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String? = null, onCard: (String, String) -> Unit) {
+internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String? = null,
+                               editorSource: String? = null, onCard: (String, String, String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val callback by rememberUpdatedState(onCard)
@@ -278,7 +287,7 @@ internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String
             modifier = Modifier.fillMaxWidth().height(height.dp),
             factory = {
                 FrameLayout(ctx).apply {
-                    val view = onlineWebView(ctx, { category, raw, _ -> scope.launch { callback(category, raw) } },
+                    val view = onlineWebView(ctx, { category, raw, _, source -> scope.launch { callback(category, raw, source) } },
                         { px -> scope.launch { height = px.coerceIn(156, 1200) } }, ::style,
                         onLyrics = { raw -> scope.launch { lyrics = LyricSelection.parse(raw) } },
                         onRendererGone = {
@@ -286,7 +295,7 @@ internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String
                             browser = null
                             lyrics = null
                             rendererGone = true
-                        })
+                        }, editor = editorSource ?: "null")
                     addView(view, FrameLayout.LayoutParams(-1, -1))
                     browser = view
                     view.loadUrl(sceneUrl(category = category))
@@ -316,11 +325,16 @@ internal suspend fun randomOnlineCard(ctx: Context, category: String, requireFre
     require(OnlinePlanCategories.any { it.first == "online_$category" })
     val bitmap = try {
         val excluded = if (requireFresh) WidgetShuffle.lastItem(ctx, category) else ""
-        val (bitmap, itemId) = fetchRandomOnlineCard(ctx, category, excluded)
+        val (bitmap, itemId) = withContext(Dispatchers.Default) {
+            withTimeout(35_000) {
+                if (category == "music") NativeMusicCard.random(ctx, excluded)
+                else fetchRandomOnlineCard(ctx, category, excluded)
+            }
+        }
         if (requireFresh) WidgetShuffle.rememberItem(ctx, category, itemId)
         bitmap
     } catch (error: Exception) {
-        if (error is CancellationException || requireFresh) throw error
+        if (error is CancellationException && error !is TimeoutCancellationException || requireFresh) throw error
         val cached = withContext(Dispatchers.IO) { OnlineCard.read(ctx, category) } ?: throw error
         onNotice("在线更新失败，使用上次缓存：${error.message.orEmpty().take(100)}")
         return cached
@@ -332,35 +346,42 @@ internal suspend fun randomOnlineCard(ctx: Context, category: String, requireFre
 }
 
 private suspend fun fetchRandomOnlineCard(ctx: Context, category: String, excluded: String): Pair<Bitmap, String> {
-    val (raw, itemId) = withContext(Dispatchers.Main) {
-        var browser: WebView? = null
-        try {
-            withTimeout(70_000) {
-                suspendCancellableCoroutine<Pair<String, String>> { result ->
-                    val handler = android.os.Handler(android.os.Looper.getMainLooper())
-                    fun fail(message: String) = handler.post {
+    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    val browser = java.util.concurrent.atomic.AtomicReference<WebView?>(null)
+    val raw = try {
+        withContext(Dispatchers.Default) {
+            withTimeout(35_000) {
+                suspendCancellableCoroutine<Triple<String, String, String>> { result ->
+                    fun fail(message: String) {
                         if (result.isActive) result.resumeWithException(IllegalStateException(message))
                     }
-                    browser = onlineWebView(ctx, { selected, encoded, id ->
-                        handler.post {
-                            if (result.isActive && selected == category) result.resume(encoded to id)
-                        }
-                    }, onReady = { view ->
-                        view.evaluateJavascript(
-                            "typeof window.drawRandom === 'function' && (window.drawRandom('$category', ${JSONObject.quote(excluded)}), true)"
-                        ) {
-                            if (it != "true") fail("在线卡片脚本未能加载")
-                        }
-                    }, onError = { fail(it) }, onRendererGone = {
-                        browser = null
-                        fail("在线卡片渲染进程已退出")
-                    })
-                    browser!!.loadUrl(sceneUrl(scheduled = true))
+                    result.invokeOnCancellation { handler.post { browser.getAndSet(null)?.closeScene() } }
+                    handler.post {
+                        if (!result.isActive) return@post
+                        try {
+                            val view = onlineWebView(ctx, { selected, encoded, id, editor ->
+                                if (result.isActive && selected == category) result.resume(Triple(encoded, id, editor))
+                            }, onReady = { view ->
+                                view.evaluateJavascript(
+                                    "typeof window.drawRandom === 'function' && (window.drawRandom('$category', ${JSONObject.quote(excluded)}), true)"
+                                ) { if (it != "true") fail("在线卡片脚本未能加载") }
+                            }, onError = ::fail, onRendererGone = {
+                                browser.set(null)
+                                fail("在线卡片渲染进程已退出")
+                            })
+                            browser.set(view)
+                            if (result.isActive) view.loadUrl(sceneUrl(scheduled = true))
+                            else browser.getAndSet(null)?.closeScene()
+                        } catch (error: Exception) { fail(error.message ?: "在线卡片初始化失败") }
+                    }
                 }
             }
-        } catch (error: TimeoutCancellationException) {
-            throw IllegalStateException("在线卡片获取超时", error)
-        } finally { browser?.closeScene() }
+        }
+    } catch (error: TimeoutCancellationException) {
+        throw IllegalStateException("在线卡片获取超时（35秒），已结束本次请求", error)
+    } finally { handler.post { browser.getAndSet(null)?.closeScene() } }
+    return withContext(Dispatchers.Default) {
+        runCatching { HistoryDrafts.cacheOnline(ctx, category, raw.third) }
+        OnlineCard.decode(raw.first) to raw.second
     }
-    return withContext(Dispatchers.Default) { OnlineCard.decode(raw) to itemId }
 }

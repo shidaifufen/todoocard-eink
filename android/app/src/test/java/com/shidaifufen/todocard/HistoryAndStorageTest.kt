@@ -108,4 +108,33 @@ class HistoryAndStorageTest {
         assertTrue(photo.exists())
         assertEquals("quote", PlanStore.fixed(ctx).single().template)
     }
+    @Test fun onlineHistoryPreservesOriginalCoverLyricsSelectionAndTone() {
+        val editor = JSONObject().put("version", 1).put("kind", "music")
+            .put("item", JSONObject().put("id", "song:original").put("title", "歌名").put("artwork", "https://example.com/original.jpg"))
+            .put("artwork", "data:image/jpeg;base64,original-bytes")
+            .put("verses", org.json.JSONArray(listOf("第一句", "第二句", "第三句")))
+            .put("anchor", 0).put("end", 1).put("theme", "#00f").put("ink", "#fff")
+            .put("tone", JSONObject().put("brightness", 110).put("contrast", 120))
+        val data = HistoryDrafts.online("music", editor.toString())!!
+        val ref = HistoryDrafts.save(ctx, data)
+        val restored = HistoryDrafts.read(ctx, ref)!!.getJSONObject("editor")
+        assertEquals(editor.toString(), restored.toString())
+        assertEquals("song:original", restored.getJSONObject("item").getString("id"))
+        assertEquals(1, restored.getInt("end"))
+        HistoryDrafts.cacheOnline(ctx, "music", editor.toString())
+        assertEquals(editor.toString(), HistoryDrafts.cachedOnline(ctx, "music")!!.getJSONObject("editor").toString())
+        assertTrue(runCatching { HistoryDrafts.online("movie", editor.toString()) }.isFailure)
+        assertTrue(runCatching { HistoryDrafts.online("music", JSONObject(editor.toString()).put("artwork", "").toString()) }.isFailure)
+    }
+
+    @Test fun exifDeviceCodesResolveToProductNamesAndUnknownModelsRemainReadable() {
+        CameraModelNames.initialize(ctx)
+        assertEquals("", CameraModelNames.display("", ""))
+        assertEquals("荣耀 Magic8 Pro Air", CameraModelNames.display("HONOR", "LDY-AN00"))
+        assertEquals("荣耀 Magic6 Pro", CameraModelNames.display("HONOR", "BVL-AN16"))
+        assertEquals("Apple iPhone 16 Pro", CameraModelNames.display("Apple", "iPhone 16 Pro"))
+        assertEquals("HONOR UNKNOWN-123", CameraModelNames.display("HONOR", "UNKNOWN-123"))
+        assertEquals("Canon EOS R5  RF24-70mm", CameraModelNames.display("Canon", "Canon EOS R5", "RF24-70mm"))
+    }
+
 }

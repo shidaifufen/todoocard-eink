@@ -78,7 +78,8 @@ object SchedulerWorker {
             val kind = slot.templates.random()
             try {
                 ctx.startForegroundService(Intent(ctx, PushService::class.java)
-                    .putExtra("kind", kind).putExtra("scheduledAt", slot.at))
+                    .putExtra("kind", kind).putExtra("scheduledAt", slot.at)
+                    .putStringArrayListExtra("candidates", ArrayList(listOf(kind) + slot.templates.filterNot { it == kind }.shuffled())))
                 preferences.edit().putLong(slot.key, now).commit()
                 Log.i(TAG, "Requested background push for ${slot.at}")
             } catch (e: Exception) {

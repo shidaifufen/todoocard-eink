@@ -3,7 +3,7 @@ import { analyzeCover, mountTone, neutral, panelColors, vivid } from './tone.js'
 import { paint, paintPrompt } from './render.js';
 
 export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {}, showPrompt = true, openLyrics,
-  remember = false, initialTone = vivid, presets, fixedKind, onError = () => {} } = {}) {
+  remember = false, initialTone = vivid, presets, fixedKind, initialEditor, onError = () => {} } = {}) {
   root.innerHTML = [
     '<div class="online-picker">',
     '<label>类型<select aria-label="类型" data-online="kind"></select></label>',
@@ -39,6 +39,12 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
   let cache = {};
   try { if (remember) cache = JSON.parse(localStorage.getItem(cacheKey)) || {}; } catch {}
   let cachedArt = '';
+  function editorState() {
+    if (!item || item.artwork && !cachedArt) return null;
+    return { version: 1, kind, font: $('font').value, item, artwork: cachedArt,
+      verses, anchor, end, tone, style: $('style').value, theme: theme.value,
+      ink: $('ink').value, query: $('query').value };
+  }
   const applyTone = mountTone($('tone'), tone, next => {
     tone = next;
     cancelAnimationFrame(redraw);
@@ -74,8 +80,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     $('tone').hidden = !art;
   }
 
-  async function restore() {
-    const saved = cache[kind];
+  async function restore(saved = cache[kind]) {
     if (!saved?.item) return;
     const ticket = operation;
     try {
@@ -98,7 +103,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       applyTone(tone, false);
       prepareArtwork(art);
       arrangeLyrics();
-      status.textContent = '已恢复上次卡片';
+      status.textContent = initialEditor ? '已恢复发送时的原素材与编辑参数' : '已恢复上次卡片';
       draw();
     } catch {}
   }
@@ -171,7 +176,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       });
       if (kind === 'music' && style !== 'cover') showSelection(fits);
       ready = true;
-      onCard(canvas, item, imageBounds);
+      onCard(canvas, item, imageBounds, editorState());
       persist();
     } else {
       if (showPrompt) paintPrompt(canvas);
@@ -212,7 +217,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     item = hit;
     artwork = art;
     cachedArt = '';
-    if (remember && art) {
+    if (art) {
       const copy = document.createElement('canvas');
       const scale = Math.min(1, 680 / Math.max(art.naturalWidth, art.naturalHeight));
       copy.width = Math.max(1, Math.round(art.naturalWidth * scale));
@@ -358,12 +363,15 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     $('kind').value = fixedKind;
     $('kind').closest('label').hidden = true;
   }
-  if (remember && cache.font) {
-    $('font').value = cache.font;
-    $('font-value').value = $('font').value === '140' ? '自动' : $('font').value + '%';
+  if (remember && cache.font) $('font').value = cache.font;
+  if (initialEditor?.version === 1 && Object.hasOwn(kinds, initialEditor.kind || '')) {
+    $('kind').value = initialEditor.kind;
+    $('font').value = initialEditor.font || '140';
   }
+  $('font-value').value = $('font').value === '140' ? '自动' : $('font').value + '%';
   $('kind').onchange();
-  if (remember) void restore();
+  if (initialEditor?.version === 1) void restore(initialEditor);
+  else if (remember) void restore();
   return { get ready() { return ready; }, applyLyrics(token, start, finish) {
     if (token !== lyricOperation || !item || kind !== 'music' || $('style').value === 'cover') return;
     if (start < 0) anchor = end = -1;

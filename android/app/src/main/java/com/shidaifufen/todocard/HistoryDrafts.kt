@@ -15,6 +15,33 @@ internal object HistoryDrafts {
     fun native(kind: String, card: Render.Card): JSONObject = JSONObject().put("version", 1)
         .put("kind", kind).put("card", PlanStore.encodeCard(card))
 
+    fun online(category: String, raw: String): JSONObject? {
+        require(raw.length <= 2 * 1024 * 1024) { "在线素材过大" }
+        val editor = JSONObject(raw)
+        require(editor.optInt("version") == 1 && editor.optString("kind") == category &&
+            CardSidebarStore.scenes.any { it.first == category }) { "在线素材类型无效" }
+        val item = editor.getJSONObject("item")
+        val artwork = editor.optString("artwork")
+        require(!item.has("artwork") || item.optString("artwork").isBlank() ||
+            artwork.startsWith("data:image/jpeg;base64,")) { "缺少原封面素材" }
+        return JSONObject().put("version", 1).put("kind", "online").put("category", category).put("editor", editor)
+    }
+
+    fun cacheOnline(ctx: Context, category: String, raw: String) {
+        val data = online(category, raw) ?: return
+        val target = AtomicFile(File(ctx.filesDir, "online-source-$category.json"))
+        val out = target.startWrite()
+        try { out.write(data.toString().toByteArray(Charsets.UTF_8)); target.finishWrite(out) }
+        catch (error: Exception) { target.failWrite(out); throw error }
+    }
+
+    fun cachedOnline(ctx: Context, category: String): JSONObject? = runCatching {
+        require(CardSidebarStore.scenes.any { it.first == category })
+        val file = File(ctx.filesDir, "online-source-$category.json")
+        require(file.length() in 1..3 * 1024 * 1024)
+        JSONObject(file.readText()).takeIf { it.optString("category") == category }
+    }.getOrNull()
+
     fun photo(path: String, fields: PhotoCard.Fields, tone: PhotoEdit.Params): JSONObject =
         JSONObject().put("version", 1).put("kind", "photo").put("path", path)
             .put("modified", File(path).lastModified()).put("size", File(path).length())
@@ -32,7 +59,7 @@ internal object HistoryDrafts {
 
     fun save(ctx: Context, data: JSONObject): String {
         val bytes = data.toString().toByteArray(Charsets.UTF_8)
-        require(bytes.size <= 256 * 1024) { "编辑数据过大" }
+        require(bytes.size <= 3 * 1024 * 1024) { "编辑数据过大" }
         val id = UUID.randomUUID().toString()
         val target = AtomicFile(checkNotNull(file(ctx, id)))
         val out = target.startWrite()
@@ -43,7 +70,7 @@ internal object HistoryDrafts {
 
     fun read(ctx: Context, id: String): JSONObject? = runCatching {
         val source = file(ctx, id) ?: return null
-        require(source.length() in 1..256 * 1024)
+        require(source.length() in 1..3 * 1024 * 1024)
         JSONObject(source.readText()).takeIf { it.optInt("version") == 1 }
     }.getOrNull()
 

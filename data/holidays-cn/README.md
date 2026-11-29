@@ -24,4 +24,4 @@ node --test tools/test-china-holidays.mjs
 node tools/refresh-online-dashboards.mjs --only=holidays,holidays-hk
 ```
 
-在线场景的国家选择器属于客户端内置逻辑；此配置更新的是「切换卡片 → 云端看板 → 联网看板 → 假日倒数」。
+网页版与 Android 1.8.19 起的在线场景也默认支持中国内地，数据计算复用 web/online/china-holidays.js。空查询、中国、中国大陆、CN 均可使用；香港保留独立查询。内地卡面假期名旁显示放假天数，右侧显示距开始日期的天数。云端看板仍在「切换卡片 → 云端看板 → 联网看板 → 假日倒数」。

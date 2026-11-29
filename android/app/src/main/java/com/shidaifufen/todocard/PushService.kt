@@ -36,7 +36,8 @@ class PushService : Service() {
                 val next = queue.removeFirst()
                 push(next.getStringExtra("bitmapPath"), next.getStringExtra("kind") ?: "photo",
                     next.getLongExtra("scheduledAt", 0), next.getBooleanExtra("replay", false),
-                    widget = next.action == ShuffleWidget.ACTION_SHUFFLE, editSource = next.getStringExtra("editSource").orEmpty())
+                    widget = next.action == ShuffleWidget.ACTION_SHUFFLE, editSource = next.getStringExtra("editSource").orEmpty(),
+                    candidates = next.getStringArrayListExtra("candidates").orEmpty())
                 // 成功或失败状态短暂展示，然后与通知一起消失；新任务可直接接续。
                 repeat(10) { if (queue.isEmpty()) delay(500) }
             }
@@ -56,8 +57,9 @@ class PushService : Service() {
         }
     }
 
-    private suspend fun push(path: String?, requestedKind: String, scheduledAt: Long, replay: Boolean, widget: Boolean, editSource: String) {
+    private suspend fun push(path: String?, requestedKind: String, scheduledAt: Long, replay: Boolean, widget: Boolean, editSource: String, candidates: List<String>) {
         var kind = requestedKind
+        var historyEditSource = editSource
         val started = SystemClock.elapsedRealtime()
         Log.i(TAG, "Push started: kind=$kind, scheduledAt=$scheduledAt, widget=$widget")
         var stage = "准备卡片"
@@ -72,25 +74,26 @@ class PushService : Service() {
         try {
             wake.acquire(10 * 60_000L)
             val source = when {
-                widget -> {
-                    withTimeoutOrNull(90_000L) {
-                        val candidates = WidgetShuffle.candidates(this@PushService)
-                        var failure: Exception? = null
-                        var bitmap: android.graphics.Bitmap? = null
-                        for (category in candidates) {
-                            kind = category
-                            report("正在抽取 · ${templateName(category)}", 0, true)
-                            try {
-                                bitmap = CardSources.scheduledBitmap(this@PushService, category, requireFresh = true)
-                                break
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                failure = error
-                            }
+                widget || candidates.distinct().size > 1 -> {
+                    val choices = if (widget) WidgetShuffle.candidates(this@PushService) else candidates
+                    val picked = RandomCardRefresh.choose(choices, onFailure = { failedKind, ms, why ->
+                        val prefix = if (scheduledAt > 0) "计划随机候选" else "小组件随机候选"
+                        PlanStore.addHistory(this@PushService, PlanStore.Hist(System.currentTimeMillis(), failedKind, false,
+                            (ms / 1000).toInt(), "$prefix · 获取失败：$why · ${ms / 1000}秒 · 尝试其他已选卡片"))
+                    }) { category ->
+                        kind = category
+                        report("正在刷新 · ${templateName(category)}", 0, true)
+                        val warnings = mutableListOf<String>()
+                        val image = CardSources.scheduledBitmap(this@PushService, category, requireFresh = widget) { warnings += it }
+                        if (warnings.isNotEmpty()) {
+                            image.recycle()
+                            error(warnings.joinToString(" · "))
                         }
-                        bitmap ?: throw (failure ?: IllegalStateException("请先设置小组件的随机范围"))
-                    } ?: error("抽取新卡片超时")
+                        image
+                    }
+                    kind = picked.kind
+                    if (picked.failures > 0) notice = "已跳过 ${picked.failures} 张获取失败的卡片，详情见发送历史"
+                    picked.value
                 }
                 path == null -> {
                     report(if (kind.startsWith("online_")) "正在获取在线卡片…" else "正在准备卡片…", 0, true)
@@ -99,6 +102,12 @@ class PushService : Service() {
                 else -> {
                     report("正在准备卡片…", 0, true)
                     BitmapFactory.decodeFile(path) ?: error("无法读取卡片图片")
+                }
+            }
+            if (historyEditSource.isBlank() && kind.startsWith("online_")) {
+                historyEditSource = withContext(Dispatchers.IO) {
+                    runCatching { HistoryDrafts.cachedOnline(this@PushService, kind.removePrefix("online_"))
+                        ?.let { HistoryDrafts.save(this@PushService, it) }.orEmpty() }.getOrDefault("")
                 }
             }
             val payload = withContext(Dispatchers.Default) {
@@ -158,7 +167,7 @@ class PushService : Service() {
                 .format(java.util.Date(scheduledAt))} · $result" else result
             Log.i(TAG, "Push finished: kind=$kind, confirmed=$ok")
             PlanStore.addHistory(this, PlanStore.Hist(System.currentTimeMillis(), kind, ok,
-                ((SystemClock.elapsedRealtime() - started) / 1000).toInt(), detail, snapshot, replay, editSource))
+                ((SystemClock.elapsedRealtime() - started) / 1000).toInt(), detail, snapshot, replay, historyEditSource))
             state.value = State(false, message, if (ok) 100 else state.value.progress)
             PushStatus.update(this, message, finished = true)
         }

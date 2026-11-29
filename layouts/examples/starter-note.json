@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "name": "晨间便笺",
+  "templates": {
+    "custom": {
+      "name": "晨间便笺",
+      "sources": [
+        "quote"
+      ],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 792,
+          "fill": "white"
+        },
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 196,
+          "fill": "yellow"
+        },
+        {
+          "type": "text",
+          "x": 28,
+          "y": 24,
+          "width": 472,
+          "height": 42,
+          "text": "晨间便笺",
+          "textSize": 28,
+          "color": "black",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 28,
+          "y": 88,
+          "width": 472,
+          "height": 76,
+          "text": "{{date}}  {{week}}",
+          "textSize": 36,
+          "color": "black",
+          "bold": true,
+          "shrink": true
+        },
+        {
+          "type": "text",
+          "x": 28,
+          "y": 228,
+          "width": 472,
+          "height": 300,
+          "text": "{{quote}}",
+          "textSize": 40,
+          "color": "black",
+          "wrap": true,
+          "shrink": true
+        },
+        {
+          "type": "text",
+          "x": 28,
+          "y": 548,
+          "width": 472,
+          "height": 72,
+          "text": "{{quoteBy}}",
+          "textSize": 25,
+          "color": "black",
+          "align": "right",
+          "wrap": true,
+          "shrink": true
+        },
+        {
+          "type": "rect",
+          "x": 28,
+          "y": 662,
+          "width": 472,
+          "height": 2,
+          "fill": "black"
+        },
+        {
+          "type": "text",
+          "x": 28,
+          "y": 692,
+          "width": 472,
+          "height": 64,
+          "text": "今天，留一点时间给自己。",
+          "textSize": 28,
+          "color": "blue",
+          "wrap": true,
+          "shrink": true
+        }
+      ]
+    }
+  }
+}

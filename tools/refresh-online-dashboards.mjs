@@ -69,14 +69,14 @@ function createChinaPack(item) {
   const nodes = [
     rect(0, 0, 528, 230, 'yellow'),
     text(28, 22, 472, 42, '假日倒数 · 中国内地', 26, 'black', { bold: true }),
-    rect(28, 65, 48, 5, 'black'),
-    text(28, 78, 472, 103, item.title, 75, 'black', { bold: true }),
+    text(28, 88, 472, 86, item.title, 66, 'black', { bold: true }),
     text(28, 186, 472, 39, item.by, 25, 'black'),
   ];
   item.periods.forEach((period, i) => {
     const y = 248 + i * 110;
-    nodes.push(text(28, y, 364, 46, period.name, 33, 'black', { bold: true }));
-    nodes.push(text(402, y, 98, 46, period.length + ' 天', 28, 'blue', { bold: true, align: 'right' }));
+    nodes.push(text(28, y, 304, 46, period.name + ' · 放' + period.length + '天', 30, 'black', { bold: true }));
+    const until = Math.max(0, (Date.parse(period.start) - Date.parse(item.today)) / 86400000);
+    nodes.push(text(344, y, 156, 46, until ? until + ' 天后' : '放假中', 28, 'blue', { bold: true, align: 'right' }));
     const dates = period.start.replaceAll('-', '.') +
       (period.end === period.start ? '' : ' — ' + period.end.slice(5).replace('-', '.'));
     nodes.push(text(28, y + 50, 472, 35, dates, 25, 'black'));

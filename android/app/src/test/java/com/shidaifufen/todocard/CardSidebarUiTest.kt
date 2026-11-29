@@ -111,6 +111,7 @@ class CardSidebarUiTest {
         capture("add-online-categories")
         compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput("电影")
         compose.onNodeWithText("添加", useUnmergedTree = true).performClick()
+        compose.waitUntil(5000) { "scene:movie" in CardSidebarStore.load(ctx).shortcuts }
         compose.waitForIdle()
         compose.onNodeWithText("已添加").assertExists()
         compose.onNodeWithContentDescription("关闭添加卡片").performClick()

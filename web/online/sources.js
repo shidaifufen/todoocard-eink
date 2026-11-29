@@ -1,3 +1,4 @@
+import { chinaDate, normalizeCalendar, buildChinaHolidayItem } from './china-holidays.js';
 const endpoints = {
   apple: 'https://itunes.apple.com',
   movies: 'https://v3-cinemeta.strem.io/catalog/movie/top/',
@@ -22,7 +23,7 @@ export const kinds = {
   english: { name: '英语短语', placeholder: '例如 catch on、look forward to、放弃' },
   idiom: { name: '成语词条', placeholder: '例如 持之以恒，或搜索拼音' },
   rates: { name: '汇率速览', placeholder: '例如 USD、人民币，或 USD HKD', action: '更新汇率' },
-  holidays: { name: '假日倒数', placeholder: '例如 香港、美国、日本', action: '查看假日' },
+  holidays: { name: '假日倒数', placeholder: '默认中国内地，也可输入香港、美国、日本', action: '查看假日' },
   earthquake: { name: '一周地震', placeholder: '按英文地区筛选，例如 Japan', action: '查看最新' },
   television: { name: '剧集档案', placeholder: '例如 Sherlock 或 The Office' },
 };
@@ -381,7 +382,7 @@ const currencyNames = { 人民币: 'CNY', 美元: 'USD', 港币: 'HKD', 港元: 
 const currencyCode = value => currencyNames[value] || value.toUpperCase();
 const num = (value, digits = 0) => new Intl.NumberFormat('en', { maximumFractionDigits: digits }).format(value);
 const regions = {
-  HK: '中国香港', MO: '中国澳门', JP: '日本', KR: '韩国', US: '美国', GB: '英国', SG: '新加坡',
+  CN: '中国内地', HK: '中国香港', MO: '中国澳门', JP: '日本', KR: '韩国', US: '美国', GB: '英国', SG: '新加坡',
   AU: '澳大利亚', CA: '加拿大', DE: '德国', FR: '法国',
 };
 
@@ -405,11 +406,32 @@ function localDay() {
   return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
+async function mainlandHolidays() {
+  const today = chinaDate();
+  const year = Number(today.slice(0, 4));
+  const calendars = await Promise.all([year, year + 1].map(async y => {
+    const sources = [
+      'https://timor.tech/api/holiday/year/' + y,
+      'https://shidaifufen.github.io/todoocard-eink/holidays-cn/' + y + '.json',
+      new URL('./holidays-cn/' + y + '.json', import.meta.url).href,
+      'https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/' + y + '.json',
+    ];
+    for (const address of sources) {
+      try { return normalizeCalendar(await json(address, 256 * 1024, 4500), y); }
+      catch { /* use only published dates, never estimate missing years */ }
+    }
+    return null;
+  }));
+  if (!calendars.some(Boolean)) throw new Error('中国内地假期暂时获取失败，请稍后重试');
+  return [buildChinaHolidayItem(calendars.filter(Boolean), today)];
+}
+
 async function holidays(query) {
+  if (!query.trim() || /^(中国|中国内地|中国大陆|内地|大陆|cn|china)$/i.test(query.trim())) return mainlandHolidays();
   const region = Object.keys(regions).find(code =>
-    regions[code] === query || regions[code].replace(/^中国/, '') === query) || query.toUpperCase() || 'HK';
-  if (!/^[A-Z]{2}$/.test(region) || region === 'CN') {
-    throw new Error('请输入支持的地区，例如香港、日本、美国，或两位地区代码');
+    regions[code] === query || regions[code].replace(/^中国/, '') === query) || query.toUpperCase() || 'CN';
+  if (!/^[A-Z]{2}$/.test(region)) {
+    throw new Error('请输入中国内地、香港、日本、美国，或两位地区代码');
   }
   const today = localDay();
   const year = new Date(today).getUTCFullYear();

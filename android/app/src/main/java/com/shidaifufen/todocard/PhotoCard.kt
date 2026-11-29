@@ -109,6 +109,7 @@ object PhotoCard {
     private val cityCoordinates = ConcurrentHashMap<String, List<Triple<String, Double, Double>>>()
 
     fun initialize(ctx: Context) {
+        CameraModelNames.initialize(ctx)
         cityCoordinates.getOrPut("builtin") {
             runCatching {
                 JSONArray(ctx.assets.open("data/cities.json").bufferedReader().use { it.readText() })
@@ -188,8 +189,7 @@ object PhotoCard {
             val make = e.getAttribute(ExifInterface.TAG_MAKE).orEmpty().trim()
             val model = e.getAttribute(ExifInterface.TAG_MODEL).orEmpty().trim()
             val lens = e.getAttribute(ExifInterface.TAG_LENS_MODEL).orEmpty().trim()
-            val camera = listOf(make.takeUnless { model.startsWith("$it ", ignoreCase = true) }.orEmpty(), model, lens)
-                .filter(String::isNotBlank).distinct().joinToString("  ")
+            val camera = CameraModelNames.display(make, model, lens)
             val equivalent = e.positive(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM)
             val focal = e.positive(ExifInterface.TAG_FOCAL_LENGTH)
             val fnum = e.positive(ExifInterface.TAG_F_NUMBER)

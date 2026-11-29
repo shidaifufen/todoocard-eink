@@ -1,0 +1,36 @@
+name: 看板投稿
+description: 提交自己的看板 JSON 与预览，由维护者审核后上架
+title: "[看板投稿] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        制作与投稿教程：[layouts/CONTRIBUTING.md](https://github.com/shidaifufen/todoocard-eink/blob/main/layouts/CONTRIBUTING.md)。
+        投稿不等于自动上架，请勿提交令牌、密钥或个人照片。
+  - type: input
+    id: name
+    attributes:
+      label: 看板名称与作者署名
+    validations:
+      required: true
+  - type: input
+    id: json
+    attributes:
+      label: 公开 GitHub JSON 文件链接
+      placeholder: https://github.com/用户名/仓库/blob/main/my-board.json
+    validations:
+      required: true
+  - type: textarea
+    id: preview
+    attributes:
+      label: 用途与预览
+      description: 说明使用场景，并粘贴预览截图；请检查长文本和较大字号。
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: 数据来源、素材许可与测试平台
+      description: 若使用 API，请提供接口文档、刷新频率与许可；不要提供真实密钥。
+    validations:
+      required: true

@@ -4,21 +4,26 @@ const root = document.querySelector('#picker');
 const options = new URLSearchParams(location.search);
 const scheduled = options.get('scheduled') === '1';
 let imageBounds, category, drawError, itemId;
+let editor;
+let initialEditor;
+try { initialEditor = JSON.parse(window.TodooScene.initialEditor?.() || 'null'); } catch {}
 let presets;
 try { presets = Object.entries(JSON.parse(options.get('presets') || '{}')); } catch {}
 function sendCard() {
   const area = imageBounds ? [imageBounds.x, imageBounds.y, imageBounds.width, imageBounds.height].join(',') : '';
-  window.TodooScene.card(category, area + '|' + canvas.toDataURL('image/png').split(',')[1], itemId);
+  window.TodooScene.card(category, area + '|' + canvas.toDataURL('image/png').split(',')[1], itemId, JSON.stringify(editor));
 }
 const picker = mountOnline(root, canvas, {
   showPrompt: false,
   remember: !scheduled,
   fixedKind: options.get('category') || undefined,
+  initialEditor,
   presets: presets?.length ? presets : undefined,
   initialTone: presets?.find(([name]) => name === options.get('defaultPreset'))?.[1],
   openLyrics: selection => window.TodooScene.lyrics(JSON.stringify(selection)),
   onError: message => { drawError = message; },
-  onCard: (_canvas, item, bounds) => {
+  onCard: (_canvas, item, bounds, source) => {
+    editor = source;
     category = root.querySelector('[data-online="kind"]').value;
     imageBounds = bounds;
     itemId = item.id;

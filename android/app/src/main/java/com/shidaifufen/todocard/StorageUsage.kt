@@ -29,7 +29,7 @@ internal object StorageUsage {
         if (Files.isSymbolicLink(file.toPath())) return emptyList()
         return if (file.isDirectory) file.listFiles().orEmpty().flatMap(::walk) else if (file.isFile) listOf(file) else emptyList()
     }
-    private fun offline(file: File) = file.name.startsWith("cloud-scene-") || file.name.matches(
+    private fun offline(file: File) = file.name.startsWith("cloud-scene-") || file.name.matches(Regex("online-source-[a-z]+\\.json(\\.bak)?")) || file.name.matches(
         Regex("online-(card|music|movie|series|manga|english|idiom|rates|holidays|earthquake|television)\\.png(\\.bak)?"))
     private fun inUseTemporary(file: File) = System.currentTimeMillis() - file.lastModified() < 86400000 &&
         (file.name.startsWith("push_") || file.name.startsWith("replay_") || file.parentFile?.name == "cam")

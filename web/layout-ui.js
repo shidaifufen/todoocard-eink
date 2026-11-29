@@ -1,4 +1,5 @@
 export const presets = [
+  ['中国内地假日倒数', 'scenes/live-holidays'], ['香港假日倒数', 'scenes/live-holidays-hk'],
   ['晨间简报', 'daily-brief'], ['出门天气', 'weather-field'], ['天气色卡', 'weather-tiles'],
   ['专注清单', 'focus-list'], ['诗词日历', 'verse-almanac'],
   ['蓝色天气', 'weather-blue'], ['一句＋天气', 'quote-weather'], ['默认版式', 'default'],
