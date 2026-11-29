@@ -1,13 +1,13 @@
 {
-  "tag_name": "v1.8.18-android",
   "draft": false,
   "prerelease": false,
+  "tag_name": "v1.8.19-android",
   "assets": [
     {
-      "digest": "sha256:4942d1061207e7338e922ee0d0262f060ec409c21d55c5d5884d6c7c1488f2fb",
-      "size": 16038382,
-      "browser_download_url": "https://github.com/shidaifufen/todoocard-eink/releases/download/v1.8.18-android/todocard-android-1.8.18.apk",
-      "name": "todocard-android-1.8.18.apk"
+      "name": "todocard-android-1.8.19.apk",
+      "browser_download_url": "https://github.com/shidaifufen/todoocard-eink/releases/download/v1.8.19-android/todocard-android-1.8.19.apk",
+      "digest": "sha256:a63ebbb464e0d8d2e6c1f98bb590337abcf3305636bbee7096e40365981b5eff",
+      "size": 16102172
     }
   ]
 }
