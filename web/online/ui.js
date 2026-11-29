@@ -1,4 +1,4 @@
-import { findItems, kinds, loadArt, randomItems, songLyrics } from './sources.js';
+import { findItems, kinds, loadArt, loadPhraseLayout, randomItems, songLyrics } from './sources.js';
 import { analyzeCover, mountTone, neutral, panelColors, vivid } from './tone.js';
 import { paint, paintPrompt } from './render.js';
 
@@ -29,6 +29,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
   const status = $('status');
   let kind = 'music', item, artwork, verses = [], result = [];
   let cover, typographyTimer;
+  let phraseLayout;
   let operation = 0, lyricOperation = 0;
   const seen = new Set();
   const current = () => root.isConnected;
@@ -78,8 +79,11 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     if (!saved?.item) return;
     const ticket = operation;
     try {
-      const art = await loadArt(saved.artwork || null);
+      const [art, layout] = await Promise.all([
+        loadArt(saved.artwork || null), kind === 'english' ? loadPhraseLayout() : undefined,
+      ]);
       if (!current() || ticket !== operation) return;
+      phraseLayout = layout;
       item = saved.item;
       artwork = art;
       cachedArt = saved.artwork;
@@ -163,6 +167,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       const { fits, imageBounds } = paint(canvas, kind, item, artwork, selectedLyrics(), tone, style, {
         theme: color, ink: $('ink').value, fontScale: Number($('font').value) / 100,
         autoFont: $('font').value === '140', crop: cover?.crop,
+        phraseLayout,
       });
       if (kind === 'music' && style !== 'cover') showSelection(fits);
       ready = true;
@@ -234,8 +239,11 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     ++lyricOperation;
     status.textContent = random ? '正在抽取…' : '正在查询…';
     try {
-      const matches = await fetchItems();
+      const [matches, layout] = await Promise.all([
+        fetchItems(), kind === 'english' ? loadPhraseLayout() : undefined,
+      ]);
       if (!current() || ticket !== operation) return;
+      phraseLayout = layout;
       if (!matches.length) {
         if (kind === 'movie' || kind === 'series' || kind === 'manga') {
           throw new Error('没有找到封面，试试其他译名或原名。');

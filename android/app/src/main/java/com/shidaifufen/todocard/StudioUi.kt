@@ -134,8 +134,7 @@ internal fun StudioScreen(
     var savedOrder by remember(ctx) { mutableStateOf(CloudBoards.savedOrder(ctx)) }
     val boardById = boards.associateBy { it.id }
     val titles = TEMPLATES.toMap()
-    val newBoards = boards.map { it.id }.filterNot { it in savedOrder }
-    val order = CloudBoards.ordered(boards.map { it.id } + TEMPLATES.map { it.first }, newBoards + savedOrder)
+    val order = CloudBoards.sidebarOrder(boards, savedOrder)
     val visibleCards = if (sorting || cardSearch.isBlank()) order else order.filter { key ->
         val name = boardById[key]?.title ?: titles.getValue(key)
         name.contains(cardSearch.trim(), ignoreCase = true)

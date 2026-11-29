@@ -32,14 +32,18 @@ W, H = 528, 792
 recent = {kind: deque(maxlen=45) for kind in CATEGORIES}
 cache = {}
 dictionary_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "web" / "online"
+PHRASE_LAYOUT_URL = "https://shidaifufen.github.io/todoocard-eink/online-layouts/english.json"
+PHRASE_LAYOUT_DEFAULTS = dict(inset=28, markerWidth=8, markerHeight=16, markerGap=10, headingSize=21, bodyOffset=32)
+PHRASE_LAYOUT_LIMITS = dict(inset=(18, 42), markerWidth=(4, 12), markerHeight=(8, 24),
+                            markerGap=(6, 20), headingSize=(17, 24), bodyOffset=(29, 37))
 
 
-def read(url, limit, referer=None):
+def read(url, limit, referer=None, timeout=12):
     headers = {"User-Agent": "TodooCard/1.0 (https://github.com/shidaifufen/todoocard-eink)"}
     if referer:
         headers.update(Referer=referer, **{"User-Agent": "Mozilla/5.0"})
     request = Request(url, headers=headers)
-    with urlopen(request, timeout=12) as response:
+    with urlopen(request, timeout=timeout) as response:
         data = response.read(limit + 1)
     if len(data) > limit:
         raise ValueError("在线来源返回的数据过大")
@@ -380,12 +384,38 @@ def text_card(mode, title, entry):
     return render.snap_palette(image)
 
 
+def phrase_layout():
+    now = time.monotonic()
+    updated, old = cache.get("phrase_layout", (None, PHRASE_LAYOUT_DEFAULTS))
+    if updated is not None and now - updated < 900:
+        return old
+    try:
+        raw = json.loads(read(PHRASE_LAYOUT_URL, 8 * 1024, timeout=2))
+        if not isinstance(raw, dict) or raw.get("schemaVersion") != 1:
+            raise ValueError("英语卡片版式版本无效")
+        layout = {name: raw.get(name, default) for name, default in PHRASE_LAYOUT_DEFAULTS.items()}
+        for name, (lower, upper) in PHRASE_LAYOUT_LIMITS.items():
+            if type(layout[name]) is not int or not lower <= layout[name] <= upper:
+                raise ValueError("英语卡片版式超出范围")
+    except (OSError, ValueError):
+        layout = old
+    cache["phrase_layout"] = (now, layout)
+    return layout
+
+
 def phrase_card(title, entry):
+    layout = phrase_layout()
+    x = layout["inset"]
+    text_x = x + layout["markerWidth"] + layout["markerGap"]
+    width = W - 2 * x
+    text_width = W - x - text_x
+    heading_size = layout["headingSize"]
+    body_offset = layout["bodyOffset"]
     image = Image.new("RGB", (W, H), "white")
     painter = ImageDraw.Draw(image)
     painter.rectangle((0, 0, W, 166), fill="blue")
-    text(painter, entry["type"], 28, 22, 23, 472, "white", True)
-    text(painter, title, 28, 72, 57, 472, "white", True)
+    text(painter, entry["type"], x, 22, 23, width, "white", True)
+    text(painter, title, x, 72, 57, width, "white", True)
     fields = [
         ("中文释义", " / ".join(zh for zh, _ in entry["senses"])),
         ("英文释义", "\n".join(f"{i}. {en}" for i, (_, en) in enumerate(entry["senses"], 1))),
@@ -396,22 +426,25 @@ def phrase_card(title, entry):
     y = 184
     for index, ((label, value), weight) in enumerate(zip(fields, weights)):
         height = 65 + 282 * weight // sum(weights)
-        painter.rectangle((28, y + 4, 35, y + 25), fill="blue" if index % 2 == 0 else "red")
-        text(painter, label, 46, y, 21, 454, bold=True)
+        bottom = text(painter, label, text_x, y, heading_size, text_width, bold=True)
+        marker_y = (y + bottom - layout["markerHeight"]) // 2
+        painter.rectangle((x, marker_y, x + layout["markerWidth"] - 1,
+                           marker_y + layout["markerHeight"] - 1), fill="blue" if index % 2 == 0 else "red")
+        body_height = height - body_offset - 7
         size = 30 if index == 0 else 25
         while True:
             font = render.font_px("light", size)
-            lines = [row for paragraph in value.splitlines() for row in render.wrap(painter, paragraph, font, 472)]
+            lines = [row for paragraph in value.splitlines() for row in render.wrap(painter, paragraph, font, text_width)]
             step = round(size * 1.34)
-            if (len(lines) - 1) * step + size <= height - 39 or size <= 17:
+            if (len(lines) - 1) * step + size <= body_height or size <= 17:
                 break
             size -= 2
-        capacity = max(1, (height - 39 - size) // step + 1)
+        capacity = max(1, (body_height - size) // step + 1)
         for row, value in enumerate(lines[:capacity]):
             if row == capacity - 1 and len(lines) > capacity:
                 value += "…"
-            text(painter, value, 28, y + 32 + row * step, size, 472)
+            text(painter, value, text_x, y + body_offset + row * step, size, text_width)
         y += height
     painter.rectangle((0, 741, W, H), fill="black")
-    text(painter, "土豆片英语词条", 28, 756, 20, 472, "white")
+    text(painter, "土豆片英语词条", x, 756, 20, width, "white")
     return render.snap_palette(image)

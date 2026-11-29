@@ -1,5 +1,5 @@
 import { finishGraphics, tuneImage, vivid } from './tone.js';
-import { kinds } from './sources.js';
+import { defaultPhraseLayout, kinds } from './sources.js';
 
 const BLACK = '#000', WHITE = '#fff', BLUE = '#00f', YELLOW = '#ff0', RED = '#f00';
 const W = 528, H = 792;
@@ -131,8 +131,11 @@ function movie(g, item, img, tone) {
   return {x:0,y:0,width:W,height:686};
 }
 
-function phraseCard(g, item) {
-  const x = 28, width = 472;
+function phraseCard(g, item, layout = defaultPhraseLayout) {
+  const { inset: x, markerWidth, markerHeight, markerGap, headingSize, bodyOffset } = layout;
+  const width = W - 2 * x;
+  const textX = x + markerWidth + markerGap;
+  const textWidth = W - x - textX;
   rect(g, 0, 0, W, 167, BLUE);
   line(g, item.by || '英语短语', x, 22, width, 23, WHITE, true);
   block(g, item.title, x, 60, width, 101, 65, WHITE, true);
@@ -145,9 +148,11 @@ function phraseCard(g, item) {
   let y = 184;
   sections.forEach(({ value, label }, i) => {
     const height = 65 + Math.floor(remaining * weights[i] / sum);
-    rect(g, x, y + 4, 8, 22, i % 2 ? RED : BLUE);
-    line(g, label, x + 18, y, width - 18, 21, BLACK, true);
-    block(g, value, x, y + 32, width, height - 39, label === '中文释义' ? 30 : 25);
+    line(g, label, textX, y, textWidth, headingSize, BLACK, true);
+    const bounds = g.measureText(label);
+    const center = (bounds.actualBoundingBoxDescent - bounds.actualBoundingBoxAscent) / 2;
+    rect(g, x, Math.round(y + center - markerHeight / 2), markerWidth, markerHeight, i % 2 ? RED : BLUE);
+    block(g, value, textX, y + bodyOffset, textWidth, height - bodyOffset - 7, label === '中文释义' ? 30 : 25);
     y += height;
   });
   rect(g, 0, 741, W, 51, BLACK);
@@ -229,7 +234,7 @@ export function paint(canvas, kind, item, artwork, verses = [], tone = vivid, st
   let imageBounds, fits = true;
   if (kind === 'music') ({ bounds: imageBounds, fits } = music(g, item, artwork, verses, tone, style, typography));
   else if (kind === 'movie' || kind === 'series' || kind === 'manga') imageBounds = movie(g, item, artwork, tone);
-  else if (kind === 'english') phraseCard(g, item);
+  else if (kind === 'english') phraseCard(g, item, typography?.phraseLayout);
   else if (item.rows) information(g, kind, item);
   else dictionary(g, kind, item);
   g.restore();

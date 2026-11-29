@@ -90,6 +90,12 @@ internal object CloudBoards {
     fun ordered(available: List<String>, saved: List<String>): List<String> =
         (saved.filter { it in available } + available).distinct()
 
+    fun sidebarOrder(boards: List<Board>, saved: List<String>): List<String> {
+        val boardIds = boards.map { it.id }
+        val newBoards = boardIds.filterNot(saved::contains)
+        return ordered(boardIds + TEMPLATES.map { it.first }, newBoards + saved)
+    }
+
     fun load(ctx: Context): List<Board> {
         val saved = runCatching { JSONArray(prefs(ctx).getString("boards", "[]")) }.getOrNull()
             ?: return emptyList()

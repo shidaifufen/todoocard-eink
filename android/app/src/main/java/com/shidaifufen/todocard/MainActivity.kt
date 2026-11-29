@@ -113,9 +113,11 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
     val scope = rememberCoroutineScope()
     val layoutRevision by LayoutStore.revision.collectAsState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    var kind by rememberSaveable { mutableStateOf("summary") }
     var boards by remember(ctx) { mutableStateOf(CloudBoards.load(ctx)) }
-    var boardId by rememberSaveable { mutableStateOf<String?>(null) }
+    val initialKey = remember(ctx) { CloudBoards.sidebarOrder(boards, CloudBoards.savedOrder(ctx)).first() }
+    val initialBoard = remember(ctx) { boards.find { it.id == initialKey } }
+    var kind by rememberSaveable { mutableStateOf(initialBoard?.kind ?: initialKey) }
+    var boardId by rememberSaveable { mutableStateOf(initialBoard?.id) }
     val installedBoard = boards.find { it.id == boardId && it.kind == kind }
     var refreshedBoard by remember(installedBoard) { mutableStateOf<CloudBoards.Board?>(null) }
     val selectedBoard = refreshedBoard ?: installedBoard
@@ -129,12 +131,17 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
     var onlineRevision by remember { mutableIntStateOf(0) }
     var card by remember { mutableStateOf(PlanStore.card(ctx).copy(history = HistoryToday.cached(ctx))) }
     var preview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var photoPath by rememberSaveable { mutableStateOf(PlanStore.lastPhoto) }
+    var photoPath by rememberSaveable {
+        mutableStateOf(if (kind == "bing" || kind == "ai") ImageSources.cached(ctx, kind) else PlanStore.lastPhoto)
+    }
     var photoLocationRevision by remember { mutableIntStateOf(0) }
-    var imageKind by rememberSaveable { mutableStateOf("photo") }
+    var imageKind by rememberSaveable { mutableStateOf(if (kind == "bing" || kind == "ai") kind else "photo") }
     var fields by remember { mutableStateOf(PlanStore.photoFields) }
     var defaultFields by remember { mutableStateOf(PlanStore.photoFields) }
-    var edit by remember { mutableStateOf(PlanStore.photoEdit) }
+    var edit by remember {
+        mutableStateOf(if (kind == "bing" || kind == "ai") PlanStore.defaultPhotoTone
+            else PlanStore.photoEdit.withTone(PlanStore.defaultPhotoTone))
+    }
     var albums by remember { mutableStateOf(PlanStore.albums(ctx)) }
     var carouselPhotos by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var selectedCarousel by remember { mutableStateOf<Uri?>(null) }

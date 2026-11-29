@@ -268,6 +268,38 @@ const verbs = ['bring','call','carry','come','cut','drop','fall','figure','find'
 
 const phraseKey = value => normalized(value).replace(/[-‐‑–—]/g, ' ').replace(/\s+/g, ' ');
 const phraseSource = new URL('./english-phrases.json', import.meta.url).href;
+const phraseLayoutURL = 'https://shidaifufen.github.io/todoocard-eink/online-layouts/english.json';
+const phraseLayoutCacheKey = 'todocard-english-layout-v1';
+export const defaultPhraseLayout = {
+  inset: 28, markerWidth: 8, markerHeight: 16, markerGap: 10, headingSize: 21, bodyOffset: 32,
+};
+
+function validatePhraseLayout(raw) {
+  if (raw?.schemaVersion !== 1) throw new Error('英语卡片版式版本无效');
+  const limits = {
+    inset: [18, 42], markerWidth: [4, 12], markerHeight: [8, 24],
+    markerGap: [6, 20], headingSize: [17, 24], bodyOffset: [29, 37],
+  };
+  const layout = {};
+  for (const [name, [min, max]] of Object.entries(limits)) {
+    const value = raw[name] ?? defaultPhraseLayout[name];
+    if (!Number.isInteger(value) || value < min || value > max) throw new Error('英语卡片版式超出范围');
+    layout[name] = value;
+  }
+  return layout;
+}
+
+export async function loadPhraseLayout() {
+  try {
+    const raw = await json(phraseLayoutURL, 8 * 1024, 2000);
+    const layout = validatePhraseLayout(raw);
+    try { localStorage.setItem(phraseLayoutCacheKey, JSON.stringify(raw)); } catch {}
+    return layout;
+  } catch {
+    try { return validatePhraseLayout(JSON.parse(localStorage.getItem(phraseLayoutCacheKey))); }
+    catch { return defaultPhraseLayout; }
+  }
+}
 
 async function teachingPhrases() {
   const rows = await json(phraseSource, 256 * 1024, 4000);
