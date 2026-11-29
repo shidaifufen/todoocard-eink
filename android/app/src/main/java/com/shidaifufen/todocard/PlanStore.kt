@@ -122,6 +122,7 @@ object PlanStore {
                 weatherLatitude = data.optString("weatherLatitude"),
                 weatherLongitude = data.optString("weatherLongitude"),
                 weatherUpdated = data.optString("weatherUpdated"),
+                weatherSource = data.optString("weatherSource"),
                 weatherAuto = data.optBoolean("weatherAuto", data.optString("weatherLatitude").isBlank()),
                 weatherHumidity = data.optString("weatherHumidity"),
                 weatherFeels = data.optString("weatherFeels"),
@@ -166,7 +167,7 @@ object PlanStore {
             .put("weatherLow", card.weatherLow).put("weatherAqi", card.weatherAqi)
             .put("weatherForecast", JSONArray(card.weatherForecast))
             .put("weatherLatitude", card.weatherLatitude).put("weatherLongitude", card.weatherLongitude)
-            .put("weatherUpdated", card.weatherUpdated)
+            .put("weatherUpdated", card.weatherUpdated).put("weatherSource", card.weatherSource)
             .put("weatherAuto", card.weatherAuto)
             .put("weatherHumidity", card.weatherHumidity).put("weatherFeels", card.weatherFeels)
             .put("weatherSunrise", card.weatherSunrise).put("weatherSunset", card.weatherSunset)

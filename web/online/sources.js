@@ -32,14 +32,15 @@ function url(base, parameters) {
   return result.href;
 }
 
-async function fetchJSON(address, maxBytes, timeoutMs) {
+async function fetchJSON(address, maxBytes, timeoutMs, compressed = false) {
   const timer = new AbortController();
   const deadline = setTimeout(() => timer.abort(), timeoutMs);
   try {
     const reply = await fetch(address, { signal: timer.signal, credentials: 'omit' });
     if (!reply.ok) throw new Error('接口返回 HTTP ' + reply.status);
     if (Number(reply.headers.get('content-length')) > maxBytes) throw new Error('返回数据过大');
-    const reader = reply.body.getReader();
+    const body = compressed ? reply.body.pipeThrough(new DecompressionStream('gzip')) : reply.body;
+    const reader = body.getReader();
     const decoder = new TextDecoder();
     let source = '';
     let total = 0;
@@ -59,12 +60,12 @@ async function fetchJSON(address, maxBytes, timeoutMs) {
   } finally { clearTimeout(deadline); }
 }
 
-function json(address, maxBytes = 1024 * 1024, timeoutMs = 25000) {
+function json(address, maxBytes = 1024 * 1024, timeoutMs = 25000, compressed = false) {
   const old = requests.get(address);
   if (old && Date.now() < old.until) return old.data;
   if (requests.size >= 64) requests.delete(requests.keys().next().value);
   const record = { until: Date.now() + 15 * 60000 };
-  record.data = fetchJSON(address, maxBytes, timeoutMs).catch(error => {
+  record.data = fetchJSON(address, maxBytes, timeoutMs, compressed).catch(error => {
     if (requests.get(address) === record) requests.delete(address);
     throw error;
   });
@@ -189,7 +190,11 @@ async function phrases(query) {
 
 async function idioms(query) {
   const limit = 16 * 1024 * 1024;
-  const all = await json(endpoints.idioms, limit).catch(() => json(endpoints.idiomsFallback, limit));
+  const parts = Array.from({ length: 8 }, (_, index) =>
+    new URL('./idiom-dictionary-' + (index + 1) + '.json.gz', import.meta.url).href);
+  const all = await Promise.all(parts.map(part => json(part, limit, 12000, true))).then(rows => rows.flat())
+    .catch(() => json(endpoints.idioms, limit, 8000))
+    .catch(() => json(endpoints.idiomsFallback, limit, 8000));
   const plain = value => normalized(value).normalize('NFD').replace(/[\p{M}\s]+/gu, '');
   const filter = plain(query);
   const selected = filter ? all.filter(item => item.word?.includes(filter) ||

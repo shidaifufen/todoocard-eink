@@ -1,12 +1,15 @@
 """Render random online scenes for the desktop scheduler without an open page."""
 
+import gzip
 import json
 import random
 import re
 import time
+import sys
 from collections import deque
 from datetime import date, datetime, timezone
 from io import BytesIO
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 
@@ -27,6 +30,7 @@ VERBS = "bring call carry come cut drop fall figure find get give go hold keep l
 W, H = 528, 792
 recent = {kind: deque(maxlen=45) for kind in CATEGORIES}
 cache = {}
+dictionary_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "web" / "online"
 
 
 def read(url, limit):
@@ -80,7 +84,13 @@ def draw(kind):
                 break
         keys = [entry["word"] for entry in entries]
     else:
-        dictionary = feed("https://raw.githubusercontent.com/pwxcoo/chinese-xinhua/master/data/idiom.json", 16 * 1024 * 1024)
+        if "idioms" not in cache:
+            entries = []
+            for index in range(1, 9):
+                with gzip.open(dictionary_dir / f"idiom-dictionary-{index}.json.gz", "rt", encoding="utf-8") as source:
+                    entries.extend(json.load(source))
+            cache["idioms"] = entries
+        dictionary = cache["idioms"]
         entries = [entry for entry in dictionary if len(entry["word"]) == 4 and entry.get("explanation", "").strip()]
         keys = [entry["word"] for entry in entries]
     candidates = [index for index, key in enumerate(keys) if key not in recent[kind]]

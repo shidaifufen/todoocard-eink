@@ -5,6 +5,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.supervisorScope
 import org.json.JSONObject
+import java.time.Duration
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -14,15 +18,21 @@ import kotlin.math.roundToInt
 object WeatherData {
     data class Place(val label: String, val latitude: Double, val longitude: Double)
 
-    private fun json(url: String, timeout: Int = 7_000): JSONObject {
+    internal fun request(url: String, timeout: Int = 4_500, referer: String? = null): String {
         val connection = URL(url).openConnection() as HttpURLConnection
         connection.connectTimeout = timeout
         connection.readTimeout = timeout
+        connection.useCaches = false
+        connection.setRequestProperty("Cache-Control", "no-cache")
+        referer?.let { connection.setRequestProperty("Referer", it) }
+        connection.setRequestProperty("User-Agent", "Mozilla/5.0")
         return try {
             check(connection.responseCode in 200..299) { "天气服务暂时不可用" }
-            connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
+            connection.inputStream.bufferedReader().use { it.readText() }
         } finally { connection.disconnect() }
     }
+
+    private fun json(url: String, timeout: Int = 4_500) = JSONObject(request(url, timeout))
 
     suspend fun search(city: String): List<Place> = withContext(Dispatchers.IO) {
         val name = URLEncoder.encode(city.trim(), "UTF-8")
@@ -36,15 +46,39 @@ object WeatherData {
         }
     }
 
-    suspend fun load(place: Place, card: Render.Card): Render.Card = withContext(Dispatchers.IO) { supervisorScope {
+    suspend fun load(place: Place, card: Render.Card): Render.Card = withContext(Dispatchers.IO) {
+        try {
+            openMeteo(place, card)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (primary: Exception) {
+            try {
+                DomesticWeather.load(place, card)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (domestic: Exception) {
+                throw IllegalStateException("Open-Meteo：${primary.message}，腾讯天气：${domestic.message}", primary)
+            }
+        }
+    }
+
+    private suspend fun openMeteo(place: Place, card: Render.Card): Render.Card = supervisorScope {
         val coordinate = "latitude=${place.latitude}&longitude=${place.longitude}"
         val aqiRequest = async {
             runCatching { json("https://air-quality-api.open-meteo.com/v1/air-quality?$coordinate&current=us_aqi", 3_000)
                 .getJSONObject("current").getDouble("us_aqi").roundToInt().toString() }.getOrDefault("")
         }
         val data = json("https://api.open-meteo.com/v1/forecast?$coordinate&current=temperature_2m,weather_code,relative_humidity_2m,apparent_temperature&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&forecast_days=4&timezone=auto")
+        requireFresh(LocalDateTime.parse(data.getJSONObject("current").getString("time")),
+            LocalDateTime.now(ZoneId.of(data.getString("timezone"))))
         parse(data, aqiRequest.await(), place, card)
-    } }
+    }
+
+    internal fun requireFresh(observed: LocalDateTime, now: LocalDateTime) {
+        check(Duration.between(observed, now).toMinutes() in -45..120) { "天气观测时间超出有效范围" }
+    }
+
+    internal val displayTime = DateTimeFormatter.ofPattern("MM-dd HH:mm")
 
     internal fun parse(data: JSONObject, aqi: String, place: Place, card: Render.Card): Render.Card {
         val current = data.getJSONObject("current")
@@ -79,8 +113,8 @@ object WeatherData {
             weatherSunset = daily.optJSONArray("sunset")?.optString(0)?.substringAfter("T").orEmpty(),
             weatherLatitude = place.latitude.toString(),
             weatherLongitude = place.longitude.toString(),
-            weatherUpdated = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.CHINA)
-                .format(java.util.Date()),
+            weatherUpdated = now.takeIf(String::isNotBlank)?.let { LocalDateTime.parse(it).format(displayTime) }.orEmpty(),
+            weatherSource = "Open-Meteo",
             weatherForecast = (1..3).map { index ->
                 "${dates.getString(index).takeLast(5)} ${condition(codes.getInt(index))} " +
                     "${lows.getDouble(index).roundToInt()}~${highs.getDouble(index).roundToInt()}°"

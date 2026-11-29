@@ -14,7 +14,7 @@ object LayoutPack {
     private val colors = setOf("white", "black", "red", "blue", "green", "yellow", "aqiColor", "aqiInk")
     private val sources = setOf("weather", "quote", "poem", "history")
     internal val fields = setOf("weatherCity", "weatherText", "weatherTemp", "weatherHigh", "weatherLow", "weatherAqi",
-        "weatherHumidity", "weatherFeels", "weatherSunrise", "weatherSunset", "weatherUpdated", "wearAdvice",
+        "weatherHumidity", "weatherFeels", "weatherSunrise", "weatherSunset", "weatherUpdated", "weatherSource", "wearAdvice",
         "date", "time", "week", "year", "month", "day", "quote", "quoteBy", "poemTitle", "poemBy", "poemNote",
         "poemText", "customTitle", "customText", "todoCount", "yearPercent",
         "historyDate", "historyTitle", "historyText", "historySource")

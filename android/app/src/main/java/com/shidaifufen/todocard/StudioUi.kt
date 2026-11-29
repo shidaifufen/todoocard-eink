@@ -658,6 +658,7 @@ private fun CardEditorDialog(
                     weatherLatitude = weatherLocation.weatherLatitude,
                     weatherLongitude = weatherLocation.weatherLongitude,
                     weatherUpdated = weatherLocation.weatherUpdated,
+                    weatherSource = weatherLocation.weatherSource,
                     weatherAuto = weatherLocation.weatherAuto,
                     weatherHumidity = weatherLocation.weatherHumidity,
                     weatherFeels = weatherLocation.weatherFeels,

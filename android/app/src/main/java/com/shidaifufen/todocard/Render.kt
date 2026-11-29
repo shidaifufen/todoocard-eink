@@ -66,6 +66,7 @@ object Render {
         val history: HistoryToday.Event? = null,
         val customComposition: Boolean = false,
         val textSnap: Int = DEFAULT_TEXT_SNAP,
+        val weatherSource: String = "",
     )
 
     data class WeatherHour(val time: String, val temperature: Float, val code: Int)
@@ -464,7 +465,8 @@ object Render {
         val titleBaseline = forecastTop - forecastTitle.ascent()
         drawText("未来三天 · 气温范围", M, titleBaseline, forecastTitle)
         WeatherVisuals.forecastBars(this, card.weatherForecast, titleBaseline + rows, rows, fontScale = scale)
-        drawText("Open-Meteo · ${card.weatherUpdated.ifBlank { "手动资料" }}", M, 765f, paint(16f))
+        drawText(listOf(card.weatherSource, card.weatherUpdated.ifBlank { "手动资料" })
+            .filter(String::isNotBlank).joinToString(" · "), M, 765f, paint(16f))
     }
 
     private fun Canvas.drawWeatherBlocks(card: Card) {

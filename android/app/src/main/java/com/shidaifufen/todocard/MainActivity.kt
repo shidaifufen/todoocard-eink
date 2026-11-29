@@ -185,7 +185,7 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
         val activity = ctx as ComponentActivity
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                SchedulerWorker.schedule(ctx)
+                SchedulerWorker.recoverOnResume(ctx)
                 albumRevision++
             }
         }

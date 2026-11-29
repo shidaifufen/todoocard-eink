@@ -42,7 +42,7 @@ object CardSources {
             weatherHigh = data.weatherHigh, weatherLow = data.weatherLow,
             weatherAqi = data.weatherAqi, weatherForecast = data.weatherForecast,
             weatherLatitude = data.weatherLatitude, weatherLongitude = data.weatherLongitude,
-            weatherUpdated = data.weatherUpdated, weatherAuto = data.weatherAuto,
+            weatherUpdated = data.weatherUpdated, weatherSource = data.weatherSource, weatherAuto = data.weatherAuto,
             weatherHumidity = data.weatherHumidity, weatherFeels = data.weatherFeels,
             weatherSunrise = data.weatherSunrise, weatherSunset = data.weatherSunset,
             weatherCode = data.weatherCode, weatherHours = data.weatherHours)
@@ -182,8 +182,11 @@ object CardSources {
         return try { fetch(ctx, kind, saved, true) }
         catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) {
-            onNotice("在线更新失败，使用已保存内容：${error.message.orEmpty().take(100)}")
-            PlanStore.card(ctx).copy(history = HistoryToday.cached(ctx))
+            val cached = PlanStore.card(ctx).copy(history = HistoryToday.cached(ctx))
+            val stamp = cached.weatherUpdated.takeIf { it.isNotBlank() && "weather" in resources(kind, cached, template) }
+            onNotice("在线更新失败，使用已保存内容" +
+                (stamp?.let { "（天气 $it）" } ?: "") + " · " + error.message.orEmpty().take(100))
+            cached
         }
     }
 }

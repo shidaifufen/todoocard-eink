@@ -33,7 +33,6 @@ internal fun PlanReadiness(ctx: Context) {
                 exact = SchedulerWorker.exactAllowed(ctx)
                 unrestricted = power.isIgnoringBatteryOptimizations(ctx.packageName)
                 ready = planPermissions().all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
-                SchedulerWorker.schedule(ctx)
             }
         }
         lifecycle.addObserver(observer)
@@ -56,7 +55,8 @@ internal fun PlanReadiness(ctx: Context) {
         Column {
             Text(if (exact) "精确定时已开启" else "需要开启“闹钟与提醒”以准点执行")
             Text("到点开始查找卡片，锁屏时也会等待广播，最多 120 秒。")
-            if (!unrestricted) Text("系统仍在优化后台耗电。荣耀可在「应用启动管理」允许土豆片自启动和后台活动。")
+            if (!unrestricted) Text("系统仍在优化后台耗电。荣耀可在「应用启动管理」选择手动管理，并允许自启动、关联启动和后台活动。")
+            Text("重新打开应用时，会补发近两小时内最近一次未触发的计划。")
             if (!exact) Text("未授权时只能使用系统宽松定时，可能延迟。短间隔在深度休眠下也受系统频率限制。")
             TextButton(onClick = { permission.launch(planPermissions()) }) {
                 Text(if (ready) "检查蓝牙与通知权限" else "允许蓝牙与推送通知")

@@ -41,6 +41,7 @@ internal object LayoutRender {
             "weatherHumidity" to card.weatherHumidity.ifBlank { "--" }, "weatherFeels" to card.weatherFeels.ifBlank { "--" },
             "weatherSunrise" to card.weatherSunrise.ifBlank { "--:--" }, "weatherSunset" to card.weatherSunset.ifBlank { "--:--" },
             "weatherUpdated" to card.weatherUpdated.ifBlank { "手动资料" },
+            "weatherSource" to card.weatherSource,
             "wearAdvice" to when { t == null -> "选择城市后显示"; t < 10 -> "厚外套，注意保暖"; t < 18 -> "外套加长袖"; t < 26 -> "长袖或薄外套"; else -> "轻薄短袖，注意补水" },
             "date" to date.toString(), "time" to LocalTime.now().toString().take(5),
             "week" to listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[date.dayOfWeek.value - 1],
@@ -81,7 +82,14 @@ internal object LayoutRender {
                 }
             }
             "text", "list" -> {
-                val value = if (node.type == "text") bind(n.optString("text"), values) else {
+                val value = if (node.type == "text") {
+                    val label = n.optString("text")
+                    // Early weather packs wrote the provider name directly into the label.
+                    val source = card.weatherSource
+                    val content = if (source.isNotBlank() && label.startsWith("Open-Meteo · "))
+                        source + label.removePrefix("Open-Meteo") else label
+                    bind(content, values)
+                } else {
                     val list = when (n.getString("source")) {
                         "todos" -> card.todos; "poemLines" -> card.poemLines; "weatherForecast" -> card.weatherForecast
                         "countdowns" -> card.countdowns.map { (name, date) -> name + "  " + runCatching {

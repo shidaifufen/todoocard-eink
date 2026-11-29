@@ -40,7 +40,9 @@ object ContentData {
     }
 
     suspend fun quote(): Quote = withContext(Dispatchers.IO) {
-        parseQuote(getJson("https://v1.hitokoto.cn/?encode=json&max_length=60&t=${System.currentTimeMillis()}"))
+        val query = "?encode=json&max_length=60&t=${System.currentTimeMillis()}"
+        runCatching { parseQuote(getJson("https://v1.hitokoto.cn/$query")) }
+            .getOrElse { parseQuote(getJson("https://international.v1.hitokoto.cn/$query")) }
     }
 
     internal fun parseQuote(data: JSONObject): Quote {
@@ -52,7 +54,13 @@ object ContentData {
     }
 
     suspend fun poem(): Poem = withContext(Dispatchers.IO) {
-        parsePoem(getJson("https://v2.jinrishici.com/one.json?t=${System.currentTimeMillis()}"))
+        val nonce = System.currentTimeMillis()
+        runCatching { parsePoem(getJson("https://v2.jinrishici.com/one.json?t=$nonce")) }.getOrElse {
+            val verse = getJson("https://v1.jinrishici.com/all.json?t=$nonce")
+            val line = verse.optString("content").trim()
+            check(line.isNotBlank()) { "今日诗词暂不可用" }
+            Poem(verse.optString("origin", "今日诗词"), verse.optString("author"), "", listOf(line), "")
+        }
     }
 
     internal fun parsePoem(data: JSONObject): Poem {
