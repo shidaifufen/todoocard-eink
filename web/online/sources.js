@@ -223,7 +223,7 @@ async function mangaCovers(query) {
     const artwork = manga.coverImage?.large;
     if (manga.format === 'NOVEL' || !title || !/^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/manga\//.test(artwork)) return [];
     return [{ id: 'manga:anilist:' + manga.id, title, year: manga.startDate?.year,
-      artwork: url(endpoints.posterRelay, { url: artwork }), artworkFallback: artwork, source: 'AniList' }];
+      artwork, artworkFallback: url(endpoints.posterRelay, { url: artwork }), source: 'AniList' }];
   });
 }
 
