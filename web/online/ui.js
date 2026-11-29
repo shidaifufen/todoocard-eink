@@ -3,7 +3,7 @@ import { analyzeCover, mountTone, neutral, panelColors, vivid } from './tone.js'
 import { paint, paintPrompt } from './render.js';
 
 export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {}, showPrompt = true, openLyrics,
-  remember = false, initialTone = vivid, presets, onError = () => {} } = {}) {
+  remember = false, initialTone = vivid, presets, fixedKind, onError = () => {} } = {}) {
   root.innerHTML = [
     '<div class="online-picker">',
     '<label>类型<select aria-label="类型" data-online="kind"></select></label>',
@@ -47,7 +47,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
 
   function persist() {
     if (!remember) return;
-    cache.kind = kind;
+    if (!fixedKind) cache.kind = kind;
     cache.font = $('font').value;
     if (item && (!item.artwork || cachedArt)) cache[kind] = {
       item, artwork: cachedArt, verses, anchor, end, tone, style: $('style').value,
@@ -354,6 +354,10 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       anchor, end, single: $('style').value === 'single' });
   }
   if (remember && Object.hasOwn(kinds, cache.kind || '')) $('kind').value = cache.kind;
+  if (Object.hasOwn(kinds, fixedKind || '')) {
+    $('kind').value = fixedKind;
+    $('kind').closest('label').hidden = true;
+  }
   if (remember && cache.font) {
     $('font').value = cache.font;
     $('font-value').value = $('font').value === '140' ? '自动' : $('font').value + '%';

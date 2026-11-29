@@ -1,0 +1,111 @@
+package com.shidaifufen.todocard
+
+import android.graphics.Bitmap
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class HistoryAndStorageTest {
+    private val ctx get() = RuntimeEnvironment.getApplication()
+    @Before fun setup() { PlanStore.init(ctx) }
+
+    @Test fun nativeHistoryKeepsTheSentTextAndFormattingAfterCurrentCardChanges() {
+        val sent = Render.Card(quote = "发送时的句子", quoteBy = "实际署名", fontScale = 1.3f,
+            lineSpacing = 1.1f, elementSpacing = 1.4f, textSnap = 80,
+            customLines = listOf("一", "二"), todos = listOf("完成任务"))
+        val ref = HistoryDrafts.save(ctx, HistoryDrafts.native("quote", sent))
+        PlanStore.saveCard(ctx, sent.copy(quote = "后来改的内容"))
+        val restored = HistoryDrafts.read(ctx, ref)!!
+        assertEquals("quote", restored.getString("kind"))
+        val card = PlanStore.decodeCard(restored.getString("card"))
+        assertEquals(sent.quote, card.quote)
+        assertEquals(sent.quoteBy, card.quoteBy)
+        assertEquals(sent.fontScale, card.fontScale)
+        assertEquals(sent.lineSpacing, card.lineSpacing)
+        assertEquals(sent.elementSpacing, card.elementSpacing)
+        assertEquals(sent.todos, card.todos)
+        assertEquals("后来改的内容", PlanStore.card(ctx).quote)
+    }
+
+    @Test fun originalPhotoAndAllToneParametersRoundTripWithoutChangingDefaults() {
+        val fields = PhotoCard.Fields(date = false, params = false, textScale = 1.2f, resolveOnline = false)
+        val tone = PhotoEdit.Params(zoom = 2f, dx = .1f, dy = -.4f, saturation = 1.4f, contrast = 1.3f,
+            brightness = 1.15f, shadows = .4f, snapThreshold = 80, fit = true, gamma = 1.1f, sharpness = .3f)
+        val photo = File(ctx.filesDir, "photos/test-original.jpg").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(32)) }
+        val defaults = PlanStore.defaultPhotoTone
+        val ref = HistoryDrafts.save(ctx, HistoryDrafts.photo(photo.path, fields, tone))
+        val restored = HistoryDrafts.read(ctx, ref)!!
+        assertEquals(fields, HistoryDrafts.fields(restored))
+        assertEquals(tone, PlanStore.decodePhotoEdit(restored.getString("tone")))
+        assertEquals(photo.path, restored.getString("path"))
+        assertEquals(photo.length(), restored.getLong("size"))
+        assertEquals(defaults, PlanStore.defaultPhotoTone)
+        assertNull(HistoryDrafts.read(ctx, "../plan"))
+    }
+
+    @Test fun legacyHistoryStillLoadsAndReplayKeepsEditSourceReference() {
+        ctx.getSharedPreferences("plan", 0).edit().putString("hist",
+            """[{"ts":123,"template":"quote","ok":true,"seconds":20,"msg":"旧记录"}]""").commit()
+        assertEquals("", PlanStore.history(ctx).single().editSource)
+        val ref = HistoryDrafts.save(ctx, HistoryDrafts.native("quote", Render.Card(quote = "旧内容")))
+        val record = PlanStore.Hist(124, "quote", true, 18, "重推", editSource = ref)
+        PlanStore.addHistory(ctx, record)
+        assertEquals(record, PlanStore.history(ctx).last())
+        assertNotNull(HistoryDrafts.read(ctx, ref))
+    }
+
+    @Test fun managedCacheGroupsPreservePhotosPlansCloudBoardsAndApiConfiguration() {
+        fun file(root: File, name: String, size: Int) = File(root, name).apply {
+            parentFile!!.mkdirs(); writeBytes(ByteArray(size))
+        }
+        val photo = file(ctx.filesDir, "photos/precious.jpg", 100)
+        val art = file(ctx.filesDir, "artworks/ai_kept.jpg", 100)
+        val temp = file(ctx.cacheDir, "temp-preview.bin", 17)
+        val update = file(ctx.cacheDir, "updates/new.apk", 31)
+        val offline = file(ctx.filesDir, "online-movie.png", 11)
+        val cloud = file(ctx.cacheDir, "cloud-scene-test.json", 13)
+        val settings = ctx.getSharedPreferences("cloud_boards", 0)
+        settings.edit().putString("boards", "keep").commit()
+        PlanStore.saveFixed(ctx, listOf(PlanStore.Fixed("08:00", "weather")))
+        val before = StorageUsage.snapshot(ctx)
+        assertTrue(before.entries.first { it.group == StorageUsage.Group.TEMP }.bytes >= 17)
+        StorageUsage.clear(ctx, StorageUsage.Group.TEMP)
+        assertFalse(temp.exists())
+        assertTrue(update.exists())
+        assertTrue(offline.exists())
+        assertTrue(cloud.exists())
+        StorageUsage.clear(ctx, StorageUsage.Group.UPDATES)
+        assertFalse(update.exists())
+        StorageUsage.clear(ctx, StorageUsage.Group.OFFLINE)
+        assertFalse(offline.exists())
+        assertFalse(cloud.exists())
+        assertTrue(photo.exists())
+        assertTrue(art.exists())
+        assertEquals("keep", settings.getString("boards", ""))
+        assertEquals("weather", PlanStore.fixed(ctx).single().template)
+    }
+
+    @Test fun clearingHistoryDeletesOnlyExplicitHistoryAndRetainsTasksAndPictures() {
+        val photo = File(ctx.filesDir, "photos/keep.jpg").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(30)) }
+        val bitmap = Bitmap.createBitmap(528, 792, Bitmap.Config.ARGB_8888)
+        val snapshot = HistoryCards.save(ctx, bitmap)
+        bitmap.recycle()
+        val ref = HistoryDrafts.save(ctx, HistoryDrafts.native("quote", Render.Card()))
+        PlanStore.addHistory(ctx, PlanStore.Hist(333, "quote", true, 2, "成功", snapshot, editSource = ref))
+        PlanStore.saveFixed(ctx, listOf(PlanStore.Fixed("09:00", "quote")))
+        StorageUsage.clear(ctx, StorageUsage.Group.HISTORY)
+        assertTrue(PlanStore.history(ctx).isEmpty())
+        assertNull(HistoryCards.file(ctx, snapshot))
+        assertNull(HistoryDrafts.read(ctx, ref))
+        assertTrue(photo.exists())
+        assertEquals("quote", PlanStore.fixed(ctx).single().template)
+    }
+}

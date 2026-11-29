@@ -13,6 +13,7 @@ function sendCard() {
 const picker = mountOnline(root, canvas, {
   showPrompt: false,
   remember: !scheduled,
+  fixedKind: options.get('category') || undefined,
   presets: presets?.length ? presets : undefined,
   initialTone: presets?.find(([name]) => name === options.get('defaultPreset'))?.[1],
   openLyrics: selection => window.TodooScene.lyrics(JSON.stringify(selection)),

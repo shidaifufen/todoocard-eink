@@ -359,7 +359,7 @@ private fun Adjustment(label: String, value: Float, range: ClosedFloatingPointRa
 }
 
 @Composable
-private fun PhotoPresetSettings() {
+internal fun PhotoPresetSettings() {
     val ctx = LocalContext.current
     var preset by remember { mutableStateOf(PlanStore.defaultPhotoPreset) }
     var defaultPreset by remember { mutableStateOf(PlanStore.defaultPhotoPreset) }
@@ -389,17 +389,30 @@ private fun PhotoPresetSettings() {
         Box(Modifier.fillMaxWidth().height(220.dp), contentAlignment = Alignment.Center) {
             preview?.let { Image(it.asImageBitmap(), "六色预览", Modifier.fillMaxHeight()) }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(enabled = preset != defaultPreset, onClick = {
+        Text("默认：照片 · ${defaultPreset.label}　在线 · ${onlinePreset.label}",
+            fontSize = 12.sp, color = StudioMuted)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilledTonalButton(onClick = {
                 defaultPreset = preset
                 PlanStore.defaultPhotoPreset = preset
-            }) { Text(if (preset == defaultPreset) "照片默认" else "设为照片默认") }
-            TextButton(onClick = { update(preset.defaults) }) { Text("恢复预设默认") }
+            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = if (preset == defaultPreset) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+                Text("照片默认", fontSize = 12.sp, maxLines = 1)
+            }
+            FilledTonalButton(onClick = {
+                onlinePreset = preset
+                PlanStore.defaultOnlinePhotoPreset = preset
+            }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = if (preset == onlinePreset) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
+                Text("场景默认", fontSize = 12.sp, maxLines = 1)
+            }
+            OutlinedButton(onClick = { update(preset.defaults) }, modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)) {
+                Text("恢复默认", fontSize = 12.sp, maxLines = 1)
+            }
         }
-        TextButton(enabled = preset != onlinePreset, onClick = {
-            onlinePreset = preset
-            PlanStore.defaultOnlinePhotoPreset = preset
-        }) { Text(if (preset == onlinePreset) "在线场景默认" else "设为在线场景默认") }
         Text("定时推送和桌面小组件抽取照片时会使用「照片默认」。调节后自动保存。",
             fontSize = 12.sp, color = StudioMuted)
         PhotoToneAdjustments(tone, ::update, showPresets = false)
@@ -556,6 +569,8 @@ internal fun SettingsScreen(
             5 -> WidgetShuffleSettings()
             else -> {
                 AppUpdateRow()
+                Spacer(Modifier.height(12.dp))
+                StorageUsageCard()
                 Spacer(Modifier.height(12.dp))
                 Text("土豆片", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))

@@ -32,6 +32,7 @@ internal fun CloudBoardManager(
     onSave: suspend (List<CloudBoards.Board>) -> Unit,
     onSort: () -> Unit,
     onDismiss: () -> Unit,
+    onAdded: (List<String>) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -106,6 +107,10 @@ internal fun CloudBoardManager(
                     CloudBoards.add(boards, pack, pending.second).first
                 }
                 onSave(updated)
+                onAdded(updated.filter { board ->
+                    board.origin == pending.second && board.kind in pack.templates &&
+                        (pending.second.isNotBlank() || board.title == if (pack.templates.size == 1) pack.name else pack.templates[board.kind]?.name)
+                }.map { it.id })
                 preview = null
                 confirmation = "已添加到侧栏"
             }

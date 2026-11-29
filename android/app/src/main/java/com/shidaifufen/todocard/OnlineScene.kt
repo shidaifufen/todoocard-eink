@@ -187,7 +187,7 @@ private fun WebView.closeScene() {
     destroy()
 }
 
-private fun sceneUrl(scheduled: Boolean = false): String {
+private fun sceneUrl(scheduled: Boolean = false, category: String? = null): String {
     val presets = JSONObject().apply {
         PhotoEdit.Preset.entries.forEach { preset ->
             val tone = PlanStore.photoPreset(preset)
@@ -201,6 +201,7 @@ private fun sceneUrl(scheduled: Boolean = false): String {
     }
     return android.net.Uri.parse("$LOCAL/online/index.html").buildUpon()
         .appendQueryParameter("scheduled", if (scheduled) "1" else "0")
+        .apply { if (category != null) appendQueryParameter("category", category) }
         .appendQueryParameter("presets", presets.toString())
         .appendQueryParameter("defaultPreset", PlanStore.defaultOnlinePhotoPreset.label)
         .build().toString()
@@ -256,7 +257,7 @@ private fun LyricsDialog(selection: LyricSelection, onDismiss: () -> Unit, onApp
 }
 
 @Composable
-internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, onCard: (String, String) -> Unit) {
+internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String? = null, onCard: (String, String) -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val callback by rememberUpdatedState(onCard)
@@ -288,7 +289,7 @@ internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, onCard: (String,
                         })
                     addView(view, FrameLayout.LayoutParams(-1, -1))
                     browser = view
-                    view.loadUrl(sceneUrl())
+                    view.loadUrl(sceneUrl(category = category))
                 }
             },
             onReset = null,

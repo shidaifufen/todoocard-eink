@@ -26,7 +26,8 @@ import java.util.Locale
 /** 每日计划 / 间隔推送 / 时间轴 / 历史 —— 统一视觉：卡片分组 + 标准时间选择器 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.Board>, onReplay: (PlanStore.Hist) -> Unit) {
+internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.Board>, onReplay: (PlanStore.Hist) -> Unit,
+                        onEdit: (PlanStore.Hist) -> Unit) {
     PlanStore.init(ctx)
     val boardChoices = boards.map { it.planKey to it.title }
     val boardNames = boardChoices.toMap()
@@ -104,7 +105,7 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
         }) {
             if (hist.isEmpty()) Text("还没有发送记录", fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("点击卡片名称查看当次图片，可重新推送原图。旧版本记录没有图片快照。", fontSize = 11.sp, color = StudioMuted)
+            Text("点击记录查看图片，可再次编辑或重新推送。仅存卡面的旧记录将作为图片编辑。", fontSize = 11.sp, color = StudioMuted)
             hist.takeLast(if (allHistory) 200 else 10).reversed().forEach { h ->
                 Column {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -146,7 +147,13 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
                 TextButton(enabled = image != null && !pushState.running,
                     onClick = { selected = null; onReplay(item) }) { Text(if (pushState.running) "正在推送…" else "重新推送原图") }
             },
-            dismissButton = { TextButton(onClick = { selected = null }) { Text("关闭") } })
+            dismissButton = {
+                Row {
+                    TextButton(enabled = image != null && !pushState.running,
+                        onClick = { selected = null; onEdit(item) }) { Text("再次编辑") }
+                    TextButton(onClick = { selected = null }) { Text("关闭") }
+                }
+            })
     }
 
     // 计划编辑弹窗

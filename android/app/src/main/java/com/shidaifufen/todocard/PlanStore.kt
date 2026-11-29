@@ -24,7 +24,7 @@ object PlanStore {
     }
 
     data class Hist(val ts: Long, val template: String, val ok: Boolean, val seconds: Int, val msg: String,
-                    val snapshot: String = "", val replay: Boolean = false)
+                    val snapshot: String = "", val replay: Boolean = false, val editSource: String = "")
 
     private fun sp(c: Context) = c.getSharedPreferences("plan", Context.MODE_PRIVATE)
 
@@ -72,7 +72,7 @@ object PlanStore {
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             Hist(o.optLong("ts"), o.optString("template"), o.optBoolean("ok"),
-                o.optInt("seconds"), o.optString("msg"), o.optString("snapshot"), o.optBoolean("replay"))
+                o.optInt("seconds"), o.optString("msg"), o.optString("snapshot"), o.optBoolean("replay"), o.optString("editSource"))
         }
     }
 
@@ -82,15 +82,19 @@ object PlanStore {
         list.forEach {
             arr.put(JSONObject().put("ts", it.ts).put("template", it.template)
                 .put("ok", it.ok).put("seconds", it.seconds).put("msg", it.msg)
-                .put("snapshot", it.snapshot).put("replay", it.replay))
+                .put("snapshot", it.snapshot).put("replay", it.replay).put("editSource", it.editSource))
         }
         sp(c).edit().putString("hist", arr.toString()).apply()
         HistoryCards.prune(c, list.map { it.snapshot }.toSet())
+        HistoryDrafts.prune(c, list.map { it.editSource }.toSet())
     }
 
     fun card(c: Context): Render.Card {
         val raw = sp(c).getString("card", null) ?: return Render.Card()
-        return runCatching {
+        return decodeCard(raw)
+    }
+
+    internal fun decodeCard(raw: String): Render.Card = runCatching {
             val data = JSONObject(raw)
             fun lines(key: String): List<String> {
                 val values = data.optJSONArray(key) ?: return emptyList()
@@ -150,9 +154,12 @@ object PlanStore {
                 customComposition = data.optBoolean("customComposition", false),
             )
         }.getOrDefault(Render.Card())
-    }
 
     fun saveCard(c: Context, card: Render.Card) {
+        sp(c).edit().putString("card", encodeCard(card)).apply()
+    }
+
+    internal fun encodeCard(card: Render.Card): String {
         val data = JSONObject()
             .put("quote", card.quote).put("quoteBy", card.quoteBy)
             .put("todos", JSONArray(card.todos))
@@ -183,7 +190,7 @@ object PlanStore {
                     .put("enabled", it.enabled).put("size", it.size).put("height", it.height)
                     .put("centered", it.centered).put("imagePath", it.imagePath))
             } })
-        sp(c).edit().putString("card", data.toString()).apply()
+        return data.toString()
     }
 
 
@@ -193,7 +200,10 @@ object PlanStore {
 
     private fun readPhotoEdit(key: String, fallback: PhotoEdit.Params): PhotoEdit.Params {
         val raw = sp_global.getString(key, null) ?: return fallback
-        return runCatching {
+        return decodePhotoEdit(raw, fallback)
+    }
+
+    internal fun decodePhotoEdit(raw: String, fallback: PhotoEdit.Params = PhotoEdit.Params()): PhotoEdit.Params = runCatching {
             val data = JSONObject(raw)
             PhotoEdit.Params(
                 zoom = data.optDouble("zoom", 1.0).toFloat().coerceIn(1f, 4f),
@@ -211,9 +221,12 @@ object PlanStore {
                 brightness = data.optDouble("brightness").takeIf { it.isFinite() }?.toFloat()?.coerceIn(.65f, 1.45f),
             )
         }.getOrDefault(fallback)
-    }
 
     private fun savePhotoEdit(key: String, value: PhotoEdit.Params) {
+        sp_global.edit().putString(key, encodePhotoEdit(value)).apply()
+    }
+
+    internal fun encodePhotoEdit(value: PhotoEdit.Params): String {
             val data = JSONObject().put("zoom", value.zoom).put("dx", value.dx).put("dy", value.dy)
                 .put("hue", value.hue).put("saturation", value.saturation)
                 .put("exposure", value.exposure).put("contrast", value.contrast)
@@ -221,7 +234,7 @@ object PlanStore {
                 .put("fit", value.fit).put("gamma", value.gamma).put("sharpness", value.sharpness)
                 .put("shadows", value.shadows)
             value.brightness?.let { data.put("brightness", it) }
-        sp_global.edit().putString(key, data.toString()).apply()
+        return data.toString()
     }
 
     var photoEdit: PhotoEdit.Params

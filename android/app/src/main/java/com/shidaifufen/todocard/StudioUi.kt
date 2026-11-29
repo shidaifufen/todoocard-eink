@@ -24,6 +24,7 @@ import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -89,6 +90,8 @@ internal fun StudioScreen(
     selectedAddress: String?,
     boards: List<CloudBoards.Board>,
     selectedBoard: CloudBoards.Board?,
+    onlineCategory: String?,
+    contentEditRequest: Int,
     onSaveBoards: suspend (List<CloudBoards.Board>) -> Unit,
     onBoard: (CloudBoards.Board) -> Unit,
     onKind: (String) -> Unit,
@@ -116,11 +119,10 @@ internal fun StudioScreen(
 ) {
     var layoutOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
-    var managingBoards by remember { mutableStateOf(false) }
-    var sorting by remember { mutableStateOf(false) }
-    var cardSearch by remember { mutableStateOf("") }
-    var sortError by remember { mutableStateOf("") }
-    var savingOrder by remember { mutableStateOf(false) }
+    var handledEditRequest by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(contentEditRequest) {
+        if (contentEditRequest > handledEditRequest) { editing = true; handledEditRequest = contentEditRequest }
+    }
     var editingBoard by remember { mutableStateOf(false) }
     var savingBoard by remember { mutableStateOf(false) }
     var boardSaveError by remember { mutableStateOf("") }
@@ -129,102 +131,20 @@ internal fun StudioScreen(
     val isImage = kind in listOf("photo", "bing", "ai")
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    val cards = rememberLazyListState()
-    val ctx = LocalContext.current
-    var savedOrder by remember(ctx) { mutableStateOf(CloudBoards.savedOrder(ctx)) }
-    val boardById = boards.associateBy { it.id }
-    val titles = TEMPLATES.toMap()
-    val order = CloudBoards.sidebarOrder(boards, savedOrder)
-    val visibleCards = if (sorting || cardSearch.isBlank()) order else order.filter { key ->
-        val name = boardById[key]?.title ?: titles.getValue(key)
-        name.contains(cardSearch.trim(), ignoreCase = true)
-    }
-    fun move(index: Int, offset: Int) {
-        if (savingOrder) return
-        val next = order.toMutableList()
-        val item = next.removeAt(index)
-        next.add(index + offset, item)
-        savingOrder = true
-        sortError = ""
-        scope.launch {
-            try {
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CloudBoards.saveOrder(ctx, next) }
-                savedOrder = next
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                sortError = failure.message ?: "卡片顺序保存失败"
-            } finally {
-                savingOrder = false
-            }
-        }
-    }
     val hasOnlineSources = if (selectedBoard != null) {
         LayoutStore.sources(kind, card, selectedBoard.template).orEmpty().isNotEmpty()
     } else {
         LayoutStore.sources(kind, card).orEmpty().isNotEmpty() ||
             kind in listOf("summary", "quote", "poem", "weather", "weather2", "custom")
     }
-    LaunchedEffect(drawer.targetValue) {
-        if (drawer.targetValue == DrawerValue.Open) {
-            val selected = visibleCards.indexOf(selectedBoard?.id ?: kind)
-            if (selected >= 0 && cards.layoutInfo.visibleItemsInfo.none { it.index == selected }) cards.scrollToItem(selected)
-        }
-    }
     ModalNavigationDrawer(drawerState = drawer, gesturesEnabled = drawer.isOpen,
         drawerContent = {
-            ModalDrawerSheet(Modifier.width(252.dp)) {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("切换卡片", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    IconButton(onClick = { scope.launch { drawer.close() } }) { Icon(Icons.Outlined.Close, "收起侧栏") }
-                }
-                Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(onClick = { managingBoards = true }, enabled = !busy && !savingOrder,
-                        modifier = Modifier.weight(1f)) { Text("云端看板") }
-                    TextButton(onClick = { sorting = !sorting }, enabled = !savingOrder) {
-                        Text(if (sorting) "完成" else "排序")
-                    }
-                }
-                if (sortError.isNotBlank()) Text(sortError, color = StudioRed, modifier = Modifier.padding(horizontal = 12.dp))
-                if (!sorting) {
-                    OutlinedTextField(cardSearch, {
-                        cardSearch = it
-                        scope.launch { cards.scrollToItem(0) }
-                    }, label = { Text("搜索卡片") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-                }
-                LazyColumn(state = cards, modifier = Modifier.weight(1f),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (visibleCards.isEmpty()) item {
-                        Text("没有匹配的卡片", color = StudioMuted, modifier = Modifier.padding(12.dp))
-                    }
-                    items(visibleCards, key = { it }) { key ->
-                        val board = boardById[key]
-                        val title = board?.title ?: titles.getValue(key)
-                        if (sorting) {
-                            val index = order.indexOf(key)
-                            Row(Modifier.heightIn(min = 48.dp).padding(start = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                Text(title, Modifier.weight(1f), maxLines = 2)
-                                IconButton(enabled = index > 0 && !savingOrder, onClick = { move(index, -1) }) {
-                                    Icon(Icons.Outlined.KeyboardArrowUp, "上移$title")
-                                }
-                                IconButton(enabled = index < order.lastIndex && !savingOrder, onClick = { move(index, 1) }) {
-                                    Icon(Icons.Outlined.KeyboardArrowDown, "下移$title")
-                                }
-                            }
-                        } else {
-                            NavigationDrawerItem(label = { Text(title, maxLines = 2) },
-                                selected = (selectedBoard?.id ?: kind) == key, onClick = {
-                                    if (!busy) {
-                                        if (board != null) onBoard(board) else onKind(key)
-                                        scope.launch { drawer.close() }
-                                    }
-                                })
-                        }
-                    }
-                }
+            ModalDrawerSheet(Modifier.width(312.dp)) {
+                CardSidebar(boards, selectedBoard?.id ?: onlineCategory?.let(CardSidebarStore::sceneKey) ?: kind,
+                    busy, onSaveBoards, onSelect = { key ->
+                        val board = boards.find { it.id == key }
+                        if (board != null) onBoard(board) else onKind(key)
+                    }, onClose = { scope.launch { drawer.close() } })
             }
         }) {
     BoxWithConstraints(Modifier.fillMaxSize().background(StudioBackground).pointerInput(drawer) {
@@ -249,7 +169,7 @@ internal fun StudioScreen(
         Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { scope.launch { drawer.open() } }) { Icon(Icons.Outlined.Menu, "展开卡片侧栏") }
-            Text(selectedBoard?.title ?: templateName(kind), fontSize = 22.sp,
+            Text(selectedBoard?.title ?: onlineCategory?.let { CardSidebarStore.title(CardSidebarStore.sceneKey(it)) } ?: templateName(kind), fontSize = 22.sp,
                 fontWeight = FontWeight.Bold, color = StudioInk, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (hasOnlineSources) Row(
@@ -384,9 +304,6 @@ internal fun StudioScreen(
     }
     }
     }
-    if (managingBoards) CloudBoardManager(order.mapNotNull(boardById::get), onSaveBoards,
-        onSort = { managingBoards = false; sorting = true },
-        onDismiss = { managingBoards = false })
     if (editingBoard && selectedBoard != null) {
         LayoutPreview(selectedBoard.pack, onDismiss = { if (!savingBoard) editingBoard = false }, onApply = { pack ->
             savingBoard = true

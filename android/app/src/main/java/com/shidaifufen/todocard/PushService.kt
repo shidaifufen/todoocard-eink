@@ -36,7 +36,7 @@ class PushService : Service() {
                 val next = queue.removeFirst()
                 push(next.getStringExtra("bitmapPath"), next.getStringExtra("kind") ?: "photo",
                     next.getLongExtra("scheduledAt", 0), next.getBooleanExtra("replay", false),
-                    widget = next.action == ShuffleWidget.ACTION_SHUFFLE)
+                    widget = next.action == ShuffleWidget.ACTION_SHUFFLE, editSource = next.getStringExtra("editSource").orEmpty())
                 // 成功或失败状态短暂展示，然后与通知一起消失；新任务可直接接续。
                 repeat(10) { if (queue.isEmpty()) delay(500) }
             }
@@ -56,7 +56,7 @@ class PushService : Service() {
         }
     }
 
-    private suspend fun push(path: String?, requestedKind: String, scheduledAt: Long, replay: Boolean, widget: Boolean) {
+    private suspend fun push(path: String?, requestedKind: String, scheduledAt: Long, replay: Boolean, widget: Boolean, editSource: String) {
         var kind = requestedKind
         val started = SystemClock.elapsedRealtime()
         Log.i(TAG, "Push started: kind=$kind, scheduledAt=$scheduledAt, widget=$widget")
@@ -158,7 +158,7 @@ class PushService : Service() {
                 .format(java.util.Date(scheduledAt))} · $result" else result
             Log.i(TAG, "Push finished: kind=$kind, confirmed=$ok")
             PlanStore.addHistory(this, PlanStore.Hist(System.currentTimeMillis(), kind, ok,
-                ((SystemClock.elapsedRealtime() - started) / 1000).toInt(), detail, snapshot, replay))
+                ((SystemClock.elapsedRealtime() - started) / 1000).toInt(), detail, snapshot, replay, editSource))
             state.value = State(false, message, if (ok) 100 else state.value.progress)
             PushStatus.update(this, message, finished = true)
         }
