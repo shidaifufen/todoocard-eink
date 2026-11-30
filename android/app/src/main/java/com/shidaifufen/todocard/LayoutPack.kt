@@ -133,8 +133,11 @@ object LayoutStore {
         state = State(defaults, imported?.templates.orEmpty(), imported?.name ?: "内置版式")
     }
     fun template(kind: String) = state?.let { it.overrides[kind] ?: it.defaults.templates[kind] }
-    internal fun renderTemplate(kind: String) = if (kind == "weather" || kind == "weather2")
-        state?.overrides?.get(kind) else template(kind)
+    internal fun renderTemplate(kind: String) = when (kind) {
+        "weather2" -> state?.let { it.overrides[kind] ?: it.defaults.templates[kind] }
+        "weather" -> state?.overrides?.get(kind)
+        else -> template(kind)
+    }
     fun sources(kind: String, card: Render.Card? = null, override: LayoutPack.Template? = null): Set<String>? =
         (override ?: template(kind))?.let { t ->
         val custom = if (t.nodes.any { it.type == "builtin" && JSONObject(it.json).optString("kind") == "custom" })

@@ -25,6 +25,21 @@ class LayoutPackTest {
     @Before fun setup() { LayoutStore.init(ctx); LayoutStore.reset(ctx) }
     @After fun cleanup() { LayoutStore.reset(ctx) }
 
+    @Test fun defaultColorWeatherUsesOriginalBlocksWithoutOuterFrameOrDoubleBorders() {
+        val bitmap = Render.render(Render.Card(kind = "weather2"))
+        try {
+            assertEquals(Color.WHITE, bitmap.getPixel(0, 10))
+            assertEquals(Color.YELLOW, bitmap.getPixel(527, 10))
+            assertEquals(Color.BLACK, bitmap.getPixel(310, 50))
+            assertEquals(Color.BLACK, bitmap.getPixel(311, 50))
+            assertEquals(Color.YELLOW, bitmap.getPixel(312, 50))
+            assertEquals(Color.BLACK, bitmap.getPixel(100, 114))
+            assertEquals(Color.BLACK, bitmap.getPixel(100, 115))
+            assertEquals(Color.WHITE, bitmap.getPixel(100, 116))
+            assertEquals(Color.WHITE, bitmap.getPixel(527, 791))
+        } finally { bitmap.recycle() }
+    }
+
     @Test fun historySceneUpgradesOldCopiesAndParsesTheRequestedDay() {
         val legacy = java.io.File("../../layouts/scenes/history-note.json")
         val pack = LayoutPack.parse(legacy.readText())

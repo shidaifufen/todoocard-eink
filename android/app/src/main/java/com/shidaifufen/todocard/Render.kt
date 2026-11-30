@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * 卡片渲染：直接画到 528×792 Bitmap（与桌面版同一套版式规则）。
@@ -470,60 +471,60 @@ object Render {
     }
 
     private fun Canvas.drawWeatherBlocks(card: Card) {
-        save()
-        // Expand the native tiles around the center of the panel.
-        scale((W - 28f) / (W - 2 * M), (H - 28f) / (H - 2 * M), W / 2f, H / 2f)
         val spread = elementStep(1f) - 1f
-        val forecastY = 366f - 54f * spread
-        val lowerY = 533f + 52f * spread
-        val splitAQI = 116f + (forecastY - 116f) * .53f
-        fun cell(x: Float, y: Float, right: Float, bottom: Float, color: Int = WHITE) {
-            fill(x, y, right, bottom, BLACK)
-            fill(x + 2, y + 2, right - 2, bottom - 2, color)
+        val forecastY = (382f - 2f * spread).roundToInt().toFloat()
+        val lowerY = (562f + 2f * spread).roundToInt().toFloat()
+        val splitAQI = (253f + (forecastY - 382f) * .53f).roundToInt().toFloat()
+        val right = W
+        val mid = 316f
+
+        // Paint one black background, then fill each tile to its edge. Shared
+        // separators are the two-pixel background gaps between neighboring tiles;
+        // this avoids drawing each cell's border twice and leaves the panel edge open.
+        fill(0f, 0f, W, H, BLACK)
+        fun cell(x: Float, y: Float, cellRight: Float, bottom: Float, color: Int = WHITE) {
+            fill(x, y, cellRight, bottom, color)
         }
-        val right = W - M
-        val mid = M + 278f
-        cell(M, 32f, right, 116f)
-        drawText(fitLine(card.weatherCity.ifBlank { "先选择城市" }, paint(29f, BLACK, true), 248f),
-            M + 14f, 75f, paint(29f, BLACK, true))
-        drawText("色块天气", M + 14f, 101f, paint(17f))
-        cell(mid, 32f, right, 116f, YELLOW)
+        cell(0f, 0f, 314f, 102f)
+        drawText(fitLine(card.weatherCity.ifBlank { "先选择城市" }, paint(29f, BLACK, true), 284f),
+            18f, 43f, paint(29f, BLACK, true))
+        drawText("色块天气", 18f, 78f, paint(17f))
+        cell(316f, 0f, right, 102f, YELLOW)
         val now = Calendar.getInstance()
-        drawText(WEEK[(now.get(Calendar.DAY_OF_WEEK) + 5) % 7], mid + 20f, 68f, paint(25f, BLACK, true))
-        drawText("%02d:%02d".format(now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE)),
-            mid + 20f, 99f, paint(26f))
-        cell(M, 116f, mid, forecastY)
+        drawText(WEEK[(now.get(Calendar.DAY_OF_WEEK) + 5) % 7], 334f, 43f, paint(25f, BLACK, true))
+        drawText("%02d:%02d".format(now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE)), 334f, 78f, paint(26f))
+        cell(0f, 104f, 314f, forecastY)
         val tp = paint(88f, BLACK, true).apply { textSize = minOf(textSize, forecastY - 263f) }
-        drawText(fitLine(card.weatherTemp.ifBlank { "--" } + "°", tp, 248f), M + 16f, 231f, tp)
-        drawText(fitLine(card.weatherText.ifBlank { "等待天气资料" }, paint(30f, BLACK, true), 248f),
-            M + 16f, forecastY - 74f, paint(30f, BLACK, true))
+        drawText(fitLine(card.weatherTemp.ifBlank { "--" } + "°", tp, 282f), 18f, 232f, tp)
+        drawText(fitLine(card.weatherText.ifBlank { "等待天气资料" }, paint(30f, BLACK, true), 282f),
+            18f, forecastY - 74f, paint(30f, BLACK, true))
         drawText("今日 ${card.weatherLow.ifBlank { "--" }}～${card.weatherHigh.ifBlank { "--" }}°",
-            M + 16f, forecastY - 24f, paint(21f))
-        WeatherVisuals.icon(this, card.weatherCode, M + 210f, 124f, 54f)
+            18f, forecastY - 24f, paint(21f))
+        WeatherVisuals.icon(this, card.weatherCode, 240f, 124f, 54f)
         val aqi = card.weatherAqi.toIntOrNull()
         val color = when { aqi == null -> WHITE; aqi <= 50 -> GREEN; aqi <= 100 -> YELLOW; else -> RED }
         val ink = if (color == RED) WHITE else BLACK
-        cell(mid, 116f, right, splitAQI, color)
-        drawText("空气 AQI·美标", mid + 12f, 147f, paint(17f, ink, true))
-        drawText(card.weatherAqi.ifBlank { "--" }, mid + 12f, splitAQI - 25f, paint(46f, ink, true))
-        cell(mid, splitAQI, right, forecastY)
-        drawText("湿度 ${card.weatherHumidity.ifBlank { "--" }}%", mid + 12f, splitAQI + (forecastY - splitAQI) * .39f, paint(20f))
-        drawText("体感 ${card.weatherFeels.ifBlank { "--" }}°", mid + 12f, forecastY - 24f, paint(20f))
-        cell(M, forecastY, right, lowerY)
-        drawText("未来三天", M + 14f, forecastY + 34f, paint(23f, BLUE, true))
+        cell(316f, 104f, right, splitAQI, color)
+        drawText("空气 AQI·美标", 328f, 135f, paint(17f, ink, true))
+        drawText(card.weatherAqi.ifBlank { "--" }, 328f, splitAQI - 25f, paint(46f, ink, true))
+        cell(316f, splitAQI + 2f, right, forecastY)
+        drawText("湿度 ${card.weatherHumidity.ifBlank { "--" }}%", 328f, splitAQI + (forecastY - splitAQI) * .39f, paint(20f))
+        drawText("体感 ${card.weatherFeels.ifBlank { "--" }}°", 328f, forecastY - 24f, paint(20f))
+        cell(0f, forecastY + 2f, right, lowerY)
+        drawText("未来三天", 18f, forecastY + 36f, paint(23f, BLUE, true))
         val firstDay = forecastY + 68f
         WeatherVisuals.forecastBars(this, card.weatherForecast, firstBaseline = firstDay,
             rowGap = lineStep(35f).coerceIn(25f, ((lowerY - firstDay - 12f) / 2).coerceAtLeast(25f)),
-            leftInset = M + 14f, width = W - 2 * M - 28f, fontScale = card.fontScale)
-        val half = M + (W - 2 * M) / 2
-        cell(M, lowerY, half, 720f, BLUE)
-        drawText("日出 / 日落", M + 14f, lowerY + 35f, paint(22f, WHITE, true))
-        drawText("日出", M + 14f, lowerY + 78f, paint(17f, WHITE))
-        drawText(card.weatherSunrise.ifBlank { "--:--" }, M + 80f, lowerY + 78f, paint(27f, WHITE))
-        drawText("日落", M + 14f, 683f, paint(17f, WHITE))
-        drawText(card.weatherSunset.ifBlank { "--:--" }, M + 80f, 683f, paint(27f, WHITE))
-        cell(half, lowerY, right, 720f)
-        drawText("穿衣参考", half + 14f, lowerY + 35f, paint(22f, BLACK, true))
+            leftInset = 18f, width = W - 36f, fontScale = card.fontScale)
+        val half = 263f
+        cell(0f, lowerY + 2f, half, 766f, BLUE)
+        drawText("日出 / 日落", 18f, lowerY + 37f, paint(22f, WHITE, true))
+        drawText("日出", 18f, lowerY + 80f, paint(17f, WHITE))
+        drawText(card.weatherSunrise.ifBlank { "--:--" }, 84f, lowerY + 80f, paint(27f, WHITE))
+        drawText("日落", 18f, 710f, paint(17f, WHITE))
+        drawText(card.weatherSunset.ifBlank { "--:--" }, 84f, 710f, paint(27f, WHITE))
+        cell(265f, lowerY + 2f, right, 766f)
+        drawText("穿衣参考", half + 16f, lowerY + 37f, paint(22f, BLACK, true))
         val t = card.weatherTemp.toIntOrNull()
         val advice = when {
             t == null -> "选择城市后显示"
@@ -532,15 +533,14 @@ object Render {
             t < 26 -> "长袖或薄外套"
             else -> "轻薄短袖，注意补水"
         }
-        wrap(this, advice, paint(20f), right - half - 28f).take(2).forEachIndexed { i, line ->
-            drawText(line, half + 14f, lowerY + 73f + i * lineStep(24f).coerceIn(24f, 34f), paint(20f))
+        wrap(this, advice, paint(20f), right - half - 34f).take(2).forEachIndexed { i, line ->
+            drawText(line, half + 16f, lowerY + 75f + i * lineStep(24f).coerceIn(24f, 34f), paint(20f))
         }
         val updatedPaint = paint(16f)
-        drawText(fitLine("更新 ${card.weatherUpdated.ifBlank { "手动资料" }}", updatedPaint, right - half - 28f),
-            half + 14f, 704f, updatedPaint)
-        cell(M, 720f, right, H - M)
-        drawText("Open-Meteo · 城市天气与空气质量", M + 14f, 746f, paint(16f))
-        restore()
+        drawText(fitLine("更新 ${card.weatherUpdated.ifBlank { "手动资料" }}", updatedPaint, right - half - 34f),
+            half + 16f, 738f, updatedPaint)
+        cell(0f, 768f, right, H)
+        drawText("Open-Meteo · 城市天气与空气质量", 18f, 786f, paint(16f))
     }
 
     private fun fitLine(text: String, p: Paint, width: Float): String {
