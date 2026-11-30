@@ -475,13 +475,13 @@ object Render {
         val forecastY = (382f - 2f * spread).roundToInt().toFloat()
         val lowerY = (562f + 2f * spread).roundToInt().toFloat()
         val splitAQI = (253f + (forecastY - 382f) * .53f).roundToInt().toFloat()
-        val right = W
+        val right = W.toFloat()
         val mid = 316f
 
         // Paint one black background, then fill each tile to its edge. Shared
         // separators are the two-pixel background gaps between neighboring tiles;
         // this avoids drawing each cell's border twice and leaves the panel edge open.
-        fill(0f, 0f, W, H, BLACK)
+        fill(0f, 0f, W.toFloat(), H.toFloat(), BLACK)
         fun cell(x: Float, y: Float, cellRight: Float, bottom: Float, color: Int = WHITE) {
             fill(x, y, cellRight, bottom, color)
         }
@@ -539,7 +539,7 @@ object Render {
         val updatedPaint = paint(16f)
         drawText(fitLine("更新 ${card.weatherUpdated.ifBlank { "手动资料" }}", updatedPaint, right - half - 34f),
             half + 16f, 738f, updatedPaint)
-        cell(0f, 768f, right, H)
+        cell(0f, 768f, right, H.toFloat())
         drawText("Open-Meteo · 城市天气与空气质量", 18f, 786f, paint(16f))
     }
 
