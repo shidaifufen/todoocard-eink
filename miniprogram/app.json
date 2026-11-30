@@ -8,6 +8,14 @@
     "navigationBarTextStyle": "@ink",
     "backgroundColor": "@bar"
   },
+  "supportedMaterials": [
+    {
+      "materialType": "image/*",
+      "name": "用${nickname}编辑",
+      "desc": "裁切调色并推送图片到电子墨水屏",
+      "path": "pages/workshop/index"
+    }
+  ],
   "style": "v2",
   "darkmode": true,
   "themeLocation": "theme.json"

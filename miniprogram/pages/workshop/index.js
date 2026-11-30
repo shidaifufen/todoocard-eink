@@ -1,4 +1,6 @@
 import {optionsFor,preferredFor,usageText} from '../../shared/providers.js';
+import {materialInbox} from '../../lib/materials.js';
+import {importPhotoFiles} from '../../lib/photo-import.js';
 import {fetchBoard,isLive,sidebar,moveCard,withDeadline} from '../../lib/boards.js';
 import {cloudContent,publicImage} from '../../shared/miniplatform.js';
 import * as templates from '../../shared/templates.js';
@@ -11,7 +13,7 @@ import {analyzeCover,finishGraphics} from '../../shared/tone.js';
 import {call,message} from '../../shared/miniplatform.js';
 import {scanCards,verify,push} from '../../lib/bluetooth.js';
 import {refreshContent,analysis,fetchArtwork} from '../../lib/content.js';
-import {image,previewFile,remoteImage,drawPhoto,panel,readPhoto,resolveCity,rememberFile} from '../../lib/images.js';
+import {image,previewFile,remoteImage,drawPhoto,panel,resolveCity,rememberFile} from '../../lib/images.js';
 import {cards,cardName,presets,presetTone,adjustmentFields,feedKinds,load,save,newCrop,duePlans,stamp,clock} from '../../lib/store.js';
 
 const painters = {
@@ -40,7 +42,7 @@ const photoKinds = ['photo','bing','ai'];
 Page({
   data: {
     nav:'cards', cards, sceneKinds:scenes, planCards, presets, adjustmentFields, blockTypes,
-    kind:'summary', title:'每日总结', ready:false, busy:false, fetching:false, status:'', progress:0,
+    kind:'summary', title:'每日总结', ready:false, busy:false, fetching:false, importingPhotos:false, status:'', progress:0,
     searchCards:'',sorting:false,addingCards:false,cloudManager:false,cloudTab:'catalog',catalog:[],catalogQuery:'',
     fieldEditor:false,boardFields:[],storageInfo:null,providerRows:[],
     drawer:false, editor:false, layoutEditor:false, photoControls:false, historyItem:null,
@@ -73,6 +75,7 @@ Page({
       lyricEnd:this.state.sceneItem?.end ?? -1, lyricMode:this.state.sceneItem?.mode || 'cover',
     });
     this.updateProviderRows();
+    this.stopMaterials = materialInbox.subscribe(() => this.consumeMaterials());
   },
   onReady() {
     wx.createSelectorQuery().in(this).select('#screen').fields({node:true}).exec(results => {
@@ -80,16 +83,20 @@ Page({
       if (!this.canvas) { this.setData({status:'此微信版本暂无法初始化画布'}); return; }
       this.canvas.width=W; this.canvas.height=H;
       this.redraw();
-      this.autoRefresh();
+      this.consumeMaterials().then(consumed => { if (!consumed) this.autoRefresh(); });
     });
   },
   onShow() {
     this.visible = true;
     clearInterval(this.timer);
-    this.timer = setInterval(() => this.checkSchedule(),5000);
+    this.consumeMaterials();
+    this.timer = setInterval(() => {
+      if (materialInbox.hasPending()) this.consumeMaterials();
+      else this.checkSchedule();
+    },5000);
   },
   onHide() { this.visible=false; clearInterval(this.timer); },
-  onUnload() { this.visible=false; clearInterval(this.timer); clearTimeout(this.drawTimer); this.canvas=null; },
+  onUnload() { this.visible=false; this.unloaded=true; this.stopMaterials?.(); clearInterval(this.timer); clearTimeout(this.drawTimer); this.canvas=null; },
 
   applyView() {
     const {photos, plans, history, layout, layouts, device, photoPreset, scenePreset, autoLayout, lookupCity,
@@ -566,28 +573,60 @@ Page({
     this.redraw();
   },
   async addPhotos() {
+    if (this.data.busy || this.data.importingPhotos) return;
     try {
       const result=await call('chooseMedia',{count:9, mediaType:['image'],sourceType:['album','camera'],sizeType:['original']});
-      const photos=this.state.photos.slice();
-      for (const file of result.tempFiles) {
-        if (photos.length >= 14) break;
-        try {
-          const meta=await readPhoto(file.tempFilePath);
-          const preview=await previewFile(file.tempFilePath);
-          const savedPath=await rememberFile(preview.path);
-          if (preview.orientation) meta.orientation=preview.orientation;
-          photos.push({id:Date.now()+'-'+photos.length,path:savedPath,meta});
-        } catch (error) { this.setData({status:message(error)}); }
-      }
-      if (photos.length === this.state.photos.length) {
-        this.setData({status:photos.length >= 14 ? '相册已满，请移除照片后继续添加' : this.data.status || '图片保存失败'});
-        return;
-      }
-      this.commit({photos});
-      this.showPhoto(photos[photos.length-1],true);
+      await this.importPhotos(result.tempFiles);
     } catch (error) {
       if (!/cancel/i.test(message(error))) this.setData({status:message(error)});
     }
+  },
+  async chatPhotos() {
+    if (this.data.busy || this.data.importingPhotos) return;
+    try {
+      const result=await call('chooseMessageFile',{count:9,type:'image'});
+      await this.importPhotos(result.tempFiles,{chat:true});
+    } catch(error) { if (!/cancel/i.test(message(error))) this.setData({status:message(error)}); }
+  },
+  async consumeMaterials() {
+    if (!this.visible || !this.canvas || this.data.busy || this.data.scanning ||
+        this.data.importingPhotos || this.planRunning || this.consumingMaterials) return false;
+    this.consumingMaterials=true;
+    let consumed=false;
+    try {
+      while (this.visible && !this.unloaded && materialInbox.hasPending()) {
+        const batch=materialInbox.take();
+        consumed=true;
+        if (!batch.files.length) { this.setData({status:'未收到可编辑的图片，请在聊天图片中选择用土豆片打开'}); continue; }
+        await this.importPhotos(batch.files,{chat:true,skipped:batch.skipped});
+      }
+    } finally { this.consumingMaterials=false; }
+    return consumed;
+  },
+  async importPhotos(files,{chat=false,skipped=0}={}) {
+    if (this.data.busy || this.data.importingPhotos) return;
+    this.setData({importingPhotos:true,status:chat?'正在接收聊天图片…':'正在导入图片…'});
+    let added=[];
+    try {
+      const result=await importPhotoFiles(files,this.state.photos);
+      added=result.added;
+      if (this.unloaded) { added.forEach(photo=>discardFile(photo.path)); return; }
+      if (!added.length) { this.setData({status:result.errors.join('；') || '未收到图片'}); return; }
+      this.commit({photos:result.photos});
+      added=[]; // Files are now owned by the saved album.
+      this.editingPhoto=null;
+      this.setData({previewPack:null,presetEditor:false,cloudManager:false,fieldEditor:false,planEditor:false,historyItem:null});
+      this.showPhoto(chat?result.added[0]:result.added[result.added.length-1],true);
+      const notices=[chat?'已接收'+result.added.length+'张聊天图片，可裁切调色后推送':'已添加'+result.added.length+'张图片'];
+      if (result.added.length>1 && chat) notices.push('其余图片可在相册切换');
+      if (skipped) notices.push('已跳过'+skipped+'项重复或不支持的素材');
+      notices.push(...result.errors);
+      this.setData({photoControls:chat || this.data.photoControls,status:notices.join(' · ')});
+      this.redraw();
+    } catch(error) {
+      added.forEach(photo=>discardFile(photo.path));
+      if (!this.unloaded) this.setData({status:'图片导入失败：'+message(error)});
+    } finally { if (!this.unloaded) this.setData({importingPhotos:false}); }
   },
   choosePhoto({currentTarget:{dataset:{id}}}) {
     this.editingPhoto=null;
@@ -621,6 +660,7 @@ Page({
     this.showPhoto(photos[Math.floor(Math.random()*photos.length)],true);
   },
   async removePhoto({currentTarget:{dataset:{id}}}) {
+    if (this.data.busy || this.data.importingPhotos) return;
     const answer=await call('showModal',{title:'移除照片',content:'将从小程序相册移除这一张。'});
     if (!answer.confirm) return;
     const old=this.state.photos.find(item=>item.id === id);
@@ -778,7 +818,7 @@ Page({
   },
   send() { return this.sendKind(this.data.kind); },
   async sendKind(kind, options = {}) {
-    if (this.data.busy || this.data.scanning || this.data.artworkBusy) return;
+    if (this.data.busy || this.data.scanning || this.data.artworkBusy || this.data.importingPhotos) return;
     if (!this.state.device) { this.setData({nav:'settings',status:'请先扫描并选择墨水屏'}); return; }
     if (photoKinds.includes(kind) && !options.photo && !this.imageCard(kind) && !options.replay && !(options.scheduled && kind === 'bing')) {
       this.setData({status:'请先准备图片'}); return;
@@ -867,7 +907,7 @@ Page({
     this.closePlan();
   },
   async checkSchedule() {
-    if (!this.visible || !this.canvas || this.data.busy || !this.state.device ||
+    if (!this.visible || !this.canvas || this.data.busy || this.data.importingPhotos || this.consumingMaterials || !this.state.device ||
         this.data.scanning || this.data.artworkBusy || this.planRunning) return;
     const now=new Date();
     const plans=duePlans(this.state.plans,now);

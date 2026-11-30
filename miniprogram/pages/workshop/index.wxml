@@ -31,7 +31,7 @@
       </button>
     </scroll-view>
   </view>
-  <view wx:if="{{nav === 'cards' && sceneItem && scene === 'english'}}" class="surface">
+  <view wx:if="{{nav === 'cards' && (kind === 'online' || sceneShortcut) && sceneItem && scene === 'english'}}" class="surface">
     <text class="heading">完整词条</text><view wx:for="{{sceneItem.details}}" wx:key="index"><text class="label">{{sceneItem.labels[index] || '释义'}}</text><text class="subtitle phrase-detail">{{item}}</text></view>
   </view>
   <view wx:if="{{nav === 'settings' && previewPack}}" class="surface">
@@ -51,16 +51,17 @@
   <view wx:if="{{nav === 'cards'}}" class="surface action">
     <input wx:if="{{kind === 'ai'}}" class="field" placeholder="输入生图提示词" maxlength="600" value="{{artworkPrompt}}" bindinput="artworkInput"/>
     <view class="row">
-      <button wx:if="{{kind === 'photo'}}" class="quiet grow" bindtap="addPhotos" disabled="{{busy}}">选择照片</button>
+      <button wx:if="{{kind === 'photo'}}" class="quiet grow" bindtap="addPhotos" disabled="{{busy || importingPhotos}}">选择照片</button>
       <button wx:elif="{{imageKind}}" class="quiet grow" bindtap="artworkAction" loading="{{artworkBusy}}" disabled="{{busy || artworkBusy}}">{{kind === 'bing' ? '获取壁纸' : '生成图片'}}</button>
       <button wx:elif="{{kind !== 'online' && !sceneShortcut && !isCustomBoard && kind !== 'calendar' && kind !== 'progress'}}" class="quiet grow" bindtap="editing" disabled="{{busy}}">编辑内容</button>
-      <button class="primary grow" bindtap="send" loading="{{busy}}" disabled="{{busy || scanning || artworkBusy || !ready}}">推送到墨水屏</button>
+      <button class="primary grow" bindtap="send" loading="{{busy}}" disabled="{{busy || importingPhotos || scanning || artworkBusy || !ready}}">推送到墨水屏</button>
     </view>
     <view wx:if="{{busy}}" class="progress"><view style="width:{{progress}}%"></view></view>
     <view wx:if="{{status}}" class="status" aria-role="status">{{status}}{{busy && progress ? ' · ' + progress + '%' : ''}}</view>
     <view class="row action-links">
       <button wx:if="{{isCustomBoard}}" class="text-button" bindtap="editBoardFields" disabled="{{busy}}">自定义字段</button>
       <button wx:if="{{kind === 'photo'}}" class="text-button" bindtap="drawPhotoRandom" disabled="{{busy}}">抽一张</button>
+      <button wx:if="{{kind === 'photo'}}" class="text-button" bindtap="chatPhotos" disabled="{{busy || importingPhotos}}">聊天图片</button>
       <button wx:if="{{imageKind || (kind === 'online' || sceneShortcut)}}" class="text-button" bindtap="togglePhoto" disabled="{{busy}}">{{photoControls ? '收起调色' : '图片调色'}}</button>
       <button wx:else class="text-button" bindtap="toggleLayout" disabled="{{busy}}">{{layoutEditor ? '收起排版' : '调整排版'}}</button>
       <button wx:if="{{kind === 'poem'}}" class="text-button" bindtap="poemAnalysis" disabled="{{busy || fetching}}">生成赏析</button>
@@ -110,12 +111,14 @@
   </view>
 
   <view wx:if="{{nav === 'photos'}}" class="surface">
-    <view class="row"><button class="primary grow" bindtap="addPhotos" disabled="{{busy}}">添加照片</button><button class="quiet grow" bindtap="drawPhotoRandom" disabled="{{!photos.length || busy}}">抽一张</button></view>
+    <view class="row"><button class="primary grow" bindtap="addPhotos" disabled="{{busy || importingPhotos}}">添加照片</button><button class="quiet grow" bindtap="chatPhotos" disabled="{{busy || importingPhotos}}">聊天图片</button><button class="quiet grow" bindtap="drawPhotoRandom" disabled="{{!photos.length || busy || importingPhotos}}">抽一张</button></view>
+    <text class="subtitle">聊天图片可用土豆片打开，也可在此选取后编辑推送。</text>
+    <view wx:if="{{importingPhotos || status}}" class="status" aria-role="status">{{status}}</view>
     <text wx:if="{{!photos.length}}" class="empty">添加照片后，可随机抽取或预览再推送。</text>
     <view class="photo-grid">
       <view class="photo-item" wx:for="{{photos}}" wx:key="id">
         <image class="thumb" src="{{item.path}}" mode="aspectFill" data-id="{{item.id}}" bindtap="choosePhoto" aria-label="预览照片"/>
-        <button class="remove" data-id="{{item.id}}" bindtap="removePhoto" aria-label="移除照片" disabled="{{busy}}">×</button>
+        <button class="remove" data-id="{{item.id}}" bindtap="removePhoto" aria-label="移除照片" disabled="{{busy || importingPhotos}}">×</button>
       </view>
     </view>
   </view>
@@ -191,7 +194,7 @@
         <text>{{item.pack.name}}</text><text class="subtitle">{{item.at}} · 预览 ›</text></button>
     </view>
     <view class="surface"><view class="section-head"><text class="heading">关于与存储</text><button class="text-button" bindtap="storageUsage">刷新</button></view>
-      <text class="subtitle">小程序 1.2.1 · 当前版本会保留相册、看板与计划</text>
+      <text class="subtitle">小程序 1.2.2 · 当前版本会保留相册、看板与计划</text>
       <text class="subtitle">已保存文件 {{storageInfo.bytes || '0'}} MB · 照片 {{storageInfo.photos || 0}} 张 · 历史 {{storageInfo.history || 0}} 条</text>
       <button class="quiet small" bindtap="clearHistory" disabled="{{busy}}">清理发送历史</button>
       <text class="subtitle">微信限制小程序后台定时与系统小组件；自动计划仅在前台运行。</text>
