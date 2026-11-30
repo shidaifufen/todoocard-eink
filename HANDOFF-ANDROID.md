@@ -1,5 +1,9 @@
 # 安卓端交接说明（2026-11-23）
 
+### 2026-12-01 后续更新 1.8.25
+
+见 [Android 1.8.25](docs/ANDROID-1.8.25.md)、[版式能力](layouts/CAPABILITIES.md) 与 [目录合并](docs/CATALOG-CLEANUP.md)。恢复原有色块天气文字与间距；新增可组合 JSON 引擎能力并同步 Python/Canvas 解析器。旧配置保留原规则，未知能力明确拒绝。云端目录 55→39，旧链接由 `docs/layout-aliases.json` 同步，更新 canonical 文件后运行 `python tools/sync-layout-aliases.py --write` 并校验。固定签名，versionCode 38，BLE 与调度不变。
+
 换电脑继续开发时，看这一份就够。
 
 ### 2026-11-29 后续更新 1.8.18
