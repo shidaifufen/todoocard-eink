@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>NSBluetoothAlwaysUsageDescription</key><string>连接土豆片电子墨水屏并推送卡片。</string>
+  <key>NSPhotoLibraryUsageDescription</key><string>选择照片并制作墨水屏卡片。</string>
+  <key>UILaunchScreen</key><dict/>
+</dict></plist>

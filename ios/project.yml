@@ -1,0 +1,34 @@
+name: TodooCard
+options:
+  bundleIdPrefix: com.shidaifufen
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGNING_ALLOWED: NO
+packages:
+  TodooCardCore:
+    path: TodooCardCore
+targets:
+  TodooCard:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources/TodooCard
+    info:
+      path: Sources/TodooCard/Info.plist
+      properties:
+        CFBundleDisplayName: 土豆片
+        NSBluetoothAlwaysUsageDescription: 扫描并连接你的土豆片墨水屏卡片。
+        NSPhotoLibraryUsageDescription: 选择照片，裁切并推送到墨水屏。
+        UILaunchScreen: {}
+    dependencies:
+      - package: TodooCardCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard
+        PRODUCT_NAME: TodooCard
