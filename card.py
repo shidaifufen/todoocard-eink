@@ -895,7 +895,9 @@ class CardService:
         def artwork(height):
             with Image.open(photo_path) as src:
                 image = _cover(ImageOps.exif_transpose(src).convert("RGB"), W, height)
-            return image_tone.tune(image, tone)
+            applied = image_tone.adaptive_settings(image) if tone.get("adaptive") else tone
+            self._image_tone_applied = applied
+            return image_tone.tune(image, applied)
 
         if not self.cfg.get("photo_overlay", True):
             artwork(H).save(out)
@@ -1538,7 +1540,7 @@ class CardService:
         """按模板出图，返回 (路径, 展示名)。"""
         if kind in online_scene.CATEGORIES:
             saved = self.cards_dir / f"{kind}.png"
-            online_scene.draw(kind,(self.cfg.get("api_preferences") or {}).get(kind.removeprefix("online_"),"auto")).save(saved)
+            online_scene.draw(kind,(self.cfg.get("api_preferences") or {}).get(kind.removeprefix("online_"),"auto"),tone=image_tone.settings(self.cfg.get("image_tone")) if "image_tone" in self.cfg else None).save(saved)
             return saved, TEMPLATES[kind]
         if kind == "online":
             saved = self.cards_dir / "online.png"
@@ -2233,6 +2235,7 @@ class CardService:
             "templates": TEMPLATES,
             "api_preferences": self.cfg.get("api_preferences") or {},
             "image_tone": image_tone.settings(self.cfg.get("image_tone")),
+            "image_tone_applied": getattr(self, "_image_tone_applied", None),
             "countdowns": self.cfg.get("countdowns") or [],
             "quote": self.daily_quote(),
             "paired_ts": int(self.cfg.get("paired_ts", 0) or 0),

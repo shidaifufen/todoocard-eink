@@ -1,5 +1,7 @@
 package com.shidaifufen.todocard
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import android.bluetooth.le.ScanResult
 import android.graphics.Bitmap
 import android.net.Uri
@@ -92,7 +94,7 @@ internal fun LibraryScreen(
     val panelPreview by produceState<Bitmap?>(null, source, edit, band, sixColors) {
         value = null
         val bitmap = source
-        if (bitmap != null && (sixColors || edit.gamma != 1f || edit.sharpness != 0f || edit.shadows != 0f || edit.snapThreshold > 0)) {
+        if (bitmap != null && (sixColors || edit.gamma != 1f || edit.sharpness != 0f || edit.shadows != 0f || edit.snapThreshold > 0 || edit.adaptive)) {
             delay(160)
             value = withContext(Dispatchers.Default) {
                 val adjusted = PhotoEdit.renderBitmap(bitmap, edit, band)
@@ -294,15 +296,7 @@ internal fun LibraryScreen(
                                     }
                                 }
                             }
-                            PhotoToneAdjustments(edit, onEdit, showPresets = false)
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("杂色吸附", Modifier.weight(1f), fontSize = 13.sp)
-                                Switch(edit.snapThreshold > 0, onCheckedChange = {
-                                    onEdit(edit.copy(snapThreshold = if (it) 60 else 0))
-                                })
-                            }
-                            if (edit.snapThreshold > 0) Adjustment("强度", edit.snapThreshold.toFloat(), 1f..100f,
-                                { onEdit(edit.copy(snapThreshold = it.toInt())) }, "%.0f")
+                            PhotoToneAdjustments(edit, onEdit, showPresets = false, sourcePath = photoPath, band = band)
                             TextButton(onClick = { showAdvanced = !showAdvanced }) {
                                 Text(if (showAdvanced) "收起更多调整" else "更多调整")
                             }
@@ -326,23 +320,36 @@ internal fun LibraryScreen(
 }
 
 @Composable
-internal fun PhotoToneAdjustments(edit: PhotoEdit.Params, onEdit: (PhotoEdit.Params) -> Unit, showPresets: Boolean = true) {
+internal fun PhotoToneAdjustments(input: PhotoEdit.Params, onEdit: (PhotoEdit.Params) -> Unit, showPresets: Boolean = true,
+    sourcePath: String = PlanStore.lastPhoto, band: Int = 0) {
+    val resolved by produceState<PhotoEdit.Params?>(null,input,sourcePath,band) {
+        value = if(!input.adaptive) input else withContext(Dispatchers.Default) {
+            runCatching { PhotoEdit.decodePreview(sourcePath)?.let { bitmap ->
+                try { PhotoEdit.resolveAdaptive(bitmap,input,band) } finally { bitmap.recycle() }
+            } }.getOrNull()
+        }
+    }
+    val edit=if(input.adaptive)resolved?:input else input
+    fun manual(value: PhotoEdit.Params) = onEdit(value.copy(adaptive=false))
+    if(input.adaptive) Text(if(resolved==null) "自适应 · 分析原图后生成参数" else "自适应 · 参数已按原图生成，滑动可手动微调",fontSize=12.sp,color=StudioMuted)
+
     if (showPresets) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         PhotoEdit.Preset.entries.forEach { preset ->
             OutlinedButton(onClick = { onEdit(edit.withTone(PlanStore.photoPreset(preset))) }) { Text(preset.label) }
         }
     }
-    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+    Column(Modifier.fillMaxWidth().animateContentSize(tween(180)).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
         .padding(horizontal = 14.dp, vertical = 8.dp)) {
         val brightness = edit.brightness
         if (brightness != null) Adjustment("亮度", brightness * 100f, 65f..145f,
-            { onEdit(edit.copy(brightness = it / 100f)) }, "%.0f%%")
-        else Adjustment("亮度", edit.exposure, -2f..2f, { onEdit(edit.copy(exposure = it)) }, "%+.2f EV")
-        Adjustment("暗部提亮", edit.shadows * 100f, 0f..100f, { onEdit(edit.copy(shadows = it / 100f)) }, "%.0f%%")
-        Adjustment("对比度", edit.contrast * 100f, 60f..160f, { onEdit(edit.copy(contrast = it / 100f)) }, "%.0f%%")
-        Adjustment("Gamma", edit.gamma, .5f..2f, { onEdit(edit.copy(gamma = it)) }, "%.2f")
-        Adjustment("锐化", edit.sharpness * 100f, 0f..100f, { onEdit(edit.copy(sharpness = it / 100f)) }, "%.0f%%")
-        Adjustment("饱和度", edit.saturation * 100f, 0f..200f, { onEdit(edit.copy(saturation = it / 100f)) }, "%.0f%%")
+            { manual(edit.copy(brightness = it / 100f)) }, "%.0f%%")
+        else Adjustment("亮度", edit.exposure, -2f..2f, { manual(edit.copy(exposure = it)) }, "%+.2f EV")
+        Adjustment("暗部提亮", edit.shadows * 100f, 0f..100f, { manual(edit.copy(shadows = it / 100f)) }, "%.0f%%")
+        Adjustment("对比度", edit.contrast * 100f, 60f..160f, { manual(edit.copy(contrast = it / 100f)) }, "%.0f%%")
+        Adjustment("Gamma", edit.gamma, .5f..2f, { manual(edit.copy(gamma = it)) }, "%.2f")
+        Adjustment("锐化", edit.sharpness * 100f, 0f..100f, { manual(edit.copy(sharpness = it / 100f)) }, "%.0f%%")
+        Adjustment("饱和度", edit.saturation * 100f, 0f..200f, { manual(edit.copy(saturation = it / 100f)) }, "%.0f%%")
+        Adjustment("杂色吸附", edit.snapThreshold.toFloat(), 0f..100f, { manual(edit.copy(snapThreshold=it.toInt())) }, "%.0f")
     }
 }
 
@@ -411,10 +418,14 @@ internal fun PhotoPresetSettings() {
         }
         Text("定时推送和桌面小组件抽取照片时会使用「照片默认」。调节后自动保存。",
             fontSize = 12.sp, color = StudioMuted)
+        if(preset==PhotoEdit.Preset.ADAPTIVE) {
+            Text("每张图片自动分析。可设为照片或场景默认；单张微调请在编辑页进行。",fontSize=12.sp,color=StudioMuted)
+        } else {
         PhotoToneAdjustments(tone, ::update, showPresets = false)
         Adjustment("色相", tone.hue, -180f..180f, { update(tone.copy(hue = it)) }, "%+.0f°")
         Adjustment("杂色吸附", tone.snapThreshold.toFloat(), 0f..100f,
             { update(tone.copy(snapThreshold = it.toInt())) }, "%.0f")
+        }
     }
 }
 

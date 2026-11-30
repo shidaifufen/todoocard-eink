@@ -1,5 +1,8 @@
 package com.shidaifufen.todocard
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -205,7 +208,7 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
 @Composable
 internal fun SectionCard(title: String, action: @Composable (() -> Unit)? = null,
                         content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().animateContentSize(tween(180))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 action?.invoke()

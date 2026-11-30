@@ -27,7 +27,7 @@ export const feedKinds = ['summary','weather','weather2','quote','poem'];
 export const defaultLayoutLink = 'https://github.com/shidaifufen/todoocard-eink/blob/main/layouts/featured.json';
 export const newCrop = () => ({zoom:100,x:0,y:0});
 const defaults = {
-  providerPreferences:{},providerUsage:{},boards:[],hiddenCards:[],cardOrder:[],sceneShortcuts:[],boardValues:{},sceneCache:{},version:'1.2.3',
+  providerPreferences:{},providerUsage:{},boards:[],hiddenCards:[],cardOrder:[],sceneShortcuts:[],boardValues:{},sceneCache:{},version:'1.2.4',
   kind:'summary', city:'北京', quote:'长风破浪会有时，直挂云帆济沧海。', quoteBy:'李白《行路难》',
   poem:{title:'静夜思',author:'李白',dynasty:'唐',lines:['床前明月光，疑是地上霜。','举头望明月，低头思故乡。']},
   poemNote:'', custom:{title:'我的卡片',lines:[],qr:''}, todos:[], countdowns:[],

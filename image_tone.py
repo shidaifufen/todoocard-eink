@@ -1,6 +1,7 @@
 """Artwork controls and previews using the existing six-color quantizer."""
 
 from PIL import Image
+import math
 
 from payload import PALETTE, _quantize
 
@@ -14,6 +15,8 @@ INKS = [row[:3] for row in PALETTE]
 def settings(value):
     result = NEUTRAL.copy()
     if isinstance(value, dict):
+        if value.get("adaptive") is True:
+            result["adaptive"] = True
         for key, (low, high) in LIMITS.items():
             number = value.get(key)
             if isinstance(number, int):
@@ -21,7 +24,57 @@ def settings(value):
     return result
 
 
+def adaptive_settings(image):
+    """Same bounded histogram policy as adaptive-tone.js (no model/service)."""
+    source = image.convert("RGBA")
+    histogram, bins = [0] * 256, [0] * 512
+    stride = max(1, math.ceil(math.sqrt(source.width * source.height / 16384)))
+    count = chroma = colorful = white = black = 0
+    pixels = source.load()
+    for y in range(0, source.height, stride):
+        for x in range(0, source.width, stride):
+            r, g, b, a = pixels[x, y]
+            if a < 128:
+                continue
+            high, low = max(r, g, b), min(r, g, b)
+            spread = high - low
+            histogram[math.floor(.299*r + .587*g + .114*b + .5)] += 1
+            bins[(r >> 5)*64 + (g >> 5)*8 + (b >> 5)] += 1
+            count += 1; chroma += spread; colorful += spread > 35
+            white += low >= 236; black += high <= 24
+    if not count:
+        return {**NEUTRAL, "adaptive": True}
+    def percentile(ratio):
+        n = 0
+        for i, frequency in enumerate(histogram):
+            n += frequency
+            if n >= max(1, count * ratio):
+                return i
+        return 255
+    def clamp(v, low, high):
+        return max(low, min(high, v))
+    def rounded(v):
+        return math.floor(v + .5)
+    p05, median, p95 = (percentile(v) for v in (.05, .5, .95))
+    flat = sum(sorted(bins, reverse=True)[:6])/count
+    graphic = flat > .83 and (white + black)/count > .45
+    grayscale = colorful/count < .025 and chroma/count < 12
+    span = p95 - p05
+    contrast = 108 if graphic else 102 if span < 15 else rounded(clamp(220/max(span, 1)*100, 104, 126))
+    brightness = 101 if graphic else rounded(clamp(100 + (132-median)*.095, 98, 113))
+    gain = contrast/100
+    if p95 > 220:
+        brightness = min(brightness, math.floor(100 + (252-(p95*gain+128*(1-gain)))/2.55))
+    brightness = clamp(brightness, 98, 113)
+    shadows = 0 if graphic or median > 170 or span < 15 else rounded(clamp((120-median)*.65+(8 if p05 < 30 else 0), 0, 52))
+    return dict(brightness=brightness, contrast=contrast,
+                saturation=100 if grayscale else rounded(clamp(110+(70-chroma/count)*.28, 106, 132)),
+                shadows=shadows, snap=65 if graphic else 24 if grayscale else 16 if span < 45 else 28, adaptive=True)
+
+
 def tune(image, options):
+    if options.get("adaptive"):
+        options = adaptive_settings(image)
     if options == NEUTRAL:
         return image
     gain = options["contrast"] / 100

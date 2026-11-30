@@ -1,0 +1,74 @@
+[
+  {
+    "kind": "dark",
+    "width": 32,
+    "height": 24,
+    "expected": {
+      "brightness": 110,
+      "contrast": 126,
+      "saturation": 125,
+      "shadows": 52,
+      "snap": 16
+    }
+  },
+  {
+    "kind": "bright",
+    "width": 32,
+    "height": 24,
+    "expected": {
+      "brightness": 98,
+      "contrast": 126,
+      "saturation": 125,
+      "shadows": 0,
+      "snap": 16
+    }
+  },
+  {
+    "kind": "gray",
+    "width": 32,
+    "height": 24,
+    "expected": {
+      "brightness": 101,
+      "contrast": 104,
+      "saturation": 100,
+      "shadows": 8,
+      "snap": 24
+    }
+  },
+  {
+    "kind": "graphic",
+    "width": 32,
+    "height": 24,
+    "expected": {
+      "brightness": 98,
+      "contrast": 108,
+      "saturation": 100,
+      "shadows": 0,
+      "snap": 65
+    }
+  },
+  {
+    "kind": "color",
+    "width": 32,
+    "height": 24,
+    "expected": {
+      "brightness": 101,
+      "contrast": 126,
+      "saturation": 106,
+      "shadows": 0,
+      "snap": 28
+    }
+  },
+  {
+    "kind": "transparent",
+    "width": 32,
+    "height": 24,
+    "expected": {
+      "brightness": 100,
+      "contrast": 100,
+      "saturation": 100,
+      "shadows": 0,
+      "snap": 0
+    }
+  }
+]

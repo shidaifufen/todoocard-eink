@@ -218,6 +218,7 @@ object PlanStore {
                 gamma = data.optDouble("gamma", 1.0).toFloat().coerceIn(.5f, 2f),
                 sharpness = data.optDouble("sharpness", 0.0).toFloat().coerceIn(0f, 1f),
                 shadows = data.optDouble("shadows", 0.0).toFloat().coerceIn(0f, 1f),
+                adaptive = data.optBoolean("adaptive"),
                 brightness = data.optDouble("brightness").takeIf { it.isFinite() }?.toFloat()?.coerceIn(.65f, 1.45f),
             )
         }.getOrDefault(fallback)
@@ -232,7 +233,7 @@ object PlanStore {
                 .put("exposure", value.exposure).put("contrast", value.contrast)
                 .put("snapThreshold", value.snapThreshold)
                 .put("fit", value.fit).put("gamma", value.gamma).put("sharpness", value.sharpness)
-                .put("shadows", value.shadows)
+                .put("shadows", value.shadows).put("adaptive",value.adaptive)
             value.brightness?.let { data.put("brightness", it) }
         return data.toString()
     }
@@ -253,7 +254,7 @@ object PlanStore {
             ?: PhotoEdit.Preset.VIVID
         set(value) { sp_global.edit().putString("defaultOnlinePhotoPreset", value.name).apply() }
 
-    fun photoPreset(preset: PhotoEdit.Preset) = readPhotoEdit("photoPreset_${preset.name}", preset.defaults)
+    fun photoPreset(preset: PhotoEdit.Preset) = if(preset==PhotoEdit.Preset.ADAPTIVE) preset.defaults else readPhotoEdit("photoPreset_${preset.name}", preset.defaults)
     fun savePhotoPreset(preset: PhotoEdit.Preset, value: PhotoEdit.Params) =
         savePhotoEdit("photoPreset_${preset.name}", value)
 

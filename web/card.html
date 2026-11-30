@@ -109,6 +109,8 @@
   .pairlog{background:#0b0c0f;border:1px solid var(--line);border-radius:12px;padding:10px;height:190px;
            overflow:auto;font:11.5px/1.5 ui-monospace,Menlo,monospace;color:#cfd3da;white-space:pre-wrap}
   .hide{display:none !important}
+
+@media(prefers-reduced-motion:no-preference){button{transition:transform 130ms ease,background-color 160ms ease}button:active{transform:scale(.97)}details[open]>:not(summary){animation:card-reveal 180ms ease-out}@keyframes card-reveal{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}}
 </style>
 </head>
 <body>
@@ -1491,7 +1493,7 @@ const imageTone = $('imageTone');
 let toneTimer;
 let toneSave = Promise.resolve();
 fetch('/api/card').then(response => response.json()).then(data => {
-  mountTone(imageTone, {...neutral,...data.card?.image_tone}, tone => {
+  const reflectTone = mountTone(imageTone, {...neutral,...data.card?.image_tone}, tone => {
     clearTimeout(toneTimer);
     toneTimer = setTimeout(() => {
       toneSave = toneSave.then(async () => {
@@ -1500,6 +1502,9 @@ fetch('/api/card').then(response => response.json()).then(data => {
         if (['photo','bing','ai'].includes(currentTpl)) preview(currentTpl);
       }).catch(error => toast(error.message));
     }, 125);
+  });
+  $('previewImg').addEventListener('load',async()=>{
+    try {const current=await (await fetch('/api/card')).json();if(current.card?.image_tone?.adaptive && current.card.image_tone_applied)reflectTone(current.card.image_tone_applied,false);}catch{}
   });
 }).catch(error => toast(error.message));
 

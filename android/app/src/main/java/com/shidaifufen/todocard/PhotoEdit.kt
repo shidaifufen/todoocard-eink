@@ -20,6 +20,7 @@ import kotlin.math.roundToInt
 object PhotoEdit {
 
     enum class Preset(val label: String, val defaults: Params) {
+        ADAPTIVE("自适应", Params(adaptive = true)),
         NATURAL("自然", Params()),
         VIVID("鲜明", Params().vivid()),
         CLEAN("净色", Params().vivid().copy(snapThreshold = 75)),
@@ -42,8 +43,9 @@ object PhotoEdit {
         val sharpness: Float = 0f,
         val shadows: Float = 0f,
         val brightness: Float? = null, // Online scene brightness as a multiplier of the 0–255 range.
+        val adaptive: Boolean = false,
     ) {
-        val isDefault get() = zoom == 1f && dx == 0f && dy == 0f && hue == 0f &&
+        val isDefault get() = !adaptive && zoom == 1f && dx == 0f && dy == 0f && hue == 0f &&
                 saturation == 1f && exposure == 0f && contrast == 1f && snapThreshold == 0 &&
                 !fit && gamma == 1f && sharpness == 0f && shadows == 0f && (brightness == null || brightness == 1f)
 
@@ -110,7 +112,8 @@ object PhotoEdit {
     }
 
     /** 预览与导出共用同一条裁切、调色、吸附路径。 */
-    fun renderBitmap(src: Bitmap, p: Params, band: Int = 0): Bitmap {
+    fun renderBitmap(src: Bitmap, input: Params, band: Int = 0): Bitmap {
+        val p = resolveAdaptive(src, input, band)
         val out = Bitmap.createBitmap(Render.W, Render.H, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
         drawInto(c, src, p, band)
@@ -118,6 +121,17 @@ object PhotoEdit {
         if (p.brightness == null) PaletteSnap.apply(out, p.snapThreshold)
         else PaletteSnap.applySceneTone(out, p.snapThreshold, Render.H - band)
         return out
+    }
+
+    internal fun resolveAdaptive(src: Bitmap, p: Params, band: Int = 0): Params {
+        if (!p.adaptive) return p
+        val sample = Bitmap.createBitmap(Render.W, Render.H, Bitmap.Config.ARGB_8888)
+        return try {
+            drawInto(Canvas(sample),src,p.resetTone(),band)
+            val region = Bitmap.createBitmap(sample,0,0,Render.W,Render.H-band)
+            try { p.withTone(AdaptiveTone.analyze(region)) }
+            finally { if(region!==sample)region.recycle() }
+        } finally { sample.recycle() }
     }
 
     private fun finishArtwork(bitmap: Bitmap, height: Int, p: Params) {

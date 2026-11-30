@@ -102,7 +102,7 @@ internal object NativeMusicCard {
     private fun prepare(ctx: Context, item: JSONObject, bytes: ByteArray): Bitmap {
         val original=BitmapFactory.decodeByteArray(bytes,0,bytes.size)?:error("封面图片无效")
         try {
-            val tone=PlanStore.photoPreset(PlanStore.defaultOnlinePhotoPreset);val theme=dominant(original)
+            val tone=PhotoEdit.resolveAdaptive(original,PlanStore.photoPreset(PlanStore.defaultOnlinePhotoPreset),264);val theme=dominant(original)
             val editor=JSONObject().put("version",1).put("kind","music").put("font","140").put("item",item)
                 .put("artwork","data:image/jpeg;base64,"+Base64.encodeToString(bytes,Base64.NO_WRAP))
                 .put("verses",org.json.JSONArray()).put("anchor",-1).put("end",-1).put("style","cover").put("theme",theme.second).put("ink","auto").put("query",item.getString("title"))

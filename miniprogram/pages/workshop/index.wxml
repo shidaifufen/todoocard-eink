@@ -197,7 +197,7 @@
         <text>{{item.pack.name}}</text><text class="subtitle">{{item.at}} · 预览 ›</text></button>
     </view>
     <view class="surface"><view class="section-head"><text class="heading">关于与存储</text><button class="text-button" bindtap="storageUsage">刷新</button></view>
-      <text class="subtitle">小程序 1.2.3 · 当前版本会保留相册、看板与计划</text>
+      <text class="subtitle">小程序 1.2.4 · 当前版本会保留相册、看板与计划</text>
       <text class="subtitle">已保存文件 {{storageInfo.bytes || '0'}} MB · 照片 {{storageInfo.photos || 0}} 张 · 历史 {{storageInfo.history || 0}} 条</text>
       <button class="quiet small" bindtap="clearHistory" disabled="{{busy}}">清理发送历史</button>
       <text class="subtitle">微信限制小程序后台定时与系统小组件；自动计划仅在前台运行。</text>

@@ -32,3 +32,12 @@
 .online-controls .music-type output{float:right;font-variant-numeric:tabular-nums}
 .online-controls [data-online=appearance],.online-controls [data-online=tone]{padding:0 8px;border:1px solid var(--scene-panel);border-radius:8px;margin:6px 0}
 @media(max-width:340px){.online-controls .music-type{grid-template-columns:1fr;gap:0}}
+
+.tone-hint{display:block;font-size:.84em;margin:6px 0;line-height:1.5}
+@media(prefers-reduced-motion:no-preference){
+ .online-controls button{transition:transform 130ms ease,background-color 160ms ease,border-color 160ms ease}
+ .online-controls button:active{transform:scale(.97)}
+ .online-controls details[open]>:not(summary){animation:scene-reveal 180ms ease-out}
+ .online-controls [data-online=status]:not(:empty){animation:scene-reveal 160ms ease-out}
+ @keyframes scene-reveal{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+}

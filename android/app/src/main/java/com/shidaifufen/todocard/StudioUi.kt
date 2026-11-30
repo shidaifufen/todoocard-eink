@@ -112,6 +112,7 @@ internal fun StudioScreen(
     onGenerate: (String) -> Unit,
     onlineControls: @Composable () -> Unit,
     onlineSaving: Boolean,
+    photoPath: String,
     photoEdit: PhotoEdit.Params,
     onPhotoEdit: (PhotoEdit.Params) -> Unit,
     onlineContent: Boolean,
@@ -261,8 +262,7 @@ internal fun StudioScreen(
                     Text(if (layoutOpen) "收起调色" else "图片调色")
                 }
                 if (layoutOpen) {
-                    PhotoToneAdjustments(photoEdit, onPhotoEdit)
-                    LayoutSlider("杂色吸附", photoEdit.snapThreshold / 100f, 0f..1f) { onPhotoEdit(photoEdit.copy(snapThreshold = (it * 100).toInt())) }
+                    PhotoToneAdjustments(photoEdit, onPhotoEdit, sourcePath=photoPath)
                 }
             }
             if (!isImage && kind != "online") {

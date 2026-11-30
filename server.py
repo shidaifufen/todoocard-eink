@@ -118,7 +118,7 @@ def build_app(svc) -> web.Application:
     app.router.add_get(r"/online/media/{action:music|tracks|lyrics|shows|books|wmdb|image}", domestic_media)
     app.router.add_get(r"/{name:online/idiom-dictionary-[1-8]\.json\.gz}", idiom_dictionary)
     app.router.add_get(r"/{name:scenes\.html|layout-ui\.js}", page)
-    app.router.add_get(r"/{name:online/(?:index\.html|ui\.js|render\.js|sources\.js|providers\.js|tone\.js|controls\.css|english-phrases\.json)}", page)
+    app.router.add_get(r"/{name:online/(?:index\.html|ui\.js|render\.js|sources\.js|providers\.js|adaptive-tone\.js|tone\.js|controls\.css|english-phrases\.json)}", page)
     for method, path, handler in card.make_routes():
         app.router.add_route(method, path, handler)
     app["svc"] = svc

@@ -1,5 +1,6 @@
 """Render random online scenes for the desktop scheduler without an open page."""
 
+from contextvars import ContextVar
 import gzip
 import json
 import random
@@ -319,6 +320,15 @@ def analyze_cover(image):
     return INKS[winner], image.crop(crop)
 
 
+_art_tone = ContextVar("art_tone", default=VIVID)
+
+def _toned_provider(kind, source_id, tone):
+    token = _art_tone.set(tone or VIVID)
+    try:
+        return draw_provider(kind, source_id)
+    finally:
+        _art_tone.reset(token)
+
 def art_card(mode, title, entry, address=None, info=None, referer=None):
     movie = mode == "movie"
     if address is None:
@@ -333,7 +343,7 @@ def art_card(mode, title, entry, address=None, info=None, referer=None):
         theme, cover = (INKS[0], cover) if movie else analyze_cover(cover)
         artwork = ImageOps.fit(cover, size, Image.Resampling.LANCZOS)
     image = Image.new("RGB", (W, H), theme)
-    adjusted = tune(artwork, VIVID)
+    adjusted = tune(artwork, _art_tone.get())
     image.paste(adjusted if movie else panel_preview(adjusted), (0, 0))
     painter = ImageDraw.Draw(image)
     if movie:
@@ -471,11 +481,15 @@ def provider_notice(kind):
     return "备用接口：" + info["name"] + "（" + "；".join(f["name"] + "：" + f["message"] for f in info["failures"]) + "）"
 
 
-def draw(kind, preferred="auto", *, per_provider=7.0, total=16.5):
+def draw(kind, preferred="auto", *, per_provider=7.0, total=16.5, tone=None):
     mode = kind.removeprefix("online_")
     choices = provider_catalog().get(mode, [])
     if not choices:
-        return draw_legacy(kind)
+        token=_art_tone.set(tone or VIVID)
+        try:
+            return draw_legacy(kind)
+        finally:
+            _art_tone.reset(token)
     if preferred != "auto" and preferred not in {row[0] for row in choices}:
         raise ValueError("接口选项无效")
     first = "apple" if mode == "movie" and preferred == "auto" else preferred
@@ -491,7 +505,7 @@ def draw(kind, preferred="auto", *, per_provider=7.0, total=16.5):
             if not _provider_slots.acquire(blocking=False):
                 raise ValueError("联网请求仍在释放，请稍后重试")
             try:
-                future = _provider_workers.submit(draw_provider, kind, source_id)
+                future = _provider_workers.submit(_toned_provider, kind, source_id, tone)
             except BaseException:
                 _provider_slots.release()
                 raise

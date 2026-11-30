@@ -176,11 +176,12 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       const style = $('style').value;
       const color = theme.value === 'auto' ? cover?.color : theme.value;
       $('theme-swatch').style.backgroundColor = color;
-      const { fits, imageBounds } = paint(canvas, kind, item, artwork, selectedLyrics(), tone, style, {
+      const { fits, imageBounds, appliedTone } = paint(canvas, kind, item, artwork, selectedLyrics(), tone, style, {
         theme: color, ink: $('ink').value, fontScale: Number($('font').value) / 100,
         autoFont: $('font').value === '140', crop: cover?.crop,
         phraseLayout,
       });
+      if (appliedTone?.adaptive && tone.adaptive) {tone=appliedTone;applyTone(tone,false);}
       if (kind === 'music' && style !== 'cover') showSelection(fits);
       ready = true;
       onCard(canvas, item, imageBounds, editorState());

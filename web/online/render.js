@@ -21,8 +21,10 @@ function line(g, value, x, y, width, size, color = BLACK, bold = false, minSize 
     const short = text.endsWith('…') ? text.slice(0, -2) : text.slice(0, -1);
     text = short ? short + '…' : '';
   }
-  const metrics = g.measureText(text);
-  if (center) y += (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+  // All callers use a top baseline. WeChat devices may only expose width, and
+  // alphabetic ascent/descent are not a top-aligned line's occupied height.
+  const height = size * 1.2;
+  if (center) y -= height / 2;
   if (outline) {
     g.lineWidth = 3;
     g.lineJoin = 'round';
@@ -31,20 +33,36 @@ function line(g, value, x, y, width, size, color = BLACK, bold = false, minSize 
   }
   g.fillStyle = color;
   g.fillText(text, x, y);
-  return y + metrics.actualBoundingBoxDescent;
+  return y + height;
 }
 
 function wrap(g, text, width) {
   const rows = [];
   for (const paragraph of text.split('\n')) {
-    const units = /\s/.test(paragraph) && !/\p{Script=Han}/u.test(paragraph)
-      ? paragraph.split(/(\s+)/).filter(Boolean) : [...paragraph];
+    const tokens = paragraph.match(/[A-Za-z0-9]+(?:['’\-][A-Za-z0-9]+)*|[ \t]+|./g) || [];
+    const units = [];
+    for (const token of tokens) {
+      // Keep English words intact even in bilingual text, and keep closing
+      // punctuation with the preceding word/character instead of on a new line.
+      if (/^[，。！？；：、,.!?;:%…）》】」』〉”’]/.test(token) && units.length)
+        units[units.length - 1] += token;
+      else if (units.length && /^[（《【「『〈“‘]+$/.test(units[units.length - 1]))
+        units[units.length - 1] += token;
+      else units.push(token);
+    }
     let row = '';
     for (const unit of units) {
       if (row && g.measureText(row + unit).width > width) {
         rows.push(row.trimEnd());
         row = unit.trimStart();
       } else row += unit;
+      while (g.measureText(row).width > width && row.length > 1) {
+        let count = 1;
+        while (count < row.length && g.measureText(row.slice(0, count + 1)).width <= width) count++;
+        if (/^[，。！？；：、,.!?;:%…）》】」』〉”’]/.test(row.slice(count)) && count > 1) count--;
+        rows.push(row.slice(0, count));
+        row = row.slice(count).trimStart();
+      }
     }
     rows.push(row);
   }
@@ -73,7 +91,14 @@ function block(g, value, x, y, width, height, size, color = BLACK, bold = false,
   return { fits: rows.length <= cap, bottom };
 }
 
-function artwork(g, img, x, y, width, height, tone, crop = [0, 0, img.naturalWidth, img.naturalHeight]) {
+function artwork(g, img, x, y, width, height, tone, crop) {
+  const sourceWidth = Number(img?.naturalWidth || img?.width);
+  const sourceHeight = Number(img?.naturalHeight || img?.height);
+  if (![sourceWidth, sourceHeight].every(v => Number.isFinite(v) && v > 0))
+    throw new Error('封面尺寸无效，请重新获取图片');
+  crop = crop || [0, 0, sourceWidth, sourceHeight];
+  if (!Array.isArray(crop) || crop.length !== 4 || !crop.every(Number.isFinite) || crop[2] <= 0 || crop[3] <= 0)
+    throw new Error('封面裁切区域无效，请重新获取图片');
   const ratio = Math.max(width / crop[2], height / crop[3]);
   const w = Math.round(crop[2] * ratio), h = Math.round(crop[3] * ratio);
   const left = x + Math.floor((width - w) / 2), top = y + Math.floor((height - h) / 2);
@@ -82,8 +107,8 @@ function artwork(g, img, x, y, width, height, tone, crop = [0, 0, img.naturalWid
   g.drawImage(img, ...crop, left, top, w, h);
   g.restore();
   const bounds = { x: Math.max(x,left), y: Math.max(y,top), width: Math.min(width,w), height: Math.min(height,h) };
-  tuneImage(g,bounds.x,bounds.y,bounds.width,bounds.height,tone);
-  return bounds;
+  const appliedTone=tuneImage(g,bounds.x,bounds.y,bounds.width,bounds.height,tone);
+  return {bounds,appliedTone};
 }
 
 function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto', fontScale = 1, autoFont = true, crop } = {}) {
@@ -94,20 +119,23 @@ function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto',
   const size = base => Math.round(base * fontScale);
   const accent = theme === YELLOW || theme === WHITE ? BLUE : YELLOW;
   if (style !== 'lyrics' || !verses.length) {
-    const bounds = artwork(g, img, 0, 0, W, W, tone, crop);
+    const {bounds,appliedTone} = artwork(g, img, 0, 0, W, W, tone, crop);
     rect(g, 0, W, W, H-W, theme);
     rect(g, 28, 551, 64, 8, accent);
-    const title = block(g, item.title, 28, 574, 472, 87, size(41), textColor, true, true, outline);
-    const artistBottom = line(g, item.by, 28, title.bottom + 9, 472, size(24), textColor, false, 18, outline);
     const creditTop = 754;
-    if (style === 'single' && verses[0]) {
-      line(g, verses[0], 28, (artistBottom + creditTop) / 2, 472, size(26), textColor, true, 18, outline, true);
+    const single = style === 'single' && verses[0];
+    const titleHeight = Math.min(100, creditTop - 574 - size(24) * 1.2 - 9 - (single ? 62 : 12));
+    const title = block(g, item.title, 28, 574, 472, titleHeight, size(41), textColor, true, true, outline);
+    const artistBottom = line(g, item.by, 28, title.bottom + 9, 472, size(24), textColor, false, 18, outline);
+    if (single) {
+      const top = artistBottom + 10, height = creditTop - 12 - top;
+      line(g, verses[0], 28, top + height / 2, 472, Math.min(size(26), Math.floor(height / 1.2)), textColor, true, 17, outline, true);
     }
     line(g, item.source + (style === 'single' && verses[0] ? ' · 歌词 ' + (item.lyricSource || 'LRCLIB') : ''), 28, creditTop, 472, size(18), textColor, false, size(18), outline);
-    return { bounds, fits: true };
+    return { bounds, fits: true, appliedTone };
   }
   rect(g, 0, 0, W, 276, theme);
-  const bounds = artwork(g, img, 0, 0, 276, 276, tone, crop);
+  const {bounds,appliedTone} = artwork(g, img, 0, 0, 276, 276, tone, crop);
   rect(g, 298, 43, 60, 7, accent);
   const title = block(g, item.title, 298, 78, 202, 113, size(38), textColor, true, true, outline);
   line(g, item.by, 298, title.bottom + 9, 202, size(22), textColor, false, 18, outline);
@@ -117,18 +145,18 @@ function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto',
     lyricInk, true, autoFont, undefined, true);
   rect(g, 32, 736, 464, 3, BLUE);
   line(g, item.source + ' · 歌词 ' + (item.lyricSource || 'LRCLIB'), 32, 754, 464, size(18), lyricInk);
-  return { bounds, fits };
+  return { bounds, fits, appliedTone };
 }
 
 function movie(g, item, img, tone) {
-  artwork(g,img,0,0,W,H,tone);
+  const {appliedTone}=artwork(g,img,0,0,W,H,tone);
   const mask = g.createLinearGradient(0,590,0,H);
   mask.addColorStop(0,'#0000'); mask.addColorStop(.65,'#000e'); mask.addColorStop(1,BLACK);
   rect(g,0,590,W,H-590,mask);
   rect(g,0,686,W,H-686,BLACK);
   line(g,item.title,26,700,476,38,WHITE,true);
   if (item.year) line(g,item.year,26,754,476,22,YELLOW,true);
-  return {x:0,y:0,width:W,height:686};
+  return {bounds:{x:0,y:0,width:W,height:686},appliedTone};
 }
 
 function phraseCard(g, item, layout = defaultPhraseLayout) {
@@ -140,18 +168,19 @@ function phraseCard(g, item, layout = defaultPhraseLayout) {
   line(g, item.by || '英语短语', x, 22, width, 23, WHITE, true);
   block(g, item.title, x, 60, width, 101, 65, WHITE, true);
   const sections = (item.details || []).map((value, i) => ({
-    value, label: item.labels?.[i] || '英文释义', weight: (value || '').split('\n').length,
+    value, label: item.labels?.[i] || '英文释义',
   })).filter(section => section.value);
-  const weights = sections.map(({ value, weight }) => Math.max(1, weight, Math.ceil(value.length / 68)));
+  const weights = sections.map(({value}) => {
+    g.font = '400 25px ' + family;
+    return Math.max(1, wrap(g, value, textWidth).length);
+  });
   const remaining = 542 - 65 * sections.length;
   const sum = weights.reduce((total, weight) => total + weight, 0);
   let y = 184;
   sections.forEach(({ value, label }, i) => {
     const height = 65 + Math.floor(remaining * weights[i] / sum);
     line(g, label, textX, y, textWidth, headingSize, BLACK, true);
-    const bounds = g.measureText(label);
-    const center = (bounds.actualBoundingBoxDescent - bounds.actualBoundingBoxAscent) / 2;
-    rect(g, x, Math.round(y + center - markerHeight / 2), markerWidth, markerHeight, i % 2 ? RED : BLUE);
+    rect(g, x, Math.round(y + (headingSize * 1.2 - markerHeight) / 2), markerWidth, markerHeight, i % 2 ? RED : BLUE);
     block(g, value, textX, y + bodyOffset, textWidth, height - bodyOffset - 7, label === '中文释义' ? 30 : 25);
     y += height;
   });
@@ -256,15 +285,15 @@ export function paint(canvas, kind, item, artwork, verses = [], tone = vivid, st
   g.textBaseline = 'top';
   g.textAlign = 'left';
   rect(g, 0, 0, W, H, WHITE);
-  let imageBounds, fits = true;
-  if (kind === 'music') ({ bounds: imageBounds, fits } = music(g, item, artwork, verses, tone, style, typography));
-  else if (kind === 'movie' || kind === 'series' || kind === 'manga') imageBounds = movie(g, item, artwork, tone);
+  let imageBounds, appliedTone, fits = true;
+  if (kind === 'music') ({ bounds: imageBounds, fits, appliedTone } = music(g, item, artwork, verses, tone, style, typography));
+  else if (kind === 'movie' || kind === 'series' || kind === 'manga') ({bounds:imageBounds,appliedTone}=movie(g, item, artwork, tone));
   else if (kind === 'english') phraseCard(g, item, typography?.phraseLayout);
   else if (item.rows) information(g, kind, item);
   else dictionary(g, kind, item);
   g.restore();
   finishGraphics(g,imageBounds);
-  return { fits, imageBounds };
+  return { fits, imageBounds, appliedTone };
 }
 
 export function paintPrompt(canvas) {

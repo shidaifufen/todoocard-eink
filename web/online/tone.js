@@ -1,3 +1,4 @@
+import {adaptive,adaptiveTone} from './adaptive-tone.js';
 const palette = [[0,0,0],[255,255,255],[255,255,0],[255,0,0],[0,0,255],[0,255,0]];
 export const neutral = { brightness: 100, contrast: 100, saturation: 100, shadows: 0, snap: 0 };
 export const vivid = { ...neutral, brightness: 107, contrast: 120, saturation: 130, snap: 40 };
@@ -73,9 +74,10 @@ export function analyzeCover(artwork) {
 }
 
 export function tuneImage(context, x, y, width, height, settings) {
-  const { brightness, contrast, saturation, shadows = 0, snap, hue = 0, exposure = 0,
-    gamma = 1, sharpness = 0 } = settings;
   const image = context.getImageData(x,y,width,height);
+  const applied = settings.adaptive ? adaptiveTone(image) : settings;
+  const { brightness, contrast, saturation, shadows = 0, snap, hue = 0, exposure = 0,
+    gamma = 1, sharpness = 0 } = applied;
   const pixels = image.data;
   const clamp = v => Math.max(0, Math.min(255,v));
   const gain = contrast / 100;
@@ -133,6 +135,7 @@ export function tuneImage(context, x, y, width, height, settings) {
     pixels[i] = ink?.[0] ?? r; pixels[i+1] = ink?.[1] ?? g; pixels[i+2] = ink?.[2] ?? b;
   }
   context.putImageData(image,x,y);
+  return applied;
 }
 
 export function finishGraphics(context, artwork) {
@@ -155,7 +158,7 @@ export function finishGraphics(context, artwork) {
 
 export function mountTone(host, initial, onChange, choices = [['原色', neutral], ['鲜明', vivid], ['净色', {...vivid, snap: 75}]]) {
   let value = { ...neutral, ...initial };
-  host.innerHTML = '<summary>图片调色</summary><div class="tone-presets"></div><div class="tone-sliders"></div>';
+  host.innerHTML = '<summary>图片调色</summary><div class="tone-presets"></div><small class="tone-hint"></small><div class="tone-sliders"></div>';
   const presets = host.querySelector('.tone-presets');
   const controls = host.querySelector('.tone-sliders');
   const sliders = {};
@@ -165,9 +168,10 @@ export function mountTone(host, initial, onChange, choices = [['原色', neutral
       input.value = value[key];
       output.textContent = value[key] + (key === 'snap' ? '' : '%');
     }
+    host.querySelector('.tone-hint').textContent = value.adaptive ? '自适应 · '+(value.reason||'按当前图片分析')+'；滑动参数可手动微调' : '';
     if (notify) onChange(value);
   }
-  for (const [label, preset] of choices) {
+  for (const [label, preset] of [['自适应',adaptive],...choices.filter(([label])=>label!=='自适应')]) {
     const button = document.createElement('button');
     button.type = 'button'; button.textContent = label;
     button.onclick = () => update(preset);
@@ -186,7 +190,7 @@ export function mountTone(host, initial, onChange, choices = [['原色', neutral
     input.setAttribute('aria-label',label);
     input.value = value[key];
     output.textContent = value[key] + (key === 'snap' ? '' : '%');
-    input.oninput = () => update({...value,[key]:Number(input.value)});
+    input.oninput = () => update({...value,adaptive:false,[key]:Number(input.value)});
     row.append(output,input);
     controls.append(row);
     sliders[key] = {input, output};

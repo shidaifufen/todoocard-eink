@@ -50,7 +50,7 @@ jobs:
           $archive = [IO.Compression.ZipFile]::OpenRead($file.FullName)
           try {
             $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\','/') })
-            foreach ($required in @('web/online/providers.js','web/online/provider-catalog.json')) {
+            foreach ($required in @('web/online/providers.js','web/online/provider-catalog.json','web/online/adaptive-tone.js')) {
               if (-not ($names | Where-Object { $_.EndsWith($required) })) { throw "Missing $required" }
             }
           } finally { $archive.Dispose() }

@@ -881,7 +881,7 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                             }
                         },
                         onlineSaving = onlineSaving,
-                        photoEdit = edit, onPhotoEdit = { edit = it },
+                        photoPath = photoPath, photoEdit = edit, onPhotoEdit = { edit = it },
 
                         onSourceMode = { online ->
                             historyEditing = false
