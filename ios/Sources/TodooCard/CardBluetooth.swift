@@ -31,6 +31,7 @@ final class CardBluetooth:NSObject,ObservableObject {
     private let batteryService=CBUUID(string:"180F"),batteryLevel=CBUUID(string:"2A19")
 
     override init(){super.init();central=CBCentralManager(delegate:self,queue:.main)}
+    func showStatus(_ message: String) { state = message }
     func scan(){
         peripherals=[];state="正在查找土豆片…"
         guard central.state == .poweredOn else{state="请在系统设置中打开蓝牙";return}

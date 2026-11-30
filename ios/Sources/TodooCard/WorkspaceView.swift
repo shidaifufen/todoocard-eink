@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import TodooCardCore
 
 struct WorkspaceView: View {
     @EnvironmentObject private var bluetooth: CardBluetooth
@@ -46,7 +47,7 @@ struct WorkspaceView: View {
                     Task {
                         do {
                             try await bluetooth.send(currentCardImage)
-                        } catch { bluetooth.state = "推送失败：\(error.localizedDescription)" }
+                        } catch { bluetooth.showStatus("推送失败：\(error.localizedDescription)") }
                     }
                 } label: {
                     HStack { Image(systemName: "dot.radiowaves.left.and.right"); Text(bluetooth.isSending ? "正在推送…" : "推送到土豆片") }
@@ -116,7 +117,7 @@ struct WorkspaceView: View {
                     showingDevices = false
                     Task {
                         do { try await bluetooth.connect(peripheral) }
-                        catch { bluetooth.state = "连接失败：\(error.localizedDescription)" }
+                        catch { bluetooth.showStatus("连接失败：\(error.localizedDescription)") }
                     }
                 } label: {
                     VStack(alignment: .leading, spacing: 4) {
