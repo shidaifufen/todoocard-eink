@@ -2,6 +2,7 @@ import Foundation
 import SwiftUI
 import UIKit
 import UserNotifications
+import TodooCardCore
 
 enum CardKind: String, CaseIterable, Codable, Identifiable {
     case summary = "每日总结", quote = "每日一句", poem = "每日诗词", weather = "天气看板"
