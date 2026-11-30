@@ -64,7 +64,7 @@ struct WorkspaceView: View {
                         preview(card)
                         HStack(spacing: 10) {
                             Button { tab = .library } label: { Label("编辑", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity).padding(13).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14)) }
-                            if [.quote, .poem, .weather, .history, .english, .holiday].contains(card.kind) {
+                            if [.quote, .poem, .weather, .history, .english, .holiday].contains(card.kind) || !card.feeds.isEmpty {
                                 Button { Task { await model.refreshSelected() } } label: { Label(model.loading ? "获取中" : "刷新", systemImage: "arrow.clockwise").frame(maxWidth: .infinity).padding(13).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14)) }.disabled(model.loading)
                             } else if [.music, .movie, .series, .manga].contains(card.kind) {
                                 Button { mediaQuery = card.title; showMediaSearch = true } label: { Label("搜索", systemImage: "magnifyingglass").frame(maxWidth: .infinity).padding(13).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14)) }
@@ -147,6 +147,11 @@ struct WorkspaceView: View {
                         if ![CardKind.photo, .movie, .series, .manga].contains(card.kind) { TextEditor(text: binding(\.body)).frame(minHeight: 140) }
                         if card.kind == .music && !card.body.isEmpty { Button("从歌词中选一句") { showLyricsPicker = true } }
                         if [CardKind.quote, .poem].contains(card.kind) { TextField("署名 / 作者", text: binding(\.attribution)) }
+                        if !card.fieldValues.isEmpty {
+                            ForEach(card.fieldValues.keys.sorted(), id: \.self) { key in
+                                TextField(card.fieldLabels[key] ?? key, text: fieldBinding(key))
+                            }
+                        }
                         if [.music, .movie, .series, .manga].contains(card.kind) { Button("搜索\(card.kind.rawValue)") { mediaQuery = card.title; showMediaSearch = true } }
                     }
                     if card.kind == .photo || [.music, .movie, .series, .manga].contains(card.kind) {
@@ -312,6 +317,9 @@ struct WorkspaceView: View {
     }
     private func binding(_ keyPath: WritableKeyPath<CardRecord, String>) -> Binding<String> {
         Binding(get: { model.selected.map { $0[keyPath: keyPath] } ?? "" }, set: { value in model.updateSelected { $0[keyPath: keyPath] = value } })
+    }
+    private func fieldBinding(_ key: String) -> Binding<String> {
+        Binding(get: { model.selected?.fieldValues[key] ?? "" }, set: { value in model.updateSelected { $0.fieldValues[key] = value } })
     }
     private func adjustmentSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
         VStack(alignment: .leading) { HStack { Text(title); Spacer(); Text(value.wrappedValue.formatted(.number.precision(.fractionLength(2)))).foregroundStyle(.secondary) }; Slider(value: value, in: range) }

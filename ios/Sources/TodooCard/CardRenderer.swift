@@ -80,6 +80,10 @@ enum CardRenderer {
             weatherBars(card.body, context: c)
             text(card.attribution, at: CGPoint(x: 32, y: 730), size: 15, color: .darkGray)
         case .history, .holiday, .english, .custom:
+            if card.kind == .custom, !card.layoutNodes.isEmpty {
+                drawCustomLayout(card, context: c)
+                break
+            }
             c.setFillColor(accent.cgColor); c.fill(CGRect(x: 0, y: 0, width: size.width, height: 125))
             text(card.kind.rawValue, at: CGPoint(x: 32, y: 24), size: 25, color: .white)
             paragraph(card.title, in: CGRect(x: 32, y: 66, width: 466, height: 54), size: 27, color: .white, bold: true)
@@ -96,6 +100,41 @@ enum CardRenderer {
         case .music, .movie, .series, .manga, .photo: break
         }
         c.setFillColor(accent.cgColor); c.fill(CGRect(x: 30, y: 766, width: 468, height: 3))
+    }
+
+    private static func drawCustomLayout(_ card: CardRecord, context c: CGContext) {
+        for node in card.layoutNodes {
+            let rect = CGRect(x: CGFloat(node.x), y: CGFloat(node.y), width: CGFloat(node.width), height: CGFloat(node.height))
+            switch node.type {
+            case "rect", "roundRect":
+                let color = paletteColor(node.fill)
+                c.setFillColor(color.cgColor)
+                if node.type == "roundRect" { c.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 12).cgPath); c.fillPath() }
+                else { c.fill(rect) }
+            case "line":
+                c.setStrokeColor(paletteColor(node.color).cgColor); c.setLineWidth(max(1, CGFloat(node.textSize / 8)))
+                c.move(to: CGPoint(x: rect.minX, y: rect.minY)); c.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY)); c.strokePath()
+            case "text":
+                var value = node.text
+                for (key, replacement) in card.fieldValues { value = value.replacingOccurrences(of: "{{\(key)}}", with: replacement) }
+                let paragraph = NSMutableParagraphStyle()
+                paragraph.lineSpacing = 3
+                paragraph.alignment = node.align == "center" ? .center : node.align == "right" ? .right : .left
+                let font = node.bold ? UIFont.boldSystemFont(ofSize: CGFloat(node.textSize)) : UIFont.systemFont(ofSize: CGFloat(node.textSize))
+                (value as NSString).draw(in: rect, withAttributes: [.font: font, .foregroundColor: paletteColor(node.color), .paragraphStyle: paragraph])
+            default: continue
+            }
+        }
+    }
+    private static func paletteColor(_ name: String) -> UIColor {
+        switch name.lowercased() {
+        case "white", "#ffffff": .white
+        case "yellow", "#ffff00": .yellow
+        case "red", "#ff0000": .red
+        case "blue", "#0000ff": .blue
+        case "green", "#00ff00": .green
+        default: .black
+        }
     }
 
     private static func weatherBars(_ body: String, context c: CGContext) {

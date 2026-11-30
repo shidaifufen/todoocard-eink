@@ -39,6 +39,10 @@ struct CardRecord: Identifiable, Codable, Equatable {
     var attribution: String = ""
     var imagePath: String?
     var providerID: String?
+    var fieldValues: [String: String] = [:]
+    var fieldLabels: [String: String] = [:]
+    var feeds: [BoardFeed] = []
+    var layoutNodes: [BoardTemplateElement] = []
     var updatedAt: Date = .now
     var isCloud: Bool = false
 
@@ -57,6 +61,39 @@ struct CardRecord: Identifiable, Codable, Equatable {
         case .photo: CardRecord(kind: kind, title: "照片")
         case .custom: CardRecord(kind: kind, title: "自定义卡片", body: "编辑你的卡片内容")
         }
+    }
+}
+
+struct BoardFeed: Codable, Equatable {
+    var name: String
+    var url: String
+    var bindings: [String: String]
+    var ttlMinutes: Int = 5
+}
+
+struct BoardTemplateElement: Codable, Equatable, Identifiable {
+    var id: UUID = UUID()
+    var type: String
+    var x: Double = 0
+    var y: Double = 0
+    var width: Double = 0
+    var height: Double = 0
+    var text: String = ""
+    var fill: String = ""
+    var color: String = "black"
+    var textSize: Double = 24
+    var bold: Bool = false
+    var align: String = "left"
+
+    static func parse(_ object: [String: Any]) -> BoardTemplateElement? {
+        guard let type = object["type"] as? String else { return nil }
+        return BoardTemplateElement(
+            type: type, x: object["x"] as? Double ?? 0, y: object["y"] as? Double ?? 0,
+            width: object["width"] as? Double ?? 0, height: object["height"] as? Double ?? 0,
+            text: object["text"] as? String ?? "", fill: object["fill"] as? String ?? "",
+            color: object["color"] as? String ?? "black", textSize: object["textSize"] as? Double ?? 24,
+            bold: object["bold"] as? Bool ?? false, align: object["align"] as? String ?? "left"
+        )
     }
 }
 
@@ -187,11 +224,13 @@ final class AppModel: ObservableObject {
     func savePush(_ entry: PushEntry) { history.append(entry); history = Array(history.suffix(300)) }
     func refreshSelected() async {
         guard let card = selected else { return }
-        guard [.quote, .poem, .weather, .history, .english, .music, .movie, .series, .manga, .holiday].contains(card.kind) else { message = "此卡片无需联网刷新"; return }
+        guard [.quote, .poem, .weather, .history, .english, .music, .movie, .series, .manga, .holiday].contains(card.kind) || !card.feeds.isEmpty else { message = "此卡片无需联网刷新"; return }
         loading = true; message = "正在获取\(card.kind.rawValue)…"
         defer { loading = false }
         do {
-            let result = try await ContentClient.shared.refresh(card, preferred: preferredProviders[providerKey(card.kind)] ?? "auto")
+            let result = try await (card.feeds.isEmpty
+                ? ContentClient.shared.refresh(card, preferred: preferredProviders[providerKey(card.kind)] ?? "auto")
+                : ContentClient.shared.refreshBoard(card))
             updateSelected { $0 = result }
             message = "已更新 · \(result.attribution.isEmpty ? result.subtitle : result.attribution)"
         } catch { message = "获取失败，保留当前内容：\(error.localizedDescription)" }
@@ -205,18 +244,62 @@ final class AppModel: ObservableObject {
             let url = try CloudBoardURL.resolve(input)
             var request = URLRequest(url: url); request.timeoutInterval = 15
             let (data, _) = try await URLSession.shared.data(for: request)
-            let source: CardRecord
-            if let decoded = try? JSONDecoder().decode(CardRecord.self, from: data) { source = decoded }
+            guard data.count <= 512 * 1024 else { throw TransferError.invalidPayload }
+            let imported: [CardRecord]
+            if let decoded = try? JSONDecoder().decode(CardRecord.self, from: data) { imported = [decoded] }
             else {
                 let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
-                let title = object["name"] as? String ?? object["title"] as? String ?? object["label"] as? String ?? "云端看板"
-                let subtitle = object["description"] as? String ?? object["subtitle"] as? String ?? ""
-                let text = Self.collectText(object).prefix(16).joined(separator: "\n")
-                source = CardRecord(kind: .custom, title: title, subtitle: subtitle, body: text.isEmpty ? "已导入布局配置，可在编辑区补充卡片内容。" : text)
+                imported = Self.decodeBoardConfig(object)
             }
-            var imported = source; imported.id = UUID(); imported.isCloud = true
-            cards.append(imported); selectedID = imported.id; message = "已导入云端看板"
+            guard !imported.isEmpty else { throw TransferError.invalidPayload }
+            var firstID: UUID?
+            for source in imported {
+                var card = source; card.id = UUID(); card.isCloud = true
+                if firstID == nil { firstID = card.id }
+                cards.append(card)
+            }
+            selectedID = firstID; message = "已导入 \(imported.count) 张云端看板"
         } catch { message = "导入失败：\(error.localizedDescription)" }
+    }
+    private static func decodeBoardConfig(_ object: [String: Any]) -> [CardRecord] {
+        let rootName = object["name"] as? String ?? object["title"] as? String ?? object["label"] as? String ?? "云端看板"
+        let rawFields = object["fields"] as? [String: Any] ?? [:]
+        var values: [String: String] = [:], labels: [String: String] = [:]
+        for (key, value) in rawFields {
+            let field = value as? [String: Any] ?? [:]
+            let fallback = field["default"].map { String(describing: $0) } ?? ""
+            values[key] = fallback; labels[key] = field["label"] as? String ?? key
+        }
+        let feeds = (object["feeds"] as? [[String: Any]] ?? []).compactMap { row -> BoardFeed? in
+            guard let url = row["url"] as? String, let scheme = URLComponents(string: url)?.scheme?.lowercased(), scheme == "https" else { return nil }
+            var bindings: [String: String] = [:]
+            for (key, value) in row["bindings"] as? [String: Any] ?? [:] { if let path = value as? String { bindings[key] = path } }
+            return BoardFeed(name: row["name"] as? String ?? "在线数据", url: url, bindings: bindings, ttlMinutes: row["ttlMinutes"] as? Int ?? 5)
+        }
+        let templates = object["templates"] as? [String: Any]
+        if let templates {
+            return templates.keys.sorted().compactMap { key in
+                let template = templates[key] as? [String: Any] ?? [:]
+                let name = template["name"] as? String ?? rootName
+                return makeConfiguredCard(name: name, config: template, fields: values, labels: labels, feeds: feeds)
+            }
+        }
+        if let template = object["template"] as? [String: Any] {
+            return [makeConfiguredCard(name: template["name"] as? String ?? rootName, config: template, fields: values, labels: labels, feeds: feeds)]
+        }
+        let title = rootName
+        let subtitle = object["description"] as? String ?? object["subtitle"] as? String ?? ""
+        let text = collectText(object).prefix(16).joined(separator: "\n")
+        return [CardRecord(kind: .custom, title: title, subtitle: subtitle, body: text.isEmpty ? "已导入布局配置，可在编辑区补充卡片内容。" : text, fieldValues: values, fieldLabels: labels, feeds: feeds)]
+    }
+    private static func makeConfiguredCard(name: String, config: [String: Any], fields: [String: String], labels: [String: String], feeds: [BoardFeed]) -> CardRecord {
+        let nodes = (config["nodes"] as? [[String: Any]] ?? []).compactMap(BoardTemplateElement.parse)
+        if let builtin = (config["nodes"] as? [[String: Any]])?.first(where: { $0["type"] as? String == "builtin" })?["kind"] as? String {
+            let map: [String: CardKind] = ["summary": .summary, "quote": .quote, "todo": .todo, "poem": .poem, "countdown": .holiday, "weather": .weather, "history": .history]
+            if let kind = map[builtin] { var card = CardRecord.starter(kind); card.title = name; return card }
+        }
+        let initialText = nodes.filter { $0.type == "text" }.map(\.text).joined(separator: "\n")
+        return CardRecord(kind: .custom, title: name, subtitle: feeds.first?.name ?? "自定义版式", body: initialText, fieldValues: fields, fieldLabels: labels, feeds: feeds, layoutNodes: nodes)
     }
     private static func collectText(_ value: Any, into output: inout [String], depth: Int = 0) {
         guard depth < 8, output.count < 32 else { return }
@@ -356,6 +439,56 @@ private struct Persisted: Codable {
     var cards: [CardRecord]; var history: [PushEntry]; var plans: [PushPlan]; var providers: [String: String]; var widgetKinds: Set<CardKind>
     var defaultKind: CardKind; var brightness: Double; var contrast: Double; var saturation: Double; var speckleSnap: Double
     var photoZoom: Double = 1; var photoPanX: Double = 0; var photoPanY: Double = 0
+}
+
+private extension Persisted {
+    enum CodingKeys: String, CodingKey { case cards, history, plans, providers, widgetKinds, defaultKind, brightness, contrast, saturation, speckleSnap, photoZoom, photoPanX, photoPanY }
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        cards = try box.decodeIfPresent([CardRecord].self, forKey: .cards) ?? []
+        history = try box.decodeIfPresent([PushEntry].self, forKey: .history) ?? []
+        plans = try box.decodeIfPresent([PushPlan].self, forKey: .plans) ?? []
+        providers = try box.decodeIfPresent([String: String].self, forKey: .providers) ?? [:]
+        widgetKinds = try box.decodeIfPresent(Set<CardKind>.self, forKey: .widgetKinds) ?? [.quote, .poem, .weather, .photo, .movie]
+        defaultKind = try box.decodeIfPresent(CardKind.self, forKey: .defaultKind) ?? .quote
+        brightness = try box.decodeIfPresent(Double.self, forKey: .brightness) ?? 0
+        contrast = try box.decodeIfPresent(Double.self, forKey: .contrast) ?? 1
+        saturation = try box.decodeIfPresent(Double.self, forKey: .saturation) ?? 1
+        speckleSnap = try box.decodeIfPresent(Double.self, forKey: .speckleSnap) ?? 0.35
+        photoZoom = try box.decodeIfPresent(Double.self, forKey: .photoZoom) ?? 1
+        photoPanX = try box.decodeIfPresent(Double.self, forKey: .photoPanX) ?? 0
+        photoPanY = try box.decodeIfPresent(Double.self, forKey: .photoPanY) ?? 0
+    }
+}
+
+private extension CardRecord {
+    enum CodingKeys: String, CodingKey { case id, kind, title, subtitle, body, attribution, imagePath, providerID, fieldValues, fieldLabels, feeds, layoutNodes, updatedAt, isCloud }
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        id = try box.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try box.decode(CardKind.self, forKey: .kind)
+        title = try box.decode(String.self, forKey: .title)
+        subtitle = try box.decodeIfPresent(String.self, forKey: .subtitle) ?? ""
+        body = try box.decodeIfPresent(String.self, forKey: .body) ?? ""
+        attribution = try box.decodeIfPresent(String.self, forKey: .attribution) ?? ""
+        imagePath = try box.decodeIfPresent(String.self, forKey: .imagePath)
+        providerID = try box.decodeIfPresent(String.self, forKey: .providerID)
+        fieldValues = try box.decodeIfPresent([String: String].self, forKey: .fieldValues) ?? [:]
+        fieldLabels = try box.decodeIfPresent([String: String].self, forKey: .fieldLabels) ?? [:]
+        feeds = try box.decodeIfPresent([BoardFeed].self, forKey: .feeds) ?? []
+        layoutNodes = try box.decodeIfPresent([BoardTemplateElement].self, forKey: .layoutNodes) ?? []
+        updatedAt = try box.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .now
+        isCloud = try box.decodeIfPresent(Bool.self, forKey: .isCloud) ?? false
+    }
+    func encode(to encoder: Encoder) throws {
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encode(id, forKey: .id); try box.encode(kind, forKey: .kind); try box.encode(title, forKey: .title)
+        try box.encode(subtitle, forKey: .subtitle); try box.encode(body, forKey: .body); try box.encode(attribution, forKey: .attribution)
+        try box.encodeIfPresent(imagePath, forKey: .imagePath); try box.encodeIfPresent(providerID, forKey: .providerID)
+        try box.encode(fieldValues, forKey: .fieldValues); try box.encode(fieldLabels, forKey: .fieldLabels)
+        try box.encode(feeds, forKey: .feeds); try box.encode(layoutNodes, forKey: .layoutNodes)
+        try box.encode(updatedAt, forKey: .updatedAt); try box.encode(isCloud, forKey: .isCloud)
+    }
 }
 
 enum CloudBoardURL {

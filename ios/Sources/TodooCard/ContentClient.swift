@@ -29,6 +29,39 @@ struct ContentClient {
         default: throw TransferError.invalidPayload
         }
     }
+    func refreshBoard(_ card: CardRecord) async throws -> CardRecord {
+        guard !card.feeds.isEmpty else { throw TransferError.invalidPayload }
+        var fields = card.fieldValues
+        for feed in card.feeds {
+            guard let url = URL(string: feed.url), url.scheme == "https",
+                  let host = url.host, !host.hasSuffix(".local"), host != "localhost" else { continue }
+            var request = URLRequest(url: url); request.timeoutInterval = 6
+            let (bytes, response) = try await session.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200, bytes.count <= 512 * 1024 else { continue }
+            let payload = try JSONSerialization.jsonObject(with: bytes)
+            for (field, path) in feed.bindings {
+                if let value = Self.value(at: path, in: payload) { fields[field] = Self.string(value) }
+            }
+        }
+        var updated = card; updated.fieldValues = fields
+        updated.body = updated.layoutNodes.filter { $0.type == "text" }.map(\.text).joined(separator: "\n")
+        updated.updatedAt = .now
+        return updated
+    }
+    private static func value(at path: String, in object: Any) -> Any? {
+        var current: Any = object
+        for component in path.split(separator: ".") {
+            if let dictionary = current as? [String: Any], let next = dictionary[String(component)] { current = next }
+            else if let array = current as? [Any], let index = Int(component), array.indices.contains(index) { current = array[index] }
+            else { return nil }
+        }
+        return current
+    }
+    private static func string(_ value: Any) -> String {
+        if let text = value as? String { return text }
+        if JSONSerialization.isValidJSONObject(value), let data = try? JSONSerialization.data(withJSONObject: value), let text = String(data: data, encoding: .utf8) { return text }
+        return String(describing: value)
+    }
 
     func searchMedia(kind: CardKind, query: String, preferred: String = "auto") async throws -> [CardRecord] {
         let sources = kind == .music
