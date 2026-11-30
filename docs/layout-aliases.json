@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "aliases": {
+    "layouts/daily-brief.json": "layouts/scenes/online-daily-brief.json",
+    "layouts/scenes/commute-forecast.json": "layouts/scenes/online-commute-forecast.json",
+    "layouts/scenes/air-sun-dashboard.json": "layouts/scenes/online-air-sun-dashboard.json",
+    "layouts/scenes/day-night.json": "layouts/scenes/online-day-night.json",
+    "layouts/weather-field.json": "layouts/scenes/online-weather-field.json",
+    "layouts/weather-tiles.json": "layouts/scenes/online-weather-tiles.json",
+    "layouts/scenes/desk-agenda.json": "layouts/scenes/online-desk-agenda.json",
+    "layouts/quote-weather.json": "layouts/scenes/online-quote-weather.json",
+    "layouts/scenes/minimal-quote.json": "layouts/scenes/online-minimal-quote.json",
+    "layouts/scenes/reading-clipping.json": "layouts/scenes/online-reading-clipping.json",
+    "layouts/scenes/lyric-poster.json": "layouts/scenes/online-lyric-poster.json",
+    "layouts/scenes/letter-note.json": "layouts/scenes/online-letter-note.json",
+    "layouts/scenes/poetry-folio.json": "layouts/scenes/online-poetry-folio.json",
+    "layouts/scenes/ink-poem.json": "layouts/scenes/online-ink-poem.json",
+    "layouts/weather-blue.json": {
+      "weather": "layouts/scenes/online-weather-blue-weather.json",
+      "weather2": "layouts/scenes/online-weather-blue-weather2.json"
+    },
+    "layouts/scenes/history-note.json": "layouts/scenes/online-history-note.json"
+  }
+}

@@ -11,6 +11,8 @@ import layout_pack
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("files", nargs="+", type=Path)
 args = parser.parse_args()
+# Alias files remain valid import links after catalog deduplication.
+subprocess.run([sys.executable, str(Path(__file__).with_name("sync-layout-aliases.py"))], check=True)
 errors = 0
 for path in args.files:
     try:
