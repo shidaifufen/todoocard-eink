@@ -423,8 +423,6 @@ internal fun PhotoPresetSettings() {
         } else {
         PhotoToneAdjustments(tone, ::update, showPresets = false)
         Adjustment("色相", tone.hue, -180f..180f, { update(tone.copy(hue = it)) }, "%+.0f°")
-        Adjustment("杂色吸附", tone.snapThreshold.toFloat(), 0f..100f,
-            { update(tone.copy(snapThreshold = it.toInt())) }, "%.0f")
         }
     }
 }
