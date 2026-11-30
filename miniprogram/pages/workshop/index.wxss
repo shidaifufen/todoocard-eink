@@ -99,6 +99,9 @@ button.dot {flex:0 0 44rpx; width:44rpx; height:44rpx; min-height:0; padding:0; 
 
 .drawer .section-head .title{flex:1;white-space:nowrap;font-size:40rpx;margin-bottom:0;}
 .drawer .section-head{margin:8rpx 0 14rpx;}
+.drawer > .row,.drawer > .section-head,.drawer > .drawer-search{flex-shrink:0;}
+.drawer .drawer-list{margin-top:18rpx;}
+.drawer .row{margin-bottom:0;}
 .section-head > button.text-button{flex:0 0 auto;width:auto;margin:0;}
 .drawer button.result,.modal button.result{width:100%;margin:0;}
 .modal button.result{justify-content:flex-start;}

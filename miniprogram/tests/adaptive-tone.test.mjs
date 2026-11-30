@@ -1,0 +1,99 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {adaptive,adaptiveTone} from '../shared/adaptive-tone.js';
+import {tuneImage,vivid} from '../shared/tone.js';
+import {imageTone,withoutGeneration,load,cards} from '../lib/store.js';
+import {fetchArtwork} from '../lib/content.js';
+
+function image(width,height,pixel) {
+  const data=new Uint8ClampedArray(width*height*4);
+  for(let y=0;y<height;y++)for(let x=0;x<width;x++)data.set([...pixel(x,y),255],(y*width+x)*4);
+  return {data,width,height};
+}
+function apply(input,tone) {
+  const output={...input,data:input.data.slice()};
+  const applied=tuneImage({getImageData:()=>output,putImageData(){}},0,0,input.width,input.height,tone);
+  return {output,applied};
+}
+const mean=data=>data.reduce((sum,n,i)=>sum+(i%4!==3?n:0),0)/(data.length/4*3);
+
+test('Adaptive analyzes a dark photo, lifts shadows and leaves the original pixels untouched',()=>{
+  const dark=image(128,96,(x,y)=>[15+x*.7,12+y*.7,9+x*.45]),before=dark.data.slice();
+  const tone=adaptiveTone(dark);
+  assert.ok(tone.shadows>=20);assert.ok(tone.brightness>100);
+  assert.ok(mean(apply(dark,adaptive).output.data)>mean(dark.data));
+  assert.deepEqual(dark.data,before);
+});
+
+test('Bright photos get a conservative exposure instead of the fixed vivid boost',()=>{
+  const bright=image(128,96,(x,y)=>[175+x*.6,172+y*.7,165+x*.65]);
+  const tone=adaptiveTone(bright);
+  assert.ok(tone.brightness<=100);assert.equal(tone.shadows,0);
+  const clipped=data=>data.reduce((n,v,i)=>n+(i%4!==3&&v===255?1:0),0);
+  assert.ok(clipped(apply(bright,adaptive).output.data)<clipped(apply(bright,vivid).output.data));
+});
+
+test('Flat white-backed graphics get clean-color snapping without gray-to-color saturation',()=>{
+  const graphic=image(96,96,(x,y)=>x<80&&y<80?[250,250,250]:[12,12,12]);
+  const tone=adaptiveTone(graphic);assert.equal(tone.reason,'净底图文');assert.equal(tone.snap,65);
+  assert.equal(tone.saturation,100);assert.equal(tone.shadows,0);
+});
+
+test('Grayscale, transparent, low-range and tiny images produce bounded finite controls',()=>{
+  for(const input of [image(128,128,(x)=>[x*2,x*2,x*2]),image(1,1,()=>[3,3,3]),
+    image(64,64,(x,y)=>[110+x%5,120+y%5,125]),{width:1,height:1,data:new Uint8ClampedArray(4)}]) {
+    const tone=adaptiveTone(input);
+    for(const key of ['brightness','contrast','saturation','shadows','snap'])assert.ok(Number.isFinite(tone[key]));
+    assert.ok(tone.brightness>=98&&tone.brightness<=113);assert.ok(tone.contrast<=126);
+  }
+  assert.equal(adaptiveTone(image(16,16,x=>[x*16,x*16,x*16])).saturation,100);
+});
+
+test('Re-rendering adaptive settings starts from the original and never compounds slider values',()=>{
+  const source=image(64,64,(x,y)=>[x*3,y*2,65]);
+  const first=apply(source,adaptive),second=apply(source,first.applied);
+  assert.deepEqual(first.output.data,second.output.data);
+  const manual=apply(source,{...first.applied,adaptive:false,brightness:98});
+  assert.equal(manual.applied.brightness,98);assert.notDeepEqual(first.output.data,manual.output.data);
+});
+
+test('Photo and online defaults independently select adaptive for scheduled and newly opened images',()=>{
+  const state={photoAdaptive:true,sceneAdaptive:false,photoPreset:'natural',scenePreset:'vivid',presets:{}};
+  assert.ok(imageTone(state).adaptive);assert.equal(imageTone(state,true).brightness,107);
+  state.sceneAdaptive=true;assert.ok(imageTone(state,true).adaptive);
+});
+
+test('Removing generation migrates old plans and credentials without deleting albums or send history',()=>{
+  const before={kind:'ai',ai:{key:'old-private'},artwork:{ai:{path:'old'},bing:{path:'wallpaper'}},
+    cardOrder:['ai','photo'],hiddenCards:['ai'],photos:[{path:'photo'}],
+    plans:[{id:'only',enabled:true,kinds:['ai']},{id:'mixed',enabled:true,kinds:['ai','photo']}],
+    history:[{kind:'ai',title:'旧图',path:'saved-image'}]};
+  const after=withoutGeneration(before);
+  assert.equal(after.ai,undefined);assert.equal(after.artwork.ai,undefined);assert.equal(after.kind,'summary');
+  assert.deepEqual(after.cardOrder,['photo']);assert.deepEqual(after.hiddenCards,[]);
+  assert.equal(after.plans[0].enabled,false);assert.deepEqual(after.plans[1].kinds,['photo']);
+  assert.deepEqual(after.photos,before.photos);assert.equal(after.history[0].path,'saved-image');
+  assert.equal(after.history[0].kind,'photo');assert.equal(before.ai.key,'old-private');
+  let saved;
+  globalThis.wx={getStorageSync:()=>before,setStorageSync:(key,value)=>saved=value};
+  load();assert.equal(saved.ai,undefined);assert.ok(!cards.some(c=>c.id==='ai'));
+});
+
+test('The shipped small-program client has no generation calls, AI configuration UI or hidden entry methods',async()=>{
+  await assert.rejects(fetchArtwork('ai'),/不支持/);
+  const [content,ui,page]=await Promise.all(['../lib/content.js','../pages/workshop/index.wxml','../pages/workshop/index.js'].map(p=>readFile(new URL(p,import.meta.url),'utf8')));
+  assert.ok(!/images\/generations|chat\/completions|api\.openai|api\.deepseek/.test(content));
+  assert.ok(!/AI 生图|aiInput|poemAnalysis|artworkInput/.test(ui+page));
+});
+
+let page;globalThis.Page=value=>page=value;await import('../pages/workshop/index.js');
+test('A manual slider exits adaptive and historical re-edit freezes the applied parameters',()=>{
+  let patch;
+  page.toneChange.call({data:{nav:'cards'},setData:p=>patch=p,redraw(){}},{detail:{value:112},currentTarget:{dataset:{id:'brightness'}}});
+  assert.equal(patch['tone.adaptive'],false);assert.equal(patch['tone.brightness'],112);
+  const result=page.historySource.call({data:{tone:adaptive},imageCard:()=>({path:'original'})},'photo',{
+    appliedTone:{...adaptive,brightness:108,contrast:116},scheduled:true,
+  });
+  assert.equal(result.tone.brightness,108);assert.equal(result.tone.adaptive,false);assert.equal(result.photo.path,'original');
+});

@@ -1,10 +1,11 @@
 import {neutral, vivid} from '../shared/tone.js';
+import {adaptive} from '../shared/adaptive-tone.js';
 
 export const cards = [
   ['summary','每日总结'], ['weather','天气看板'], ['weather2','色块天气'],
   ['quote','每日一句'], ['poem','每日诗词'], ['todo','待办清单'],
   ['calendar','月历'], ['progress','年度进度'], ['countdown','倒计时'],
-  ['custom','自定义'], ['photo','照片'], ['bing','必应壁纸'], ['ai','AI 生图'], ['online','在线场景'],
+  ['custom','自定义'], ['photo','照片'], ['bing','必应壁纸'], ['online','在线场景'],
 ].map(([id,name]) => ({id,name}));
 export const cardName = id => cards.find(card => card.id === id)?.name || ({'scene:music':'音乐封面','scene:movie':'电影海报','scene:series':'电视剧海报','scene:manga':'动漫／漫画封面','scene:english':'英语短语','scene:idiom':'成语词条','scene:rates':'汇率速览','scene:holidays':'假日倒数','scene:earthquake':'一周地震','scene:television':'剧集档案'})[id] || id;
 
@@ -26,26 +27,49 @@ export const feedKinds = ['summary','weather','weather2','quote','poem'];
 export const defaultLayoutLink = 'https://github.com/shidaifufen/todoocard-eink/blob/main/layouts/featured.json';
 export const newCrop = () => ({zoom:100,x:0,y:0});
 const defaults = {
-  providerPreferences:{},providerUsage:{},boards:[],hiddenCards:[],cardOrder:[],sceneShortcuts:[],boardValues:{},sceneCache:{},version:'1.2.2',
+  providerPreferences:{},providerUsage:{},boards:[],hiddenCards:[],cardOrder:[],sceneShortcuts:[],boardValues:{},sceneCache:{},version:'1.2.3',
   kind:'summary', city:'北京', quote:'长风破浪会有时，直挂云帆济沧海。', quoteBy:'李白《行路难》',
   poem:{title:'静夜思',author:'李白',dynasty:'唐',lines:['床前明月光，疑是地上霜。','举头望明月，低头思故乡。']},
   poemNote:'', custom:{title:'我的卡片',lines:[],qr:''}, todos:[], countdowns:[],
   scale:100, spacing:100, elementSpacing:100, textSnap:45, online:true, lookupCity:true, presets:{},
-  photoPreset:'natural', scenePreset:'vivid', captionSize:100, caption:true,
+  photoPreset:'natural', scenePreset:'vivid', photoAdaptive:false,sceneAdaptive:false,captionSize:100, caption:true,
   photoId:'', photos:[], plans:[], history:[], layouts:[], layout:null,
   layoutLink:defaultLayoutLink, autoLayout:true,
-  device:null, ai:{endpoint:'https://api.deepseek.com/v1',model:'deepseek-chat',key:'',
-    imageEndpoint:'https://api.openai.com/v1',imageModel:'gpt-image-1',imageKey:''},
+  device:null,
 };
 
 const storageKey = 'todoo-mini-state-v1';
 export function load() {
-  try { return {...defaults, ...wx.getStorageSync(storageKey)}; }
+  try {
+    const original=wx.getStorageSync(storageKey)||{};
+    const state=withoutGeneration({...defaults,...original});
+    if (JSON.stringify(original)!==JSON.stringify(state)) save(state);
+    return state;
+  }
   catch { return {...defaults}; }
+}
+export function withoutGeneration(original) {
+  const state={...original};
+  delete state.ai;
+  const artwork={...state.artwork};
+  delete artwork.ai;
+  state.artwork=artwork;
+  if (state.kind==='ai') state.kind='summary';
+  for(const key of ['cardOrder','hiddenCards'])state[key]=(state[key]||[]).filter(id=>id!=='ai');
+  state.plans=(state.plans||[]).map(plan=>{
+    if(!plan.kinds?.includes('ai'))return plan;
+    const kinds=plan.kinds.filter(id=>id!=='ai');
+    return {...plan,kinds,enabled:!!kinds.length&&plan.enabled};
+  });
+  state.history=(state.history||[]).map(item=>item.kind==='ai'?{...item,kind:'photo',title:'照片'}:item);
+  return state;
 }
 export function save(state) { wx.setStorageSync(storageKey,state); }
 export function presetTone(state, id) {
   return {...(presets.find(preset => preset.id === id) || presets[0]).tone, ...state.presets[id]};
+}
+export function imageTone(state, scene=false) {
+  return state[scene?'sceneAdaptive':'photoAdaptive'] ? {...adaptive} : presetTone(state,state[scene?'scenePreset':'photoPreset']);
 }
 
 const pad = value => String(value).padStart(2,'0');

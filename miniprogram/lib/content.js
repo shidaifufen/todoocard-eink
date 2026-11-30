@@ -1,5 +1,5 @@
 import {preferredFor} from '../shared/providers.js';
-import {cloudContent,call,publicImage,publicRequest,request} from '../shared/miniplatform.js';
+import {cloudContent,publicImage,publicRequest} from '../shared/miniplatform.js';
 import {rememberFile} from './images.js';
 
 export async function refreshContent(kind, state, {strict=false}={}) {
@@ -24,50 +24,13 @@ async function weather(state) {
   return cloudContent('weather',{city:state.city.trim(),place:state.weather?.place,provider:preferredFor(state,'weather')});
 }
 
-export async function analysis(state) {
-  const {endpoint, model, key} = state.ai;
-  if (!endpoint || !model || !key) throw new Error('请在设置里填写文本接口、模型和密钥');
-  const {poem} = state;
-  const reply = await request(endpoint.replace(/\/+$/, '') + '/chat/completions', {
-    method: 'POST', header: {'Content-Type': 'application/json', Authorization: 'Bearer ' + key},
-    data: {model, max_tokens: 350, messages: [{role: 'user',
-      content: '为《' + poem.title + '》写 70 至 110 字中文赏析，不编造背景。诗句：' + poem.lines.join(' / ')}]},
-    timeout: 25000,
+export async function fetchArtwork(kind) {
+  if (kind !== 'bing') throw new Error('不支持的图片来源');
+  const reply = await publicRequest('https://www.bing.com/HPImageArchive.aspx', {
+    data:{format:'js',idx:0,n:1,mkt:'zh-CN'},
   });
-  const note = reply.choices?.[0]?.message?.content?.trim();
-  if (!note) throw new Error('接口没有返回赏析');
-  return note.slice(0, 400);
-}
-
-export async function fetchArtwork(kind, state, prompt) {
-  if (kind === 'bing') {
-    const reply = await publicRequest('https://www.bing.com/HPImageArchive.aspx', {
-      data:{format:'js',idx:0,n:1,mkt:'zh-CN'},
-    });
-    const picture = reply.images?.[0];
-    if (!picture?.url?.startsWith('/th?')) throw new Error('壁纸接口没有返回图片');
-    const path = await publicImage('https://www.bing.com' + picture.url);
-    return {path:await rememberFile(path), meta:{}, credit:picture.copyright};
-  }
-  const {imageEndpoint,imageKey,imageModel} = state.ai;
-  if (!prompt?.trim()) throw new Error('请输入生图提示词');
-  if (!imageKey || !imageEndpoint || !imageModel) throw new Error('请在设置里配置生图接口、模型和密钥');
-  const reply = await request(imageEndpoint.replace(/\/+$/, '') + '/images/generations', {
-    method:'POST', header:{'Content-Type':'application/json',Authorization:'Bearer '+imageKey},
-    data:{model:imageModel,prompt:prompt.trim(),size:'1024x1024',n:1}, timeout:60000,
-  });
-  const result=reply.data?.[0];
-  if (result?.b64_json) {
-    const path=wx.env.USER_DATA_PATH + '/generated-'+Date.now()+'.png';
-    wx.getFileSystemManager().writeFileSync(path,result.b64_json,'base64');
-    return {path,meta:{}};
-  }
-  if (result?.url?.startsWith('https://')) return {path:await download(result.url),meta:{}};
-  throw new Error('接口没有返回可用图片');
-}
-
-async function download(url) {
-  const reply = await call('downloadFile',{url,timeout:15000});
-  if (reply.statusCode !== 200) throw new Error('图片下载失败');
-  return rememberFile(reply.tempFilePath);
+  const picture = reply.images?.[0];
+  if (!picture?.url?.startsWith('/th?')) throw new Error('壁纸接口没有返回图片');
+  const path = await publicImage('https://www.bing.com' + picture.url);
+  return {path:await rememberFile(path), meta:{}, credit:picture.copyright};
 }

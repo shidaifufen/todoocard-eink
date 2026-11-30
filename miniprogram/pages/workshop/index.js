@@ -1,6 +1,7 @@
 import {optionsFor,preferredFor,usageText} from '../../shared/providers.js';
 import {materialInbox} from '../../lib/materials.js';
 import {importPhotoFiles} from '../../lib/photo-import.js';
+import {adaptive} from '../../shared/adaptive-tone.js';
 import {fetchBoard,isLive,sidebar,moveCard,withDeadline} from '../../lib/boards.js';
 import {cloudContent,publicImage} from '../../shared/miniplatform.js';
 import * as templates from '../../shared/templates.js';
@@ -12,9 +13,9 @@ import {builtinWeather} from '../../shared/builtin-layout.js';
 import {analyzeCover,finishGraphics} from '../../shared/tone.js';
 import {call,message} from '../../shared/miniplatform.js';
 import {scanCards,verify,push} from '../../lib/bluetooth.js';
-import {refreshContent,analysis,fetchArtwork} from '../../lib/content.js';
+import {refreshContent,fetchArtwork} from '../../lib/content.js';
 import {image,previewFile,remoteImage,drawPhoto,panel,resolveCity,rememberFile} from '../../lib/images.js';
-import {cards,cardName,presets,presetTone,adjustmentFields,feedKinds,load,save,newCrop,duePlans,stamp,clock} from '../../lib/store.js';
+import {cards,cardName,presets,presetTone,imageTone,adjustmentFields,feedKinds,load,save,newCrop,duePlans,stamp,clock} from '../../lib/store.js';
 
 const painters = {
   summary: templates.drawSummary, quote: templates.drawQuote, todo: templates.drawTodo,
@@ -37,7 +38,7 @@ const lyricRows = lines => lines.map((text,index) => ({text,index}));
 const discardFile = path => {
   if (path) wx.getFileSystemManager().removeSavedFile({filePath:path,fail() {}});
 };
-const photoKinds = ['photo','bing','ai'];
+const photoKinds = ['photo','bing'];
 
 Page({
   data: {
@@ -46,7 +47,7 @@ Page({
     searchCards:'',sorting:false,addingCards:false,cloudManager:false,cloudTab:'catalog',catalog:[],catalogQuery:'',
     fieldEditor:false,boardFields:[],storageInfo:null,providerRows:[],
     drawer:false, editor:false, layoutEditor:false, photoControls:false, historyItem:null,
-    artworkPrompt:'',artworkBusy:false,
+    artworkBusy:false,
     scene:'music', sceneTitle:'音乐封面', sceneResults:[], sceneItem:null, lyrics:[], lyricRows:[], lyricStart:-1, lyricEnd:-1,
     lyricMode:'cover', query:'', devices:[], scanning:false, scanEmpty:false, scanStatus:'', scanPermission:false, crop:newCrop(),
     presetId:'natural', previewTone:{}, sixColors:true, edit:{}, planEditor:false, plan:freshPlan(),
@@ -65,7 +66,7 @@ Page({
     this.setData({
       sceneShortcut:this.state.kind.startsWith('scene:'),isCustomBoard:!!this.board(this.state.kind)?.manifest,kind:this.state.kind, title:this.kindName(this.state.kind), imageKind:photoKinds.includes(this.state.kind),
       refreshable:this.canRefresh(this.state.kind),
-      tone:presetTone(this.state,this.state.photoPreset), photo:this.currentPhoto(),
+      tone:imageTone(this.state,this.state.kind==='online'||this.state.kind.startsWith('scene:')), photo:this.currentPhoto(),
       draftScale:this.state.scale, draftSpacing:this.state.spacing,draftElement:this.state.elementSpacing,draftSnap:this.state.textSnap, sceneFont:this.state.sceneFont || 140,
       previewTone:presetTone(this.state,this.state.photoPreset), presetId:this.state.photoPreset,
       sceneItem:this.state.sceneItem || null, scene:this.state.sceneItem?.kind || 'music',
@@ -100,7 +101,7 @@ Page({
 
   applyView() {
     const {photos, plans, history, layout, layouts, device, photoPreset, scenePreset, autoLayout, lookupCity,
-      city, online, caption, captionSize, captionFields, scale, spacing, ai, layoutLink} = this.state;
+      city, online, caption, captionSize, captionFields, scale, spacing, layoutLink} = this.state;
     const currentCards=sidebar(this.state,cards,scenes);
     const hiddenChoices=[...cards,...scenes.map(c=>({id:'scene:'+c.id,name:c.name})),...(this.state.boards||[]).map(b=>({id:'board:'+b.id,name:b.pack.name}))];
     const installed=new Set(currentCards.map(c=>c.id));
@@ -108,8 +109,8 @@ Page({
       planCards:[...planCards,...(this.state.boards||[]).map(b=>({id:'board:'+b.id,name:b.pack.name}))],photos, plans:plans.slice().sort((a,b) => a.start.localeCompare(b.start)).map(plan => ({
       ...plan,names:plan.kinds.map(id=>this.kindName(id)).join('、'),
     })), history, layoutName:layout?.name || '内置版式', layoutVersions:layouts,
-      device, photoPreset,scenePreset, autoLayout,lookupCity,city,online,caption,captionSize,elementSpacing:this.state.elementSpacing,textSnap:this.state.textSnap,
-      captionFields:captionFields || {},scale,spacing, ai, layoutLink});
+      device, photoPreset,scenePreset,photoAdaptive:!!this.state.photoAdaptive,sceneAdaptive:!!this.state.sceneAdaptive, autoLayout,lookupCity,city,online,caption,captionSize,elementSpacing:this.state.elementSpacing,textSnap:this.state.textSnap,
+      captionFields:captionFields || {},scale,spacing, layoutLink});
     this.updateProviderRows();
   },
   commit(patch, updateView = true) {
@@ -163,20 +164,17 @@ Page({
     return feedKinds.includes(kind) || (template && needsWeather(template)) || false;
   },
   imageCard(kind) { return kind === 'photo' ? this.currentPhoto() : this.state.artwork?.[kind]; },
-  artworkInput({detail}) { this.setData({artworkPrompt:detail.value}); },
   async artworkAction() {
     const kind=this.data.kind;
-    if (this.data.artworkBusy || this.data.busy) return;
+    if (kind !== 'bing' || this.data.artworkBusy || this.data.busy) return;
     this.setData({artworkBusy:true});
     try {
-      const item=await fetchArtwork(kind,this.state,this.data.artworkPrompt);
+      const item=await fetchArtwork(kind);
       const previous=this.state.artwork?.[kind];
       this.commit({artwork:{...this.state.artwork,[kind]:item}},false);
       if(this.state.history.some(h=>h.source?.photo?.path===previous?.path)) {}
-      else if (previous?.path?.includes('/generated-')) {
-        wx.getFileSystemManager().unlink({filePath:previous.path,fail() {}});
-      } else if (previous) discardFile(previous.path);
-      this.setData({status:item.credit || '图片已生成',crop:newCrop()});
+      else if (previous) discardFile(previous.path);
+      this.setData({status:item.credit || '壁纸已更新',crop:newCrop()});
       this.redraw();
     } catch (error) { this.setData({status:message(error)}); }
     finally { this.setData({artworkBusy:false}); }
@@ -217,16 +215,6 @@ Page({
     } finally { this.setData({fetching:false}); }
   },
   refreshNow() { return this.refresh(); },
-  async poemAnalysis() {
-    if (this.data.fetching) return;
-    this.setData({fetching:true});
-    try {
-      const poemNote = await analysis(this.state);
-      this.commit({poemNote});
-      this.redraw();
-    } catch (error) { this.setData({status:message(error)}); }
-    finally { this.setData({fetching:false}); }
-  },
   navTo({currentTarget:{dataset:{id}}}) {
     if (id === this.data.nav) return;
     this.setData({nav:id,drawer:false,historyItem:null,...(!this.data.busy && {status:''})}, () => {
@@ -328,7 +316,8 @@ Page({
     this.setData({fieldEditor:false});await this.refresh();
   },
   historySource(kind,options={}) {
-    const tone=options.tone||this.data.tone;
+    const applied=options.appliedTone||options.tone||this.data.tone;
+    const tone=applied?{...applied,adaptive:false}:applied;
     if(photoKinds.includes(kind))return {type:'photo',photo:options.photo||this.imageCard(kind),crop:options.scheduled?newCrop():this.data.crop,tone};
     if(kind==='online'||kind.startsWith('scene:'))return {type:'scene',item:options.scene||this.state.sceneItem,
       tone,theme:this.state.sceneTheme,ink:this.state.sceneInk,font:this.data.sceneFont};
@@ -377,6 +366,7 @@ Page({
   toggleDrawer() { this.setData({drawer:!this.data.drawer}); },
   selectKind({currentTarget:{dataset:{id}}}) { if(!this.data.sorting)this.openKind(id); },
   openKind(id,{refresh=true}={}) {
+    if (id === 'ai') return;
     this.feedSequence++;this.sceneSequence++;this.setData({sceneLoading:false});
     if(id!=='photo')this.editingPhoto=null;
     this.commit({kind:id},false);
@@ -384,7 +374,7 @@ Page({
       ...(!this.data.busy && {status:''}),
       imageKind:photoKinds.includes(id),sceneShortcut:id.startsWith('scene:'),isCustomBoard:!!this.board(id)?.manifest,
       draftScale:this.state.scale,draftSpacing:this.state.spacing,draftElement:this.state.elementSpacing,draftSnap:this.state.textSnap,
-      tone:presetTone(this.state,id === 'online' ? this.state.scenePreset : this.state.photoPreset)},
+      tone:imageTone(this.state,id==='online'||id.startsWith('scene:')),toneNote:''},
     () => wx.pageScrollTo({scrollTop:0,duration:0}));
     if(id.startsWith('scene:')) {
       const category=id.slice(6),saved=this.state.sceneCache?.[category];
@@ -431,11 +421,13 @@ Page({
         const photo=options.photo || this.imageCard(kind);
         if (!photo) return this.drawEmpty(ctx,kind === 'photo' ? '选一张照片开始' : kind === 'bing' ? '获取今日壁纸' : '填写提示词生成图片');
         const {bitmap,renderPhoto}=await this.photoBitmap(photo);
-        drawPhoto(canvas,bitmap,renderPhoto,{
+        const appliedTone=drawPhoto(canvas,bitmap,renderPhoto,{
           crop:options.scheduled ? newCrop() : this.data.crop,
-          tone:options.tone || (options.scheduled ? presetTone(this.state,this.state.photoPreset) : this.data.tone),
+          tone:options.tone || (options.scheduled ? imageTone(this.state) : this.data.tone),
           caption:kind === 'photo' && this.state.caption,captionSize:this.state.captionSize,captionFields:this.state.captionFields,
         },this.data.sixColors || !!options.scheduled);
+        options.appliedTone=appliedTone;
+        if (!options.scheduled) this.showAppliedTone(appliedTone);
       } else if (kind === 'online' || kind.startsWith('scene:')) {
         const item=options.scene || this.data.sceneItem;
         if (!item) return this.drawEmpty(ctx,'搜索或抽一张在线卡片');
@@ -463,16 +455,18 @@ Page({
         const selected=(!options.scheduled && this.data.lyricStart >= 0) ? lyrics : [];
         const art=this.artwork;
         const auto=this.coverTheme;
-        const tone=options.scheduled ? presetTone(this.state,this.state.scenePreset) : this.data.tone;
+        const tone=options.scheduled ? imageTone(this.state,true) : this.data.tone;
         const mode=options.scheduled ? 'cover' : this.data.lyricMode;
         const style=mode === 'coverLine' ? 'single' : mode;
         const manualTheme=this.state.sceneTheme;
         const theme=manualTheme && manualTheme !== 'auto' ? manualTheme : auto?.color || '#000';
-        const {imageBounds}=paint(canvas,sceneKind,item,art,style === 'single' ? selected.slice(0,1) : selected,
+        const {imageBounds,appliedTone}=paint(canvas,sceneKind,item,art,style === 'single' ? selected.slice(0,1) : selected,
           tone,style,{theme,ink:this.state.sceneInk || 'auto',crop:auto?.crop,
             fontScale:(options.scheduled ? this.state.sceneFont || 140 : this.data.sceneFont || 140)/100,
             autoFont:this.data.sceneAutoFont !== false});
         if (imageBounds) panel(canvas,imageBounds);
+        options.appliedTone=appliedTone;
+        if (!options.scheduled) this.showAppliedTone(appliedTone);
       } else {
         this.decodedPhoto=null;
         this.artwork=null;
@@ -696,12 +690,21 @@ Page({
   toneChange({detail,currentTarget:{dataset:{id}}}) {
     if (this.data.nav === 'settings') {
       this.setData({['previewTone.'+id]:detail.value});
-    } else this.setData({['tone.'+id]:detail.value});
+    } else this.setData({['tone.'+id]:detail.value,'tone.adaptive':false,toneNote:'已转为手动微调'});
     this.redraw();
   },
   useTone({currentTarget:{dataset:{id}}}) {
-    this.setData({tone:presetTone(this.state,id)});
+    this.setData({tone:presetTone(this.state,id),toneNote:''});
     this.redraw();
+  },
+  autoTone() {
+    if (this.data.busy || this.data.importingPhotos) return;
+    this.setData({tone:{...adaptive},toneNote:'正在分析原图…'});
+    this.redraw();
+  },
+  showAppliedTone(tone) {
+    if (!tone?.adaptive || !this.data.tone.adaptive) return;
+    if (JSON.stringify(tone)!==JSON.stringify(this.data.tone)) this.setData({tone,toneNote:'自适应 · '+tone.reason+'，滑动参数可手动微调'});
   },
   switchSix({detail}) { this.setData({sixColors:detail.value}); this.redraw(); },
 
@@ -710,7 +713,7 @@ Page({
     this.sceneSequence++;
     const saved=this.state.sceneCache?.[id];
     this.setData({scene:id,sceneTitle:kinds[id].name,sceneResults:[],sceneItem:saved||null,lyrics:saved?.lyrics||[],lyricRows:lyricRows(saved?.lyrics||[]),lyricStart:saved?.start??-1,lyricEnd:saved?.end??-1,lyricMode:saved?.mode||'cover',query:'',status:'',
-      tone:presetTone(this.state,this.state.scenePreset),sceneLoading:false});
+      tone:imageTone(this.state,true),toneNote:'',sceneLoading:false});
     this.updateProviderRows();this.redraw();
   },
   queryInput({detail}) { this.setData({query:detail.value});this.updateProviderRows(); },
@@ -963,9 +966,6 @@ Page({
   setCaptionField({detail,currentTarget:{dataset:{id}}}) {
     this.commit({captionFields:{...this.state.captionFields,[id]:detail.value}});
     this.redraw();
-  },
-  aiInput({detail,currentTarget:{dataset:{key}}}) {
-    this.commit({ai:{...this.state.ai,[key]:detail.value}},false);
   },
   showPreset({currentTarget:{dataset:{id}}}) {
     this.setData({presetEditor:true, previewPack:null, presetId:id,previewTone:presetTone(this.state,id)});

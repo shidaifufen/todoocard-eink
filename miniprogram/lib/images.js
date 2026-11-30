@@ -177,9 +177,9 @@ export function drawPhoto(canvas, bitmap, photo, options, preview) {
   if (meta.orientation === 4) ctx.scale(1,-1);
   ctx.drawImage(bitmap,-bitmap.width*scale/2,-bitmap.height*scale/2,bitmap.width*scale,bitmap.height*scale);
   ctx.restore();
-  tuneImage(ctx,0,0,W,ph,tone);
+  const appliedTone=tuneImage(ctx,0,0,W,ph,tone);
   if (preview || rows.length) panel(canvas,ph);
-  if (!rows.length) return;
+  if (!rows.length) return appliedTone;
   ctx.fillStyle='#000';
   ctx.fillRect(0,ph,W,2);
   rows.forEach(([left,right],i) => {
@@ -193,4 +193,5 @@ export function drawPhoto(canvas, bitmap, photo, options, preview) {
   });
   ctx.textAlign='left';
   finishGraphics(ctx,{x:0,y:0,width:W,height:ph});
+  return appliedTone;
 }

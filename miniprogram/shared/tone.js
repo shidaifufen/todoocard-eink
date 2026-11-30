@@ -1,3 +1,4 @@
+import {adaptiveTone} from './adaptive-tone.js';
 const palette = [[0,0,0],[255,255,255],[255,255,0],[255,0,0],[0,0,255],[0,255,0]];
 export const neutral = { brightness: 100, contrast: 100, saturation: 100, shadows: 0, snap: 0 };
 export const vivid = { ...neutral, brightness: 107, contrast: 120, saturation: 130, snap: 40 };
@@ -72,8 +73,9 @@ export function analyzeCover(artwork, canvas) {
 }
 
 export function tuneImage(context, x, y, width, height, settings) {
-  const { brightness, contrast, saturation, shadows = 0, snap } = settings;
   const image = context.getImageData(x,y,width,height);
+  const applied = settings.adaptive ? adaptiveTone(image) : settings;
+  const { brightness, contrast, saturation, shadows = 0, snap } = applied;
   const pixels = image.data;
   const clamp = v => Math.max(0, Math.min(255,v));
   const gain = contrast / 100;
@@ -98,6 +100,7 @@ export function tuneImage(context, x, y, width, height, settings) {
     pixels[i] = ink?.[0] ?? r; pixels[i+1] = ink?.[1] ?? g; pixels[i+2] = ink?.[2] ?? b;
   }
   context.putImageData(image,x,y);
+  return applied;
 }
 
 export function finishGraphics(context, artwork, strength=45) {

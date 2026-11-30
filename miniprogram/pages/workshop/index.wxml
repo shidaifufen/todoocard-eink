@@ -49,10 +49,9 @@
     </view>
   </view>
   <view wx:if="{{nav === 'cards'}}" class="surface action">
-    <input wx:if="{{kind === 'ai'}}" class="field" placeholder="输入生图提示词" maxlength="600" value="{{artworkPrompt}}" bindinput="artworkInput"/>
     <view class="row">
       <button wx:if="{{kind === 'photo'}}" class="quiet grow" bindtap="addPhotos" disabled="{{busy || importingPhotos}}">选择照片</button>
-      <button wx:elif="{{imageKind}}" class="quiet grow" bindtap="artworkAction" loading="{{artworkBusy}}" disabled="{{busy || artworkBusy}}">{{kind === 'bing' ? '获取壁纸' : '生成图片'}}</button>
+      <button wx:elif="{{imageKind}}" class="quiet grow" bindtap="artworkAction" loading="{{artworkBusy}}" disabled="{{busy || artworkBusy}}">获取壁纸</button>
       <button wx:elif="{{kind !== 'online' && !sceneShortcut && !isCustomBoard && kind !== 'calendar' && kind !== 'progress'}}" class="quiet grow" bindtap="editing" disabled="{{busy}}">编辑内容</button>
       <button class="primary grow" bindtap="send" loading="{{busy}}" disabled="{{busy || importingPhotos || scanning || artworkBusy || !ready}}">推送到墨水屏</button>
     </view>
@@ -64,7 +63,6 @@
       <button wx:if="{{kind === 'photo'}}" class="text-button" bindtap="chatPhotos" disabled="{{busy || importingPhotos}}">聊天图片</button>
       <button wx:if="{{imageKind || (kind === 'online' || sceneShortcut)}}" class="text-button" bindtap="togglePhoto" disabled="{{busy}}">{{photoControls ? '收起调色' : '图片调色'}}</button>
       <button wx:else class="text-button" bindtap="toggleLayout" disabled="{{busy}}">{{layoutEditor ? '收起排版' : '调整排版'}}</button>
-      <button wx:if="{{kind === 'poem'}}" class="text-button" bindtap="poemAnalysis" disabled="{{busy || fetching}}">生成赏析</button>
     </view>
   </view>
   <view wx:if="{{nav === 'cards' && (kind === 'online' || sceneShortcut) && sceneItem && scene === 'music'}}" class="surface">
@@ -97,6 +95,8 @@
     <view class="setting-row"><text>文字杂色吸附</text><text>{{draftSnap}}%</text></view><slider min="0" max="100" value="{{draftSnap}}" data-key="draftSnap" bindchange="changeLayout"/>
   </view>
   <view wx:if="{{nav === 'cards' && photoControls && (imageKind || (kind === 'online' || sceneShortcut))}}" class="surface">
+    <view class="setting-row"><text class="heading">图片调色</text><button class="quiet small {{tone.adaptive ? 'active' : ''}}" bindtap="autoTone" disabled="{{busy || importingPhotos}}">自适应</button></view>
+    <text wx:if="{{tone.adaptive || toneNote}}" class="subtitle">{{tone.adaptive ? toneNote || '自适应会按当前图片生成参数，仍可手动微调' : toneNote}}</text>
     <scroll-view scroll-x class="chip-scroll"><view class="chips">
       <button wx:for="{{presets}}" wx:key="id" class="chip" data-id="{{item.id}}" bindtap="useTone">{{item.name}}</button>
     </view></scroll-view>
@@ -173,6 +173,9 @@
     </view>
     <view class="surface">
       <text class="heading">图片调色预设</text>
+      <view class="setting-row"><text>新照片默认自适应</text><switch checked="{{photoAdaptive}}" data-key="photoAdaptive" bindchange="settingsInput"/></view>
+      <view class="setting-row"><text>新在线图片默认自适应</text><switch checked="{{sceneAdaptive}}" data-key="sceneAdaptive" bindchange="settingsInput"/></view>
+      <text class="subtitle">本地分析明暗与色彩，自动生成调色参数。关闭时沿用下方预设；计划推图使用相同设置。</text>
       <scroll-view scroll-x class="chip-scroll"><view class="chips">
         <button wx:for="{{presets}}" wx:key="id" class="chip {{presetEditor && presetId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="showPreset">{{item.name}}</button>
       </view></scroll-view>
@@ -194,21 +197,12 @@
         <text>{{item.pack.name}}</text><text class="subtitle">{{item.at}} · 预览 ›</text></button>
     </view>
     <view class="surface"><view class="section-head"><text class="heading">关于与存储</text><button class="text-button" bindtap="storageUsage">刷新</button></view>
-      <text class="subtitle">小程序 1.2.2 · 当前版本会保留相册、看板与计划</text>
+      <text class="subtitle">小程序 1.2.3 · 当前版本会保留相册、看板与计划</text>
       <text class="subtitle">已保存文件 {{storageInfo.bytes || '0'}} MB · 照片 {{storageInfo.photos || 0}} 张 · 历史 {{storageInfo.history || 0}} 条</text>
       <button class="quiet small" bindtap="clearHistory" disabled="{{busy}}">清理发送历史</button>
       <text class="subtitle">微信限制小程序后台定时与系统小组件；自动计划仅在前台运行。</text>
     </view>
-    <view class="surface">
-      <text class="heading">诗词赏析 API</text>
-      <text class="label">HTTPS 接口</text><input class="field" value="{{ai.endpoint}}" data-key="endpoint" bindblur="aiInput"/>
-      <text class="label">模型</text><input class="field" value="{{ai.model}}" data-key="model" bindblur="aiInput"/>
-      <text class="label">API 密钥</text><input class="field" password value="{{ai.key}}" data-key="key" bindblur="aiInput"/>
-      <text class="heading">AI 生图 API</text>
-      <text class="label">HTTPS 接口</text><input class="field" value="{{ai.imageEndpoint}}" data-key="imageEndpoint" bindblur="aiInput"/>
-      <text class="label">模型</text><input class="field" value="{{ai.imageModel}}" data-key="imageModel" bindblur="aiInput"/>
-      <text class="label">API 密钥</text><input class="field" password value="{{ai.imageKey}}" data-key="imageKey" bindblur="aiInput"/>
-    </view>
+
   </view>
 
   <view wx:if="{{status && nav !== 'cards'}}" class="surface status" aria-role="status">{{status}}</view>

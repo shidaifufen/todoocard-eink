@@ -107,8 +107,8 @@ function artwork(g, img, x, y, width, height, tone, crop) {
   g.drawImage(img, ...crop, left, top, w, h);
   g.restore();
   const bounds = { x: Math.max(x,left), y: Math.max(y,top), width: Math.min(width,w), height: Math.min(height,h) };
-  tuneImage(g,bounds.x,bounds.y,bounds.width,bounds.height,tone);
-  return bounds;
+  const appliedTone=tuneImage(g,bounds.x,bounds.y,bounds.width,bounds.height,tone);
+  return {bounds,appliedTone};
 }
 
 function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto', fontScale = 1, autoFont = true, crop } = {}) {
@@ -119,7 +119,7 @@ function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto',
   const size = base => Math.round(base * fontScale);
   const accent = theme === YELLOW || theme === WHITE ? BLUE : YELLOW;
   if (style !== 'lyrics' || !verses.length) {
-    const bounds = artwork(g, img, 0, 0, W, W, tone, crop);
+    const {bounds,appliedTone} = artwork(g, img, 0, 0, W, W, tone, crop);
     rect(g, 0, W, W, H-W, theme);
     rect(g, 28, 551, 64, 8, accent);
     const creditTop = 754;
@@ -132,10 +132,10 @@ function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto',
       line(g, verses[0], 28, top + height / 2, 472, Math.min(size(26), Math.floor(height / 1.2)), textColor, true, 17, outline, true);
     }
     line(g, item.source + (style === 'single' && verses[0] ? ' · 歌词 ' + (item.lyricSource || 'LRCLIB') : ''), 28, creditTop, 472, size(18), textColor, false, size(18), outline);
-    return { bounds, fits: true };
+    return { bounds, fits: true, appliedTone };
   }
   rect(g, 0, 0, W, 276, theme);
-  const bounds = artwork(g, img, 0, 0, 276, 276, tone, crop);
+  const {bounds,appliedTone} = artwork(g, img, 0, 0, 276, 276, tone, crop);
   rect(g, 298, 43, 60, 7, accent);
   const title = block(g, item.title, 298, 78, 202, 113, size(38), textColor, true, true, outline);
   line(g, item.by, 298, title.bottom + 9, 202, size(22), textColor, false, 18, outline);
@@ -145,18 +145,18 @@ function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto',
     lyricInk, true, autoFont, undefined, true);
   rect(g, 32, 736, 464, 3, BLUE);
   line(g, item.source + ' · 歌词 ' + (item.lyricSource || 'LRCLIB'), 32, 754, 464, size(18), lyricInk);
-  return { bounds, fits };
+  return { bounds, fits, appliedTone };
 }
 
 function movie(g, item, img, tone) {
-  artwork(g,img,0,0,W,H,tone);
+  const {appliedTone}=artwork(g,img,0,0,W,H,tone);
   const mask = g.createLinearGradient(0,590,0,H);
   mask.addColorStop(0,'#0000'); mask.addColorStop(.65,'#000e'); mask.addColorStop(1,BLACK);
   rect(g,0,590,W,H-590,mask);
   rect(g,0,686,W,H-686,BLACK);
   line(g,item.title,26,700,476,38,WHITE,true);
   if (item.year) line(g,item.year,26,754,476,22,YELLOW,true);
-  return {x:0,y:0,width:W,height:686};
+  return {bounds:{x:0,y:0,width:W,height:686},appliedTone};
 }
 
 function phraseCard(g, item, layout = defaultPhraseLayout) {
@@ -285,15 +285,15 @@ export function paint(canvas, kind, item, artwork, verses = [], tone = vivid, st
   g.textBaseline = 'top';
   g.textAlign = 'left';
   rect(g, 0, 0, W, H, WHITE);
-  let imageBounds, fits = true;
-  if (kind === 'music') ({ bounds: imageBounds, fits } = music(g, item, artwork, verses, tone, style, typography));
-  else if (kind === 'movie' || kind === 'series' || kind === 'manga') imageBounds = movie(g, item, artwork, tone);
+  let imageBounds, appliedTone, fits = true;
+  if (kind === 'music') ({ bounds: imageBounds, fits, appliedTone } = music(g, item, artwork, verses, tone, style, typography));
+  else if (kind === 'movie' || kind === 'series' || kind === 'manga') ({bounds:imageBounds,appliedTone}=movie(g, item, artwork, tone));
   else if (kind === 'english') phraseCard(g, item, typography?.phraseLayout);
   else if (item.rows) information(g, kind, item);
   else dictionary(g, kind, item);
   g.restore();
   finishGraphics(g,imageBounds);
-  return { fits, imageBounds };
+  return { fits, imageBounds, appliedTone };
 }
 
 export function paintPrompt(canvas) {

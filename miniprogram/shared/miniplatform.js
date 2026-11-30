@@ -36,21 +36,6 @@ export async function publicImage(url) {
   return result.tempFilePath;
 }
 
-export function request(address, options = {}) {
-  if (!/^https:\/\//i.test(address)) return Promise.reject(new Error('仅支持 HTTPS 接口'));
-  return new Promise((resolve, reject) => {
-    wx.request({
-      url: address, method: options.method || 'GET', header: options.header || {},
-      data: options.data, dataType: options.dataType || 'json', timeout: options.timeout || 12000,
-      success(reply) {
-        if (reply.statusCode >= 200 && reply.statusCode < 300) resolve(reply.data);
-        else reject(new Error('接口返回 HTTP ' + reply.statusCode));
-      },
-      fail(error) { reject(new Error(error.errMsg || '网络请求失败')); },
-    });
-  });
-}
-
 export function call(name, options = {}) {
   return new Promise((resolve, reject) => {
     wx[name]({ ...options, success: resolve, fail: reject });
