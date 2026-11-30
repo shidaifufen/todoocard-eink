@@ -5,7 +5,7 @@
   "assets": [
     {
       "name": "todocard-android-1.8.22.apk",
-      "browser_download_url": "https://github.com/shidaifufen/todoocard-eink/releases/download/untagged-746052f30eeda2e32cb3/todocard-android-1.8.22.apk",
+      "browser_download_url": "https://github.com/shidaifufen/todoocard-eink/releases/download/v1.8.22-android/todocard-android-1.8.22.apk",
       "digest": "sha256:48ff0125ad1b43bf172f54fe0a2def697ebd4c05a16e1d7bf410e1f63d20f171",
       "size": 16158315
     }
