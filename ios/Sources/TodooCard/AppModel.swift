@@ -254,8 +254,25 @@ final class AppModel: ObservableObject {
                 continue
             }
             let choices = cards.filter { plan.kinds.contains($0.kind) }
-            guard let card = plan.random ? choices.randomElement() : choices.first else { message = "计划中的卡片已不存在"; continue }
-            selectedID = card.id; await pushSelected(using: bluetooth)
+            guard !choices.isEmpty else { message = "计划中的卡片已不存在"; continue }
+            let ordered = plan.random ? choices.shuffled() : Array(choices.prefix(1))
+            var prepared = false
+            for card in ordered {
+                selectedID = card.id
+                if [.quote, .poem, .weather, .history, .holiday, .english, .music, .movie, .series, .manga].contains(card.kind) {
+                    await refreshSelected()
+                    if message.hasPrefix("获取失败") {
+                        let latest = selected ?? card
+                        savePush(PushEntry(title: latest.title, kind: latest.kind, success: false, message: "定时获取在线内容失败：\(message)", snapshot: latest))
+                        if plan.random { continue }
+                        break
+                    }
+                }
+                prepared = true
+                break
+            }
+            guard prepared else { continue }
+            await pushSelected(using: bluetooth)
         }
     }
     func addPlan() { plans.append(PushPlan(time: Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: .now) ?? .now)) }

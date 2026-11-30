@@ -6,6 +6,10 @@ private enum AppTab: String, CaseIterable {
     case home = "工作台", library = "看板", plans = "计划", history = "历史", settings = "设置"
     var symbol: String { switch self { case .home: "rectangle.on.rectangle"; case .library: "square.grid.2x2"; case .plans: "calendar"; case .history: "clock"; case .settings: "gearshape" } }
 }
+private struct ProviderOption: Identifiable {
+    var id: String
+    var title: String
+}
 
 struct WorkspaceView: View {
     @EnvironmentObject private var bluetooth: CardBluetooth
@@ -17,6 +21,7 @@ struct WorkspaceView: View {
     @State private var mediaQuery = ""
     @State private var mediaResults: [CardRecord] = []
     @State private var showMediaSearch = false
+    @State private var showLyricsPicker = false
     @State private var showDevices = false
     @State private var editMode: EditMode = .inactive
 
@@ -32,6 +37,7 @@ struct WorkspaceView: View {
         .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
         .sheet(isPresented: $showDevices) { devicePicker }
         .sheet(isPresented: $showMediaSearch) { mediaSearch }
+        .sheet(isPresented: $showLyricsPicker) { lyricsPicker }
     }
 
     private var home: some View {
@@ -130,7 +136,8 @@ struct WorkspaceView: View {
                     Section("编辑 · \(card.kind.rawValue)") {
                         TextField("标题", text: binding(\.title))
                         if ![CardKind.summary, .quote, .poem, .photo].contains(card.kind) { TextField("副标题", text: binding(\.subtitle)) }
-                        if ![CardKind.photo, .music, .movie].contains(card.kind) { TextEditor(text: binding(\.body)).frame(minHeight: 140) }
+                        if ![CardKind.photo, .movie, .series, .manga].contains(card.kind) { TextEditor(text: binding(\.body)).frame(minHeight: 140) }
+                        if card.kind == .music && !card.body.isEmpty { Button("从歌词中选一句") { showLyricsPicker = true } }
                         if [CardKind.quote, .poem].contains(card.kind) { TextField("署名 / 作者", text: binding(\.attribution)) }
                         if [.music, .movie, .series, .manga].contains(card.kind) { Button("搜索\(card.kind.rawValue)") { mediaQuery = card.title; showMediaSearch = true } }
                     }
@@ -216,7 +223,7 @@ struct WorkspaceView: View {
                 Section("接口来源 · 失败会尝试备用") {
                     ForEach([CardKind.quote, .poem, .weather, .history, .music, .movie, .series, .manga, .english, .holiday], id: \.self) { kind in
                         Picker(kind.rawValue, selection: Binding(get: { model.preferredProviders[model.providerKey(kind)] ?? "auto" }, set: { model.preferredProviders[model.providerKey(kind)] = $0 })) {
-                            ForEach(providerOptions(kind), id: \.0) { Text($0.1).tag($0.0) }
+                            ForEach(providerOptions(kind)) { option in Text(option.title).tag(option.id) }
                         }
                     }
                 }
@@ -273,6 +280,20 @@ struct WorkspaceView: View {
         do { mediaResults = try await ContentClient.shared.searchMedia(kind: card.kind, query: mediaQuery, preferred: model.preferredProviders[model.providerKey(card.kind)] ?? "auto"); model.message = "找到 \(mediaResults.count) 项" }
         catch { model.message = "搜索失败：\(error.localizedDescription)" }
     }
+    private var lyricsPicker: some View {
+        NavigationStack {
+            List {
+                if let card = model.selected {
+                    ForEach(Array(card.body.split(whereSeparator: \.isNewline).enumerated()), id: \.offset) { _, line in
+                        Button(String(line)) { model.updateSelected { $0.body = String(line) }; showLyricsPicker = false }
+                            .foregroundStyle(.primary)
+                    }
+                }
+            }
+            .navigationTitle("选择一句歌词")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { showLyricsPicker = false } } }
+        }.presentationDetents([.medium, .large])
+    }
     private func binding(_ keyPath: WritableKeyPath<CardRecord, String>) -> Binding<String> {
         Binding(get: { model.selected.map { $0[keyPath: keyPath] } ?? "" }, set: { value in model.updateSelected { $0[keyPath: keyPath] = value } })
     }
@@ -283,17 +304,19 @@ struct WorkspaceView: View {
         model.brightness = 0; model.contrast = 1; model.saturation = 1; model.speckleSnap = 0.35
         model.photoZoom = 1; model.photoPanX = 0; model.photoPanY = 0
     }
-    private func providerOptions(_ kind: CardKind) -> [(String, String)] {
-        switch kind {
+    private func providerOptions(_ kind: CardKind) -> [ProviderOption] {
+        let values: [(String, String)] = switch kind {
         case .quote: [("auto", "自动选择"), ("hitokoto", "一言国内线路"), ("hitokoto_backup", "一言备用线路")]
         case .poem: [("auto", "自动选择"), ("jinrishici", "今日诗词"), ("jinrishici_v1", "古诗词备用")]
         case .weather: [("auto", "自动选择"), ("tencent", "腾讯天气"), ("openmeteo", "Open-Meteo")]
         case .history: [("auto", "自动选择"), ("baike", "百度百科"), ("wikipedia", "Wikipedia")]
         case .music: [("auto", "自动选择"), ("netease", "网易云音乐"), ("apple", "Apple Music")]
-        case .movie, .series, .manga: [("auto", "自动选择"), ("wmdb", "WMDB 中文影视"), ("apple", "Apple / 国际来源")]
+        case .movie, .series: [("auto", "自动选择"), ("wmdb", "WMDB 中文影视"), ("apple", "Apple / 国际来源")]
+        case .manga: [("auto", "自动选择"), ("wmdb", "WMDB 动漫"), ("anilist", "AniList")]
         case .english: [("auto", "自动选择"), ("dictionary", "Free Dictionary"), ("datamuse", "Datamuse")]
         case .holiday: [("auto", "自动选择"), ("timor", "Timor 假日接口"), ("official", "官方已公布日历")]
         default: [("auto", "自动选择")]
         }
+        return values.map { ProviderOption(id: $0.0, title: $0.1) }
     }
 }

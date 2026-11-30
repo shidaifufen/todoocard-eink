@@ -1,4 +1,5 @@
 import Foundation
+import TodooCardCore
 
 enum ContentProvider: String, CaseIterable, Identifiable {
     case auto = "自动选择", domestic = "国内优先", global = "国际来源"
@@ -32,11 +33,17 @@ struct ContentClient {
     func searchMedia(kind: CardKind, query: String, preferred: String = "auto") async throws -> [CardRecord] {
         let sources = kind == .music
             ? (preferred == "apple" ? ["apple", "netease"] : ["netease", "apple"])
-            : (preferred == "apple" ? ["apple", "wmdb"] : ["wmdb", "apple"])
+            : kind == .manga
+                ? (preferred == "anilist" ? ["anilist", "wmdb"] : ["wmdb", "anilist"])
+                : (preferred == "apple" ? ["apple", "wmdb"] : ["wmdb", "apple"])
         var lastError: Error = TransferError.invalidPayload
         for source in sources {
             do {
-                let results = try await (source == "netease" ? neteaseSearch(query) : source == "wmdb" ? wmdbSearch(query, kind: kind) : appleSearch(query, kind: kind))
+                let results: [CardRecord]
+                if source == "netease" { results = try await neteaseSearch(query) }
+                else if source == "wmdb" { results = try await wmdbSearch(query, kind: kind) }
+                else if source == "anilist" { results = try await aniListSearch(query) }
+                else { results = try await appleSearch(query, kind: kind) }
                 if !results.isEmpty { return results }
             } catch { lastError = error }
         }
@@ -45,7 +52,7 @@ struct ContentClient {
     func lyrics(for card: CardRecord) async throws -> String {
         if let id = card.providerID, let numeric = Int(id) {
             let url = try makeURL("https://music.163.com/api/song/lyric", ["lv": "-1", "id": String(numeric)])
-            if let payload = try? await json(url), let lrc = payload["lrc"] as? [String: Any], let value = lrc["lyric"] as? String {
+            if let payload = try? await object(url), let lrc = payload["lrc"] as? [String: Any], let value = lrc["lyric"] as? String {
                 let lines = value.components(separatedBy: .newlines).compactMap { line -> String? in
                     let clean = line.replacingOccurrences(of: "\\[[0-9:.]+\\]", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
                     return clean.isEmpty ? nil : clean
@@ -74,12 +81,12 @@ struct ContentClient {
     private func poem(_ card: CardRecord, preferred: String) async throws -> CardRecord {
         do {
             if preferred == "jinrishici_v1" { throw TransferError.invalidPayload }
-            let data = try await json(URL(string: "https://v2.jinrishici.com/one.json?timestamp=\(Int(Date.now.timeIntervalSince1970))")!)
+            let data = try await object(URL(string: "https://v2.jinrishici.com/one.json?timestamp=\(Int(Date.now.timeIntervalSince1970))")!)
             let origin = data["data"] as? [String: Any], poem = origin?["origin"] as? [String: Any]
             guard let title = poem?["title"] as? String, let lines = poem?["content"] as? [String], !lines.isEmpty else { throw TransferError.invalidPayload }
             var updated = card; updated.title = title; updated.subtitle = "\(poem?["dynasty"] as? String ?? "") · \(poem?["author"] as? String ?? "")"; updated.body = lines.joined(separator: "\n"); updated.attribution = (poem?["translate"] as? [String])?.joined(separator: " ") ?? ""; updated.updatedAt = .now; return updated
         } catch {
-            let data = try await json(URL(string: "https://v1.jinrishici.com/all.json?timestamp=\(Int(Date.now.timeIntervalSince1970))")!)
+            let data = try await object(URL(string: "https://v1.jinrishici.com/all.json?timestamp=\(Int(Date.now.timeIntervalSince1970))")!)
             guard let line = data["content"] as? String, !line.isEmpty else { throw error }
             var updated = card; updated.title = data["origin"] as? String ?? "古诗词"; updated.subtitle = "\(data["author"] as? String ?? "佚名")"; updated.body = line; updated.attribution = ""; updated.updatedAt = .now; return updated
         }
@@ -87,7 +94,7 @@ struct ContentClient {
 
     private func neteaseSearch(_ query: String) async throws -> [CardRecord] {
         let url = try makeURL("https://music.163.com/api/search/get", ["s": query, "type": "1", "limit": "20"])
-        let data = try await json(url), result = data["result"] as? [String: Any], rows = result?["songs"] as? [[String: Any]] ?? []
+        let data = try await object(url), result = data["result"] as? [String: Any], rows = result?["songs"] as? [[String: Any]] ?? []
         return rows.compactMap { row in
             guard let title = row["name"] as? String, let id = row["id"] as? Int else { return nil }
             let artists = (row["artists"] as? [[String: Any]])?.compactMap { $0["name"] as? String }.joined(separator: " / ") ?? ""
@@ -104,7 +111,7 @@ struct ContentClient {
         let media = kind == .music ? "music" : kind == .series ? "tvShow" : "movie"
         let entity = kind == .music ? "song" : kind == .series ? "tvSeason" : "movie"
         let url = try makeURL("https://itunes.apple.com/search", ["term": query, "media": media, "entity": entity, "limit": "25", "country": "hk"])
-        let data = try await json(url), rows = data["results"] as? [[String: Any]] ?? []
+        let data = try await object(url), rows = data["results"] as? [[String: Any]] ?? []
         return rows.compactMap { row in
             guard let artwork = row["artworkUrl100"] as? String else { return nil }
             let title = row["trackName"] as? String ?? row["collectionName"] as? String ?? row["trackCensoredName"] as? String
@@ -121,8 +128,8 @@ struct ContentClient {
 
     private func wmdbSearch(_ query: String, kind: CardKind) async throws -> [CardRecord] {
         let url = try makeURL("https://api.wmdb.tv/api/v1/movie/search", ["q": query, "limit": "30", "skip": "0", "lang": "Cn"])
-        let data = try await json(url)
-        let rows = (data as? [[String: Any]]) ?? (data["data"] as? [[String: Any]]) ?? []
+        let response = try await json(url)
+        let rows = (response as? [[String: Any]]) ?? ((response as? [String: Any])?["data"] as? [[String: Any]]) ?? []
         return rows.compactMap { row in
             let items = row["data"] as? [[String: Any]] ?? []
             let localized = items.first(where: { ($0["lang"] as? String) == "Cn" }) ?? items.first
@@ -141,8 +148,32 @@ struct ContentClient {
         }
     }
 
+    private func aniListSearch(_ query: String) async throws -> [CardRecord] {
+        let requestURL = URL(string: "https://graphql.anilist.co")!
+        var request = URLRequest(url: requestURL); request.httpMethod = "POST"; request.timeoutInterval = 10
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let gql = "query($search:String){Page(perPage:20){media(search:$search,type:ANIME){id title{romaji english native} startDate{year} coverImage{extraLarge large} genres}}}"
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["query": gql, "variables": ["search": query]])
+        let (bytes, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let envelope = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+              let data = envelope["data"] as? [String: Any],
+              let page = data["Page"] as? [String: Any],
+              let rows = page["media"] as? [[String: Any]] else { throw TransferError.invalidPayload }
+        return rows.compactMap { row in
+            let titles = row["title"] as? [String: Any] ?? [:]
+            guard let title = titles["native"] as? String ?? titles["english"] as? String ?? titles["romaji"] as? String,
+                  let covers = row["coverImage"] as? [String: Any],
+                  let artwork = covers["extraLarge"] as? String ?? covers["large"] as? String else { return nil }
+            let year = (row["startDate"] as? [String: Any])?["year"] as? Int
+            var card = CardRecord(kind: .manga, title: title, subtitle: year.map(String.init) ?? "", attribution: "AniList")
+            card.imagePath = artwork; card.body = (row["genres"] as? [String])?.joined(separator: " · ") ?? ""
+            return card
+        }
+    }
+
     private func weather(_ card: CardRecord, preferred: String) async throws -> CardRecord {
-        let placeData = try await json(URL(string: "https://ipwho.is/?lang=zh")!)
+        let placeData = try await object(URL(string: "https://ipwho.is/?lang=zh")!)
         let city = placeData["city"] as? String ?? placeData["region"] as? String ?? "Hong Kong"
         guard let lat = placeData["latitude"] as? Double, let lon = placeData["longitude"] as? Double else { throw TransferError.invalidPayload }
         if preferred != "openmeteo", (18...54).contains(lat), (73...135).contains(lon) {
@@ -154,7 +185,7 @@ struct ContentClient {
 
     private func openMeteoWeather(city: String, lat: Double, lon: Double, card: CardRecord) async throws -> CardRecord {
         let query = try makeURL("https://api.open-meteo.com/v1/forecast", ["latitude": "\(lat)", "longitude": "\(lon)", "current": "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code", "hourly": "temperature_2m,weather_code", "daily": "temperature_2m_max,temperature_2m_min,weather_code", "forecast_days": "4", "timezone": "auto"])
-        let forecast = try await json(query), current = forecast["current"] as? [String: Any], daily = forecast["daily"] as? [String: Any]
+        let forecast = try await object(query), current = forecast["current"] as? [String: Any], daily = forecast["daily"] as? [String: Any]
         guard let temp = current?["temperature_2m"] as? Double, let code = current?["weather_code"] as? Int,
               let highs = daily?["temperature_2m_max"] as? [Double], let lows = daily?["temperature_2m_min"] as? [Double] else { throw TransferError.invalidPayload }
         let desc = condition(code), next = (1..<min(4, highs.count)).map { "第\($0)天  \(condition((daily?["weather_code"] as? [Int])?[safe: $0] ?? 0))  \(Int(lows[$0]))°–\(Int(highs[$0]))°" }.joined(separator: "\n")
@@ -168,7 +199,7 @@ struct ContentClient {
               let fields = (matches.first?["ref"] as? String)?.split(separator: "~"), fields.count >= 10 else { throw TransferError.invalidPayload }
         let cityName = String(fields[2]), province = String(fields[9])
         let request = try makeURL("https://wis.qq.com/weather/common", ["source": "xw", "weather_type": "observe|forecast_24h|air", "province": province, "city": cityName])
-        let reply = try await json(request), data = reply["data"] as? [String: Any], observe = data?["observe"] as? [String: Any]
+        let reply = try await object(request), data = reply["data"] as? [String: Any], observe = data?["observe"] as? [String: Any]
         guard let observe, let degrees = observe["degree"] as? String else { throw TransferError.invalidPayload }
         let forecast = data?["forecast_24h"] as? [String: [String: Any]] ?? [:]
         let rows = forecast.values.sorted { ($0["time"] as? String ?? "") < ($1["time"] as? String ?? "") }
@@ -196,7 +227,7 @@ struct ContentClient {
         var errors: [String] = []
         for (name, url) in ordered {
             do {
-                let value = try await json(url)
+                let value = try await object(url)
                 let rows: [(String, String)]
                 if name == "百度百科" {
                     let key = String(format: "%02d%02d", month, day)
@@ -254,9 +285,11 @@ struct ContentClient {
     }
     private func holiday(_ card: CardRecord, preferred: String) async throws -> CardRecord {
         let year = Calendar.current.component(.year, from: .now)
-        let sources = preferred == "official"
-            ? ["https://shidaifufen.github.io/todoocard-eink/holidays-cn/\(year).json", "https://timor.tech/api/holiday/year/\(year)"]
-            : ["https://timor.tech/api/holiday/year/\(year)", "https://shidaifufen.github.io/todoocard-eink/holidays-cn/\(year).json"]
+        let sources = [year, year + 1].flatMap { value in
+            preferred == "official"
+                ? ["https://shidaifufen.github.io/todoocard-eink/holidays-cn/\(value).json", "https://timor.tech/api/holiday/year/\(value)"]
+                : ["https://timor.tech/api/holiday/year/\(value)", "https://shidaifufen.github.io/todoocard-eink/holidays-cn/\(value).json"]
+        }
         var events: [(Date, String, String)] = []
         var lastError: Error = TransferError.invalidPayload
         for address in sources {
@@ -289,6 +322,10 @@ struct ContentClient {
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
         return try JSONSerialization.jsonObject(with: data)
     }
+    private func object(_ url: URL) async throws -> [String: Any] {
+        guard let value = try await json(url) as? [String: Any] else { throw TransferError.invalidPayload }
+        return value
+    }
     private func text(_ url: URL) async throws -> String {
         var request = URLRequest(url: url); request.timeoutInterval = 8
         let (data, response) = try await session.data(for: request)
@@ -299,9 +336,9 @@ struct ContentClient {
         var parts = URLComponents(string: raw); parts?.queryItems = values.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = parts?.url else { throw TransferError.invalidPayload }; return url
     }
-    private func firstValid<T>(_ raw: [String], parse: (Any) throws -> T) async throws -> T {
+    private func firstValid<T>(_ raw: [URL], parse: ([String: Any]) throws -> T) async throws -> T {
         var failure: Error = TransferError.invalidPayload
-        for value in raw { do { return try parse(await json(URL(string: value)!)) } catch { failure = error } }
+        for value in raw { do { return try parse(try await object(value)) } catch { failure = error } }
         throw failure
     }
     private func condition(_ code: Int) -> String {
