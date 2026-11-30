@@ -41,7 +41,7 @@ internal fun LayoutSettings() {
     var availableUpdate by remember { mutableStateOf<LayoutPack.Pack?>(null) }
     var linkDialog by remember { mutableStateOf(false) }
     var link by remember {
-        val saved = linkPrefs.getString("last", null) ?: "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/default.json" ?: "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/default.json"
+        val saved = linkPrefs.getString("last", null) ?: "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/default.json"
         mutableStateOf(saved.orEmpty())
     }
     var linkError by remember { mutableStateOf("") }
@@ -84,7 +84,7 @@ internal fun LayoutSettings() {
     val changed = remember(revision) { LayoutStore.changedKinds() }
     LaunchedEffect(autoCheck) {
         if (!autoCheck) return@LaunchedEffect
-        val subscribed = linkPrefs.getString("last", null) ?: return@LaunchedEffect
+        val subscribed = linkPrefs.getString("last", null) ?: "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/default.json"
         try {
             val pack = withContext(Dispatchers.IO) { LayoutDownload.fetch(subscribed) }
             availableUpdate = pack.takeUnless(LayoutStore::matches)
