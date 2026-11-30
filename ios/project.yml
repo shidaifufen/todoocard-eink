@@ -42,11 +42,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard
         PRODUCT_NAME: TodooCard
-    entitlements:
-      path: Sources/TodooCard/TodooCard.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.shidaifufen.todocard
+        CODE_SIGN_ENTITLEMENTS: Sources/TodooCard/TodooCard.entitlements
   TodooCardShare:
     type: app-extension
     platform: iOS
@@ -61,15 +57,11 @@ targets:
           NSExtensionAttributes:
             NSExtensionActivationRule:
               NSExtensionActivationSupportsImageWithMaxCount: 20
-    entitlements:
-      path: Sources/TodooCardShare/TodooCardShare.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.shidaifufen.todocard
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard.share
         APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: Sources/TodooCardShare/TodooCardShare.entitlements
   TodooCardWidget:
     type: app-extension
     platform: iOS
@@ -80,12 +72,8 @@ targets:
         CFBundleDisplayName: 土豆片
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    entitlements:
-      path: Sources/TodooCardWidget/TodooCardWidget.entitlements
-      properties:
-        com.apple.security.application-groups:
-          - group.com.shidaifufen.todocard
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard.widget
         APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: Sources/TodooCardWidget/TodooCardWidget.entitlements
