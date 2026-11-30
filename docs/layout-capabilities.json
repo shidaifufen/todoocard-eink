@@ -1,0 +1,9 @@
+{
+  "engineRevision": 2,
+  "schemaVersion": 1,
+  "features": ["text-v2", "chart-v2", "layout-adjustments", "viewport"],
+  "androidMinVersion": "1.8.25",
+  "legacyBehavior": "unchanged-when-extensions-absent",
+  "unsupportedBehavior": "reject-and-keep-current-layout",
+  "reference": "../layouts/CAPABILITIES.md"
+}
