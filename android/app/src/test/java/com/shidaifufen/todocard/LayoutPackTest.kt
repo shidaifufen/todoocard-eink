@@ -169,7 +169,7 @@ class LayoutPackTest {
         val defaults = dir.resolve("default.json").readText()
         assertEquals(LayoutPack.parse(ctx.assets.open("layouts/default.json").bufferedReader().use { it.readText() }), LayoutPack.parse(defaults))
         for (name in listOf("weather-blue.json", "quote-weather.json", "daily-brief.json", "focus-list.json",
-            "verse-almanac.json", "weather-field.json", "weather-tiles.json")) {
+            "verse-almanac.json", "weather-field.json", "weather-tiles.json", "weather-blocks.json")) {
             val pack = LayoutPack.parse(dir.resolve(name).readText())
             pack.templates.forEach { (kind, template) ->
                 val image = LayoutRender.render(Render.Card(kind = kind, weatherCity = "深圳", weatherTemp = "26"), template)
