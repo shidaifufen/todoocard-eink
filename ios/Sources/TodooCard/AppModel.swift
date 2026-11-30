@@ -461,8 +461,8 @@ private extension Persisted {
     }
 }
 
-private extension CardRecord {
-    enum CodingKeys: String, CodingKey { case id, kind, title, subtitle, body, attribution, imagePath, providerID, fieldValues, fieldLabels, feeds, layoutNodes, updatedAt, isCloud }
+extension CardRecord {
+    private enum CodingKeys: String, CodingKey { case id, kind, title, subtitle, body, attribution, imagePath, providerID, fieldValues, fieldLabels, feeds, layoutNodes, updatedAt, isCloud }
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         id = try box.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
