@@ -79,4 +79,12 @@ internal object HistoryDrafts {
         directory(ctx).listFiles()?.filter { it.nameWithoutExtension !in retained && it.lastModified() < cutoff }
             ?.forEach { it.delete() }
     }
+
+    internal fun delete(ctx: Context, id: String): Long {
+        val target=file(ctx,id)?:return 0
+        return listOf(target,File(target.path+".bak"),File(target.path+".new")).sumOf { f ->
+            val bytes=f.length()
+            if(f.isFile && f.delete()) bytes else 0L
+        }
+    }
 }

@@ -89,6 +89,27 @@ object PlanStore {
         HistoryDrafts.prune(c, list.map { it.editSource }.toSet())
     }
 
+    data class HistoryCleanup(val removed: Int, val bytes: Long)
+
+    /** Strictly before the selected instant; shared snapshots stay while referenced. */
+    @Synchronized fun removeHistory(c: Context, before: Long?): HistoryCleanup {
+        check(!PushService.status.value.running) { "请等待当前推送结束后再清理" }
+        val all=history(c)
+        val removed=all.filter { before==null || it.ts<before }
+        val kept=all.filterNot { before==null || it.ts<before }
+        val arr=JSONArray().apply { kept.forEach { h -> put(JSONObject().put("ts",h.ts).put("template",h.template)
+            .put("ok",h.ok).put("seconds",h.seconds).put("msg",h.msg).put("snapshot",h.snapshot)
+            .put("replay",h.replay).put("editSource",h.editSource)) } }
+        check(sp(c).edit().putString("hist",arr.toString()).commit()) { "历史记录清理失败" }
+        val snapshots=kept.map { it.snapshot }.toSet();val drafts=kept.map { it.editSource }.toSet()
+        var bytes=0L
+        removed.map { it.snapshot }.distinct().filterNot(snapshots::contains).forEach { name ->
+            HistoryCards.file(c,name)?.let { file -> val size=file.length();if(file.delete())bytes+=size }
+        }
+        removed.map { it.editSource }.distinct().filterNot(drafts::contains).forEach { bytes+=HistoryDrafts.delete(c,it) }
+        return HistoryCleanup(removed.size,bytes)
+    }
+
     fun card(c: Context): Render.Card {
         val raw = sp(c).getString("card", null) ?: return Render.Card()
         return decodeCard(raw)

@@ -456,12 +456,6 @@ internal fun SettingsScreen(
         Spacer(Modifier.height(12.dp))
         Text("设置", fontSize = 24.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Text("应用主题", fontSize = 13.sp, color = StudioMuted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StudioTheme.entries.forEach { option ->
-                FilterChip(selected = theme == option, onClick = { onTheme(option) }, label = { Text(option.label) })
-            }
-        }
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0 to "设备", 5 to "桌面小组件", 1 to "外观", 2 to "数据源", 3 to "调色预设", 4 to "关于").forEach { (i, label) ->
                 FilterChip(selected = section == i, onClick = { section = i },
@@ -508,6 +502,13 @@ internal fun SettingsScreen(
                     color = StudioMuted)
             }
             1 -> {
+                SectionCard(title = "应用主题") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StudioTheme.entries.forEach { option ->
+                            FilterChip(selected = theme == option, onClick = { onTheme(option) }, label = { Text(option.label) })
+                        }
+                    }
+                }
                 SectionCard(title = "卡片默认排版") {
                     LayoutSlider("文字大小", defaultLayout.fontScale, .8f..1.5f) { onDefaultLayout(defaultLayout.copy(fontScale = it)) }
                     LayoutSlider("行间距", defaultLayout.lineSpacing, .8f..1.6f) { onDefaultLayout(defaultLayout.copy(lineSpacing = it)) }

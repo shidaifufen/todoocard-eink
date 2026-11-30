@@ -137,4 +137,39 @@ class HistoryAndStorageTest {
         assertEquals("Canon EOS R5  RF24-70mm", CameraModelNames.display("Canon", "Canon EOS R5", "RF24-70mm"))
     }
 
+    @Test fun deletingDownloadedApksRefreshesDataButDoesNotRemoveTheInstalledProgram() {
+        val downloaded=File(ctx.cacheDir,"updates/cached.apk").apply {parentFile!!.mkdirs();writeBytes(ByteArray(2*1024*1024))}
+        val photo=File(ctx.filesDir,"photos/keep-source.jpg").apply {parentFile!!.mkdirs();writeBytes(ByteArray(100))}
+        val before=StorageUsage.snapshot(ctx)
+        StorageUsage.clear(ctx,StorageUsage.Group.UPDATES)
+        val after=StorageUsage.snapshot(ctx)
+        assertFalse(downloaded.exists());assertTrue(photo.exists())
+        assertEquals(0L,after.entries.first { it.group==StorageUsage.Group.UPDATES }.bytes)
+        assertTrue(after.data<=before.data-2*1024*1024)
+        assertEquals(before.installed,after.installed)
+    }
+
+    @Test fun historyCleanupBeforeInstantKeepsBoundaryAndSharedMaterials() {
+        ctx.getSharedPreferences("plan",0).edit().putString("hist","[]").commit()
+        val source=File(ctx.filesDir,"photos/kept-original.jpg").apply {parentFile!!.mkdirs();writeBytes(ByteArray(99))}
+        val bitmap=Bitmap.createBitmap(528,792,Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.WHITE)
+        val shared=HistoryCards.save(ctx,bitmap)
+        val sharedDraft=HistoryDrafts.save(ctx,HistoryDrafts.photo(source.path,PhotoCard.Fields(),PhotoEdit.Params()))
+        PlanStore.addHistory(ctx,PlanStore.Hist(1000,"photo",false,1,"失败日志",shared,editSource=sharedDraft))
+        bitmap.eraseColor(android.graphics.Color.BLUE)
+        val expired=HistoryCards.save(ctx,bitmap);bitmap.recycle()
+        val expiredDraft=HistoryDrafts.save(ctx,HistoryDrafts.native("quote",Render.Card(quote="旧的内容")))
+        PlanStore.addHistory(ctx,PlanStore.Hist(1500,"quote",true,1,"旧记录",expired,editSource=expiredDraft))
+        PlanStore.addHistory(ctx,PlanStore.Hist(2000,"quote",false,1,"保留边界失败日志"))
+        PlanStore.addHistory(ctx,PlanStore.Hist(3000,"photo",true,1,"保留共享素材",shared,editSource=sharedDraft))
+        val result=PlanStore.removeHistory(ctx,2000)
+        assertEquals(2,result.removed);assertTrue(result.bytes>0)
+        assertEquals(listOf(2000L,3000L),PlanStore.history(ctx).map { it.ts })
+        assertEquals("保留边界失败日志",PlanStore.history(ctx).first().msg)
+        assertNotNull(HistoryCards.file(ctx,shared));assertNotNull(HistoryDrafts.read(ctx,sharedDraft))
+        assertNull(HistoryCards.file(ctx,expired));assertNull(HistoryDrafts.read(ctx,expiredDraft))
+        assertTrue(source.exists())
+    }
+
 }

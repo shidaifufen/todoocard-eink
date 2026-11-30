@@ -40,6 +40,7 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
     var hist by remember { mutableStateOf(PlanStore.history(ctx)) }
     var selected by remember { mutableStateOf<PlanStore.Hist?>(null) }
     var allHistory by remember { mutableStateOf(false) }
+    var cleaningHistory by remember { mutableStateOf(false) }
     val pushState by PushService.status.collectAsState()
     LaunchedEffect(pushState.running) { hist = PlanStore.history(ctx) }
 
@@ -104,6 +105,7 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
 
         Spacer(Modifier.height(10.dp))
         SectionCard(title = "发送历史", action = {
+            TextButton(enabled=hist.isNotEmpty()&&!pushState.running,onClick={cleaningHistory=true}) {Text("清理",fontSize=13.sp)}
             TextButton(onClick = { hist = PlanStore.history(ctx) }) { Text("刷新", fontSize = 13.sp) }
         }) {
             if (hist.isEmpty()) Text("还没有发送记录", fontSize = 12.sp,
@@ -134,6 +136,9 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
         Spacer(Modifier.height(16.dp))
     }
 
+    if(cleaningHistory)HistoryCleanupDialog(onDismiss={cleaningHistory=false},onCleared={
+        cleaningHistory=false;hist=PlanStore.history(ctx)
+    })
     selected?.let { item ->
         val image = HistoryCards.file(ctx, item.snapshot)
         AlertDialog(onDismissRequest = { selected = null },
