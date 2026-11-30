@@ -10,7 +10,7 @@ function validate(manifest) {
     throw Error('需要 boardVersion 1 的联网看板配置');
   const fields=manifest.fields || {};
   if(!object(fields))throw Error('自定义字段无效');
-  only(manifest.template,'name sources nodes');
+  only(manifest.template,'name sources nodes viewport');
   if(Object.keys(fields).length>30 || !manifest.template?.nodes?.length || manifest.template.nodes.length>96) throw Error('字段或元素过多');
   for(const [key,field] of Object.entries(fields)) {
     only(field,'label type default');

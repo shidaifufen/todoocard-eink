@@ -16,11 +16,13 @@ internal object WeatherVisuals {
     /** Horizontal range bars leave enough room for the date, weather and both temperatures. */
     fun forecastBars(c: Canvas, forecasts: List<String>, firstBaseline: Float = 681f,
                      rowGap: Float = 29f, leftInset: Float = 32f, barColor: Int = Color.BLUE,
-                     width: Float = 464f, fontScale: Float = 1f) {
+                     width: Float = 464f, fontScale: Float = 1f,
+                     textSize: Float = 20f, minTextSize: Float = 18f, maxTextSize: Float = 240f,
+                     barHeight: Float = 9f, labelFraction: Float = .39f) {
         val rows = forecasts.take(3)
         val ranges = rows.map(::parseDayRange)
         val valid = ranges.filterNotNull()
-        val text = chartText(20f, fontScale)
+        val text = chartText(textSize, fontScale).apply { this.textSize = this.textSize.coerceIn(minTextSize, maxTextSize) }
         if (rows.isEmpty()) {
             c.drawText("刷新天气后显示三天预报", leftInset, firstBaseline, text)
             return
@@ -30,7 +32,7 @@ internal object WeatherVisuals {
         val span = (hi - lo).coerceAtLeast(1)
         val values = ranges.map { range -> range?.let { "${it.low}~${it.high}°" }.orEmpty() }
         val valueWidth = values.maxOf { text.measureText(it) }
-        val labelWidth = width * .39f
+        val labelWidth = width * labelFraction
         val barStart = leftInset + labelWidth + 9f
         val valueStart = leftInset + width - valueWidth
         val barWidth = (valueStart - barStart - 12f).coerceAtLeast(6f)
@@ -47,7 +49,7 @@ internal object WeatherVisuals {
                 c.drawText(label, leftInset, y, text)
                 val left = barStart + (item.low - lo) * (barWidth - 5f) / span
                 val right = barStart + (item.high - lo) * (barWidth - 5f) / span
-                c.drawRoundRect(left, y - 12f, maxOf(left + 5f, right), y - 3f, 4f, 4f,
+                c.drawRoundRect(left, y - 3f - barHeight, maxOf(left + 5f, right), y - 3f, 4f, 4f,
                     Paint().apply { color = barColor })
                 c.drawText(values[index], valueStart, y, text)
             }

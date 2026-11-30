@@ -44,7 +44,12 @@ object LayoutPack {
     fun parse(raw: String): Pack {
         require(raw.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "版式包不能超过 256 KB" }
         val root = JSONObject(raw)
-        keys(root, setOf("schemaVersion", "name", "templates"), "版式包")
+        keys(root, setOf("schemaVersion", "name", "templates", "requires"), "版式包")
+        root.optJSONArray("requires")?.let { required ->
+            repeat(required.length()) { require(required.getString(it) in LayoutCapabilities.features) {
+                "此版式需要新版应用支持：${required.getString(it)}" } }
+        }
+        require(!root.has("requires") || root.get("requires") is JSONArray) { "requires 必须是数组" }
         require(root.get("schemaVersion") is Number && root.getDouble("schemaVersion") == 1.0) { "不支持此版式格式，请使用 schemaVersion 1" }
         val name = text(root, "name", "导入的版式").take(80)
         val templates = root.getJSONObject("templates")
@@ -53,7 +58,8 @@ object LayoutPack {
         templates.keys().forEach { kind ->
             require(kind in kinds) { "不支持的卡片：$kind" }
             val t = templates.getJSONObject(kind)
-            keys(t, setOf("name", "sources", "nodes"), kind)
+            keys(t, setOf("name", "sources", "nodes", "viewport"), kind)
+            LayoutCapabilities.validateViewport(t)
             if (kind == "custom" && t.optString("name") == "历史一页") HistoryToday.migrate(t)
             val deps = linkedSetOf<String>()
             t.optJSONArray("sources")?.let { a ->
@@ -66,19 +72,20 @@ object LayoutPack {
                 val n = nodes.getJSONObject(index)
                 val type = text(n, "type")
                 require(type in types) { "$kind 第 ${index + 1} 个元素类型不支持：$type" }
-                val common = setOf("type", "x", "y", "width", "height", "showIf")
-                val style = setOf("textSize", "color", "bold", "align", "lineHeight")
+                val common = setOf("type", "x", "y", "width", "height", "showIf", "adjustments")
+                val style = setOf("textSize", "color", "bold", "align", "lineHeight", "baseline", "verticalAlign", "overflow", "minTextSize", "maxTextSize", "fontFamily", "lineGap")
                 val allowed = when (type) {
                     "rect" -> setOf("fill", "border", "borderWidth", "radius")
                     "text" -> style + setOf("text", "wrap", "shrink")
                     "list" -> style + setOf("source", "numbered", "emptyText")
                     "weatherHours" -> setOf("color")
-                    "forecastBars" -> setOf("color")
+                    "forecastBars" -> setOf("color", "textSize", "minTextSize", "maxTextSize", "firstBaseline", "rowGap", "barHeight", "labelFraction")
                     "block" -> setOf("blockType", "text", "textSize", "centered", "color")
                     "builtin" -> setOf("kind")
                     else -> emptySet()
                 }
                 keys(n, common + allowed, "$kind/$index")
+                LayoutCapabilities.validate(n)
                 val x = number(n, "x", 0.0, 0.0, 527.0)
                 val y = number(n, "y", 0.0, 0.0, 791.0)
                 val width = number(n, "width", 528.0 - x, 1.0, 528.0)
@@ -115,6 +122,9 @@ object LayoutPack {
             }
             result[kind] = Template(text(t, "name", kind).take(80), deps.toSet(), parsed, t.toString())
         }
+        val required = result.values.flatMap { LayoutCapabilities.required(JSONObject(it.json)) }.toSet() +
+            (root.optJSONArray("requires")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty())
+        if (required.isNotEmpty()) root.put("requires", JSONArray(required.sorted()))
         return Pack(name, result.toMap(), root.toString())
     }
 }
@@ -134,6 +144,10 @@ object LayoutStore {
     }
     fun template(kind: String) = state?.let { it.overrides[kind] ?: it.defaults.templates[kind] }
     internal fun renderTemplate(kind: String) = when (kind) {
+        // The colored weather card used to bypass its shipped JSON and draw a
+        // separate inset frame in Render.drawWeatherBlocks. Render its default
+        // package too, so cloud/default layout changes actually reach previews
+        // and pushes without requiring a separate rendering implementation.
         "weather2" -> state?.let { it.overrides[kind] ?: it.defaults.templates[kind] }
         "weather" -> state?.overrides?.get(kind)
         else -> template(kind)
@@ -153,7 +167,7 @@ object LayoutStore {
     private fun encode(name: String, templates: Map<String, LayoutPack.Template>) = JSONObject()
         .put("schemaVersion", 1).put("name", name).put("templates", JSONObject().apply {
             templates.forEach { (kind, t) -> put(kind, JSONObject(t.json)) }
-        }).toString(2)
+        }).let { LayoutPack.parse(it.toString()).json }
     fun export(ctx: Context, defaultsOnly: Boolean = false): String {
         init(ctx)
         val s = state!!

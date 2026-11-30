@@ -30,14 +30,14 @@ class LayoutPackTest {
         try {
             assertEquals(Color.WHITE, bitmap.getPixel(0, 10))
             assertEquals(Color.YELLOW, bitmap.getPixel(527, 10))
-            assertEquals(Color.WHITE, bitmap.getPixel(315, 50))
+            assertEquals(Color.WHITE, bitmap.getPixel(314, 50))
             assertEquals(Color.BLACK, bitmap.getPixel(316, 50))
-            assertEquals(Color.BLACK, bitmap.getPixel(317, 50))
-            assertEquals(Color.YELLOW, bitmap.getPixel(318, 50))
-            assertEquals(Color.WHITE, bitmap.getPixel(100, 90))
+            assertEquals(Color.BLACK, bitmap.getPixel(315, 50))
+            assertEquals(Color.YELLOW, bitmap.getPixel(317, 50))
+            assertEquals(Color.WHITE, bitmap.getPixel(100, 89))
             assertEquals(Color.BLACK, bitmap.getPixel(100, 91))
-            assertEquals(Color.BLACK, bitmap.getPixel(100, 92))
-            assertEquals(Color.WHITE, bitmap.getPixel(100, 93))
+            assertEquals(Color.BLACK, bitmap.getPixel(100, 90))
+            assertEquals(Color.WHITE, bitmap.getPixel(100, 92))
             assertEquals(Color.WHITE, bitmap.getPixel(527, 791))
         } finally { bitmap.recycle() }
     }

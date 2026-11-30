@@ -235,39 +235,222 @@
       "sources": [
         "weather"
       ],
+      "viewport": {
+        "x": 32,
+        "y": 32,
+        "width": 464,
+        "height": 728
+      },
       "nodes": [
         {
           "type": "rect",
           "x": 32,
           "y": 32,
+          "width": 278,
+          "height": 84,
+          "fill": "white"
+        },
+        {
+          "type": "rect",
+          "x": 310,
+          "y": 32,
+          "width": 186,
+          "height": 84,
+          "fill": "yellow"
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 116,
+          "width": 278,
+          "height": 250,
+          "fill": "white",
+          "adjustments": {
+            "height": {
+              "elementSpacing": -54
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 310,
+          "y": 116,
+          "width": 186,
+          "height": 132.5,
+          "fill": "aqiColor",
+          "adjustments": {
+            "height": {
+              "elementSpacing": -28.62
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 310,
+          "y": 248.5,
+          "width": 186,
+          "height": 117.5,
+          "fill": "white",
+          "adjustments": {
+            "y": {
+              "elementSpacing": -28.62
+            },
+            "height": {
+              "elementSpacing": -25.38
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 366,
           "width": 464,
-          "height": 728,
+          "height": 167,
+          "fill": "white",
+          "adjustments": {
+            "y": {
+              "elementSpacing": -54
+            },
+            "height": {
+              "elementSpacing": 106
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 533,
+          "width": 232,
+          "height": 187,
+          "fill": "blue",
+          "adjustments": {
+            "y": {
+              "elementSpacing": 52
+            },
+            "height": {
+              "elementSpacing": -52
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 264,
+          "y": 533,
+          "width": 232,
+          "height": 187,
+          "fill": "white",
+          "adjustments": {
+            "y": {
+              "elementSpacing": 52
+            },
+            "height": {
+              "elementSpacing": -52
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 720,
+          "width": 464,
+          "height": 40,
+          "fill": "white"
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 115.08080808080808,
+          "width": 464,
+          "height": 1.8383838383838338,
           "fill": "black"
         },
         {
           "type": "rect",
-          "x": 34,
-          "y": 34,
-          "width": 275,
-          "height": 81,
-          "fill": "white"
+          "x": 309.1212121212121,
+          "y": 32,
+          "width": 1.7575757575757507,
+          "height": 334,
+          "fill": "black",
+          "adjustments": {
+            "height": {
+              "elementSpacing": -54
+            }
+          }
         },
         {
           "type": "rect",
-          "x": 311,
-          "y": 34,
-          "width": 183,
-          "height": 81,
-          "fill": "green"
+          "x": 310,
+          "y": 247.58080808080808,
+          "width": 186,
+          "height": 1.8383838383838338,
+          "fill": "black",
+          "adjustments": {
+            "y": {
+              "elementSpacing": -28.62
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 365.0808080808081,
+          "width": 464,
+          "height": 1.8383838383838338,
+          "fill": "black",
+          "adjustments": {
+            "y": {
+              "elementSpacing": -54
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 532.0808080808081,
+          "width": 464,
+          "height": 1.8383838383838338,
+          "fill": "black",
+          "adjustments": {
+            "y": {
+              "elementSpacing": 52
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 263.1212121212121,
+          "y": 533,
+          "width": 1.7575757575757507,
+          "height": 187,
+          "fill": "black",
+          "adjustments": {
+            "y": {
+              "elementSpacing": 52
+            },
+            "height": {
+              "elementSpacing": -52
+            }
+          }
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 719.0808080808081,
+          "width": 464,
+          "height": 1.8383838383838338,
+          "fill": "black"
         },
         {
           "type": "text",
           "x": 46,
-          "y": 42,
+          "y": 32,
           "width": 248,
-          "height": 40,
+          "height": 49,
+          "baseline": 43,
           "text": "{{weatherCity}}",
           "textSize": 29,
+          "minTextSize": 18,
+          "overflow": "clip",
           "color": "black",
           "bold": true,
           "wrap": false
@@ -275,91 +458,110 @@
         {
           "type": "text",
           "x": 46,
-          "y": 81,
+          "y": 76,
           "width": 248,
-          "height": 25,
+          "height": 35,
+          "baseline": 25,
           "text": "色块天气",
           "textSize": 17,
-          "color": "black"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "black",
+          "bold": true,
+          "wrap": false
         },
         {
           "type": "text",
           "x": 330,
-          "y": 40,
-          "width": 150,
-          "height": 34,
+          "y": 32,
+          "width": 158,
+          "height": 44,
+          "baseline": 36,
           "text": "{{week}}",
           "textSize": 25,
+          "minTextSize": 18,
+          "overflow": "clip",
           "color": "black",
-          "bold": true
+          "bold": true,
+          "wrap": false
         },
         {
           "type": "text",
           "x": 330,
-          "y": 73,
-          "width": 150,
-          "height": 34,
+          "y": 64,
+          "width": 158,
+          "height": 48,
+          "baseline": 35,
           "text": "{{time}}",
           "textSize": 26,
-          "color": "black"
-        },
-        {
-          "type": "rect",
-          "x": 34,
-          "y": 117,
-          "width": 275,
-          "height": 248,
-          "fill": "white"
-        },
-        {
-          "type": "rect",
-          "x": 311,
-          "y": 117,
-          "width": 183,
-          "height": 130,
-          "fill": "aqiColor"
-        },
-        {
-          "type": "rect",
-          "x": 311,
-          "y": 249,
-          "width": 183,
-          "height": 116,
-          "fill": "white"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "black",
+          "bold": false,
+          "wrap": false
         },
         {
           "type": "text",
           "x": 48,
-          "y": 145,
+          "y": 116,
           "width": 246,
-          "height": 107,
+          "height": 132,
+          "baseline": 115,
           "text": "{{weatherTemp}}°",
           "textSize": 88,
+          "minTextSize": 18,
+          "overflow": "clip",
           "color": "black",
           "bold": true,
-          "wrap": false
+          "wrap": false,
+          "maxTextSize": 103,
+          "adjustments": {
+            "maxTextSize": {
+              "elementSpacing": -54,
+              "min": 81.4,
+              "max": 119.2
+            }
+          }
         },
         {
           "type": "text",
           "x": 48,
-          "y": 258,
-          "width": 245,
-          "height": 43,
+          "y": 248,
+          "width": 246,
+          "height": 65,
+          "baseline": 44,
           "text": "{{weatherText}}",
           "textSize": 30,
+          "minTextSize": 18,
+          "overflow": "clip",
           "color": "black",
           "bold": true,
-          "wrap": false
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": -54
+            }
+          }
         },
         {
           "type": "text",
           "x": 48,
-          "y": 313,
-          "width": 245,
-          "height": 34,
+          "y": 308,
+          "width": 246,
+          "height": 52,
+          "baseline": 34,
           "text": "今日 {{weatherLow}}～{{weatherHigh}}°",
           "textSize": 21,
-          "color": "black"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "black",
+          "bold": true,
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": -54
+            }
+          }
         },
         {
           "type": "weatherIcon",
@@ -371,187 +573,296 @@
         {
           "type": "text",
           "x": 322,
-          "y": 126,
-          "width": 162,
-          "height": 28,
+          "y": 116,
+          "width": 170,
+          "height": 40,
+          "baseline": 31,
           "text": "空气 AQI·美标",
           "textSize": 17,
+          "minTextSize": 18,
+          "overflow": "clip",
           "color": "aqiInk",
-          "bold": true
+          "bold": true,
+          "wrap": false
         },
         {
           "type": "text",
           "x": 322,
-          "y": 161,
-          "width": 162,
-          "height": 60,
+          "y": 155,
+          "width": 170,
+          "height": 90,
+          "baseline": 68.5,
           "text": "{{weatherAqi}}",
-          "textSize": 48,
-          "color": "aqiInk"
+          "textSize": 46,
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "aqiInk",
+          "bold": true,
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": -28.62
+            }
+          }
         },
         {
           "type": "text",
           "x": 322,
-          "y": 269,
-          "width": 162,
-          "height": 33,
+          "y": 258,
+          "width": 170,
+          "height": 50,
+          "baseline": 36.32499999999999,
           "text": "湿度 {{weatherHumidity}}%",
           "textSize": 20,
-          "color": "black"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "black",
+          "bold": true,
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": -38.5182
+            }
+          }
         },
         {
           "type": "text",
           "x": 322,
-          "y": 312,
-          "width": 162,
-          "height": 33,
+          "y": 308,
+          "width": 170,
+          "height": 52,
+          "baseline": 34,
           "text": "体感 {{weatherFeels}}°",
           "textSize": 20,
-          "color": "black"
-        },
-        {
-          "type": "rect",
-          "x": 34,
-          "y": 367,
-          "width": 460,
-          "height": 165,
-          "fill": "white"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "black",
+          "bold": true,
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": -54
+            }
+          }
         },
         {
           "type": "text",
           "x": 46,
-          "y": 372,
-          "width": 435,
-          "height": 36,
+          "y": 366,
+          "width": 436,
+          "height": 48,
+          "baseline": 34,
           "text": "未来三天",
           "textSize": 23,
+          "minTextSize": 18,
+          "overflow": "clip",
           "color": "blue",
-          "bold": true
+          "bold": true,
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": -54
+            }
+          }
         },
         {
           "type": "forecastBars",
           "x": 46,
-          "y": 416,
+          "y": 406,
           "width": 436,
-          "height": 101
-        },
-        {
-          "type": "rect",
-          "x": 34,
-          "y": 534,
-          "width": 229,
-          "height": 185,
-          "fill": "blue"
-        },
-        {
-          "type": "rect",
-          "x": 265,
-          "y": 534,
-          "width": 229,
-          "height": 185,
-          "fill": "white"
+          "height": 125,
+          "firstBaseline": 28,
+          "rowGap": 35,
+          "textSize": 20,
+          "minTextSize": 18,
+          "color": "blue",
+          "barHeight": 9,
+          "labelFraction": 0.39,
+          "adjustments": {
+            "y": {
+              "elementSpacing": -54
+            },
+            "height": {
+              "elementSpacing": 106
+            },
+            "rowGap": {
+              "lineSpacing": 35,
+              "min": 28,
+              "max": 42
+            }
+          }
         },
         {
           "type": "text",
           "x": 46,
-          "y": 541,
-          "width": 200,
-          "height": 34,
+          "y": 533,
+          "width": 204,
+          "height": 48,
+          "baseline": 35,
           "text": "日出 / 日落",
           "textSize": 22,
+          "minTextSize": 18,
+          "overflow": "clip",
           "color": "white",
-          "bold": true
+          "bold": true,
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": 52
+            }
+          }
         },
         {
           "type": "text",
           "x": 46,
-          "y": 587,
-          "width": 50,
-          "height": 27,
+          "y": 578,
+          "width": 62,
+          "height": 51,
+          "baseline": 33,
           "text": "日出",
           "textSize": 17,
-          "color": "white"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "white",
+          "bold": true,
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": 52
+            }
+          }
         },
         {
           "type": "text",
-          "x": 100,
-          "y": 577,
-          "width": 145,
-          "height": 40,
+          "x": 112,
+          "y": 567,
+          "width": 142,
+          "height": 65,
+          "baseline": 44,
           "text": "{{weatherSunrise}}",
           "textSize": 27,
-          "color": "white"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "white",
+          "bold": false,
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": 52
+            }
+          }
         },
         {
           "type": "text",
           "x": 46,
-          "y": 652,
-          "width": 50,
-          "height": 27,
+          "y": 651,
+          "width": 62,
+          "height": 50,
+          "baseline": 32,
           "text": "日落",
           "textSize": 17,
-          "color": "white"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "white",
+          "bold": true,
+          "wrap": false
         },
         {
           "type": "text",
-          "x": 100,
-          "y": 642,
-          "width": 145,
-          "height": 40,
+          "x": 112,
+          "y": 639,
+          "width": 142,
+          "height": 66,
+          "baseline": 44,
           "text": "{{weatherSunset}}",
           "textSize": 27,
-          "color": "white"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "white",
+          "bold": false,
+          "wrap": false
         },
         {
           "type": "text",
           "x": 278,
-          "y": 541,
-          "width": 200,
-          "height": 34,
+          "y": 533,
+          "width": 210,
+          "height": 48,
+          "baseline": 35,
           "text": "穿衣参考",
           "textSize": 22,
+          "minTextSize": 18,
+          "overflow": "clip",
           "color": "black",
-          "bold": true
+          "bold": true,
+          "wrap": false,
+          "adjustments": {
+            "y": {
+              "elementSpacing": 52
+            }
+          }
         },
         {
           "type": "text",
           "x": 278,
-          "y": 584,
-          "width": 200,
-          "height": 70,
+          "y": 574,
+          "width": 190,
+          "height": 103,
+          "baseline": 32,
           "text": "{{wearAdvice}}",
           "textSize": 20,
-          "color": "black"
+          "minTextSize": 18,
+          "overflow": "clip",
+          "color": "black",
+          "bold": true,
+          "wrap": true,
+          "lineGap": 24,
+          "adjustments": {
+            "y": {
+              "elementSpacing": 52
+            },
+            "height": {
+              "elementSpacing": -52
+            }
+          }
         },
         {
           "type": "text",
           "x": 278,
-          "y": 672,
-          "width": 200,
-          "height": 26,
+          "y": 674,
+          "width": 210,
+          "height": 44,
+          "baseline": 30,
           "text": "更新 {{weatherUpdated}}",
-          "textSize": 14,
-          "color": "black"
-        },
-        {
-          "type": "rect",
-          "x": 34,
-          "y": 721,
-          "width": 460,
-          "height": 37,
-          "fill": "white"
+          "textSize": 16,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": true,
+          "wrap": false
         },
         {
           "type": "text",
           "x": 46,
-          "y": 727,
+          "y": 720,
           "width": 436,
-          "height": 27,
-          "text": "Open-Meteo · 城市天气与空气质量",
+          "height": 40,
+          "baseline": 26,
+          "text": "{{weatherSource}} · 城市天气与空气质量",
           "textSize": 16,
-          "color": "black"
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": true,
+          "wrap": false
         }
       ]
     }
-  }
+  },
+  "requires": [
+    "chart-v2",
+    "layout-adjustments",
+    "text-v2",
+    "viewport"
+  ]
 }

@@ -12,22 +12,24 @@ from io import BytesIO
 from PIL import Image, ImageDraw
 
 import card_render as R
+import layout_capabilities as C
 
 LIMIT = 256 * 1024
 KINDS = set("summary quote todo progress calendar weather weather2 countdown poem custom".split())
-SOURCES = {"weather", "quote", "poem"}
+SOURCES = {"weather", "quote", "poem", "history"}
 COLORS = {k: getattr(R, k.upper()) for k in ("black", "white", "red", "blue", "green", "yellow")}
 FIELDS = set(("weatherCity weatherText weatherTemp weatherHigh weatherLow weatherAqi weatherHumidity "
-              "weatherFeels weatherSunrise weatherSunset weatherUpdated wearAdvice date time week year "
+              "weatherFeels weatherSunrise weatherSunset weatherUpdated weatherSource wearAdvice date time week year "
               "month day yearPercent quote quoteBy poemTitle poemBy poemText poemNote customTitle customText todoCount").split())
 LISTS = {"todos", "poemLines", "customLines", "weatherForecast", "countdowns"}
+FIELDS.update("historyDate historyTitle historyText historySource".split())
 BLOCKS = set("title bigdate weather todos quote poem dots countdown text qr rule".split())
 BIND = re.compile(r"\{\{([A-Za-z][A-Za-z0-9]*)\}\}")
-STYLE = "textSize color bold align lineHeight"
+STYLE = "textSize color bold align lineHeight " + " ".join(C.TEXT_KEYS)
 OPTIONS = {
     "rect": "fill border borderWidth radius", "text": STYLE + " text wrap shrink",
     "list": STYLE + " source numbered emptyText", "weatherIcon": "", "weatherHours": "color",
-    "forecastBars": "color", "block": "blockType text textSize centered color", "builtin": "kind",
+    "forecastBars": "color " + " ".join(C.CHART_KEYS), "block": "blockType text textSize centered color", "builtin": "kind",
 }
 BOUNDS = {"textSize": (10, 160), "lineHeight": (1, 2.5), "borderWidth": (0, 20), "radius": (0, 80)}
 
@@ -49,13 +51,15 @@ def geometry(node):
 def parse(raw):
     require(len(raw) <= LIMIT, "版式包不能超过 256 KB")
     pack = json.loads(raw.decode("utf-8-sig"))
-    keys(pack, "schemaVersion name templates")
+    keys(pack, "schemaVersion name templates requires")
+    require(isinstance(pack.get("requires", []),list) and all(isinstance(f,str) and f in C.FEATURES for f in pack.get("requires", [])), "此版式需要新版应用支持")
     require(type(pack.get("schemaVersion")) in (int, float) and pack["schemaVersion"] == 1, "仅支持 schemaVersion 1")
     label(pack, "name")
     templates = pack.get("templates")
     require(isinstance(templates, dict) and templates and templates.keys() <= KINDS, "卡片类型无效")
     for template in templates.values():
-        keys(template, "name sources nodes")
+        keys(template, "name sources nodes viewport")
+        C.validate_viewport(template)
         label(template, "name")
         sources = template.get("sources", [])
         require(isinstance(sources, list) and all(isinstance(s, str) and s in SOURCES for s in sources), "数据来源无效")
@@ -63,6 +67,8 @@ def parse(raw):
         require(isinstance(nodes, list) and 1 <= len(nodes) <= 96, "每张卡片需要 1～96 个元素")
         for node in nodes:
             validate_node(node)
+    required=set(pack.get("requires",[])).union(*(C.required(t) for t in templates.values()))
+    if required:pack["requires"]=sorted(required)
     return pack
 
 
@@ -75,11 +81,12 @@ def label(obj, key):
 def validate_node(node):
     kind = node.get("type") if isinstance(node, dict) else None
     require(isinstance(kind, str) and kind in OPTIONS, "元素类型无效")
-    keys(node, "type x y width height showIf " + OPTIONS[kind])
+    keys(node, "type x y width height showIf adjustments " + OPTIONS[kind])
     for key, (lo, hi) in {**BOUNDS, "x": (0, 527), "y": (0, 791), "width": (1, 528), "height": (1, 792)}.items():
         if key in node:
             value = node[key]
             require(type(value) in (int, float) and lo <= value <= hi, f"{key} 数值越界")
+    C.validate(node)
     x, y, w, h = geometry(node)
     require(w >= 1 and h >= 1 and x + w <= 528.01 and y + h <= 792.01, "元素超出 528×792 画布")
     for key in {"fill", "border", "color"} & node.keys():
@@ -108,6 +115,8 @@ def sources(template):
             result.add("quote")
         if kind == "poem" or n.get("source") == "poemLines" or any(v.startswith("poem") for v in used):
             result.add("poem")
+        if any(v.startswith("history") for v in used):
+            result.add("history")
     return result
 
 
@@ -174,7 +183,7 @@ def content(ctx):
         "weatherTemp": number("temp"), "weatherHigh": number("hi"), "weatherLow": number("lo"),
         "weatherAqi": number("aqi"), "weatherHumidity": number("hum"), "weatherFeels": number("feels"),
         "weatherSunrise": weather.get("sunrise") or "--:--", "weatherSunset": weather.get("sunset") or "--:--",
-        "weatherUpdated": weather.get("clock", "未更新"), "wearAdvice": advice,
+        "weatherUpdated": weather.get("clock", "未更新"), "weatherSource": weather.get("source", ""), "wearAdvice": advice,
         "date": now.date().isoformat(), "time": now.strftime("%H:%M"), "week": R.WEEKDAYS[now.weekday()],
         "year": now.year, "month": now.month, "day": now.day,
         "yearPercent": now.timetuple().tm_yday * 100 // (365 + calendar.isleap(now.year)),
@@ -184,6 +193,9 @@ def content(ctx):
         "customTitle": custom.get("title", ""), "customText": "\n".join(custom.get("lines") or []),
         "todoCount": len(todos),
     }
+    history = ctx.get("historyToday") or ctx.get("history") or {}
+    values.update(historyDate=history.get("date", ""), historyTitle=history.get("title", "历史上的今天"),
+                  historyText=history.get("description", "刷新后显示当天历史事件"), historySource=history.get("source", ""))
     countdowns = []
     for item in ctx.get("countdowns", []):
         try:
@@ -211,6 +223,8 @@ def color(name, weather):
 
 
 def write_text(d, node, text, w, h, ink, scale, spacing):
+    if any(k in node for k in C.TEXT_KEYS):
+        return C.write_text(d,node,text,w,h,ink,scale,spacing,R)
     size = max(10, round(node.get("textSize", 24) * scale))
     while True:
         font = R.font_px("bold" if node.get("bold") else "light", size)
@@ -276,7 +290,8 @@ def render(template, ctx, scale=1, spacing=1):
     image = Image.new("RGB", (528, 792), R.WHITE)
     values, lists = content(ctx)
     weather = ctx.get("weather") or {}
-    for n in template["nodes"]:
+    for original in template["nodes"]:
+        n=C.resolve(original,dict(fontScale=scale,lineSpacing=spacing,elementSpacing=ctx.get("elementSpacing",100)/100))
         if n.get("showIf") and not values[n["showIf"]]:
             continue
         x, y, width, height = geometry(n)
@@ -299,12 +314,16 @@ def render(template, ctx, scale=1, spacing=1):
         elif kind == "weatherIcon":
             R._wx_icon(d, 0, 0, min(w, h), weather.get("code"))
         elif kind in ("forecastBars", "weatherHours"):
-            weather_graph(d, kind, weather, w, h, ink)
+            if kind=="forecastBars" and any(k in n for k in C.CHART_KEYS):C.forecast(d,n,weather,w,h,ink,scale,spacing,R)
+            else:weather_graph(d, kind, weather, w, h, ink)
         elif kind == "builtin":
             layer = NATIVE[n["kind"]](ctx).resize((w, h), Image.Resampling.NEAREST)
         else:
             layer = render_block(n, ctx, values, w, h, ink)
         image.paste(layer, (x, y), layer if layer.mode == "RGBA" else None)
+    if "viewport" in template:
+        v=template["viewport"];x,y=v.get("x",0),v.get("y",0)
+        image=image.transform((528,792),Image.Transform.EXTENT,(x,y,x+v["width"],y+v["height"]),Image.Resampling.NEAREST)
     palette = Image.new("P", (1, 1))
     palette.putpalette([value for rgb in [*COLORS.values(), *([R.WHITE] * 250)] for value in rgb])
     return image.quantize(palette=palette, dither=Image.Dither.NONE).convert("RGB")

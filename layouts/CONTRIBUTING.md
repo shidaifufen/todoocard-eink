@@ -103,3 +103,7 @@ python tools/validate-layouts.py layouts/examples/starter-note.json
 5. 定时发布源失败会保留上一次生成文件并让 Actions 报错，不用空白卡覆盖。可在本地运行 `node tools/refresh-community-boards.mjs` 检查真实取值。
 
 无需给投稿人仓库写权限；你审核并合并 PR 即可。客户端新引擎能力和需要凭据的 API 仍需单独审查代码。
+
+## 版式扩展兼容检查
+
+投稿前查看 [统一能力清单](CAPABILITIES.md)，在 `requires` 中声明新能力；文字、图表、画布和排版参数联动可组合使用。配置通过检查并提供预览后即可更新同一路径的云端文件。旧引擎不支持的新能力需要先升级引擎，不能忽略未知字段。

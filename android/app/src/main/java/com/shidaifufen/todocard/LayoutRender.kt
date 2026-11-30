@@ -14,17 +14,24 @@ internal object LayoutRender {
             val canvas = Canvas(bitmap)
             canvas.drawColor(Color.WHITE)
             val values = values(card)
+            val config = JSONObject(template.json)
+            config.optJSONObject("viewport")?.let { v ->
+                canvas.scale(Render.W / v.getDouble("width").toFloat(), Render.H / v.getDouble("height").toFloat())
+                canvas.translate(-v.optDouble("x", 0.0).toFloat(), -v.optDouble("y", 0.0).toFloat())
+            }
             var containsPhoto = false
             for (node in template.nodes) {
-                val n = JSONObject(node.json)
+                val n = LayoutCapabilities.resolve(JSONObject(node.json), card)
+                val resolved = node.copy(x = n.getDouble("x").toFloat(), y = n.getDouble("y").toFloat(),
+                    width = n.getDouble("width").toFloat(), height = n.getDouble("height").toFloat())
                 if (n.optString("showIf").let { it.isNotBlank() && values[it].isNullOrBlank() }) continue
                 if (node.type == "builtin" && n.optString("kind") == "custom" && Render.hasCustomPhotos(card))
                     containsPhoto = true
                 canvas.save()
                 try {
-                    canvas.clipRect(node.x, node.y, node.x + node.width, node.y + node.height)
-                    canvas.translate(node.x, node.y)
-                    draw(canvas, node, n, card, values)
+                    canvas.clipRect(resolved.x, resolved.y, resolved.x + resolved.width, resolved.y + resolved.height)
+                    canvas.translate(resolved.x, resolved.y)
+                    draw(canvas, resolved, n, card, values)
                 } finally { canvas.restore() }
             }
             return if (containsPhoto) bitmap else PaletteSnap.finishCard(bitmap, card.textSnap)
@@ -108,11 +115,14 @@ internal object LayoutRender {
                     color(n.optString("color", "blue"), card), lines, card.fontScale, 0f, w)
             }
             "forecastBars" -> {
-                val desired = (27f * lines * gap).coerceAtLeast(22f)
-                val first = (20f * card.fontScale).coerceAtLeast(18f)
+                val desired = n.optDouble("rowGap", (27f * lines * gap).coerceAtLeast(22f).toDouble()).toFloat()
+                val first = n.optDouble("firstBaseline", (20f * card.fontScale).coerceAtLeast(18f).toDouble()).toFloat()
                 WeatherVisuals.forecastBars(c, card.weatherForecast, firstBaseline = first,
                     rowGap = minOf(desired, (h - first - 5f) / 2).coerceAtLeast(1f), leftInset = 0f,
-                    barColor = color(n.optString("color", "blue"), card), width = w, fontScale = card.fontScale)
+                    barColor = color(n.optString("color", "blue"), card), width = w, fontScale = card.fontScale,
+                    textSize = n.optDouble("textSize", 20.0).toFloat(),
+                    minTextSize = n.optDouble("minTextSize", 18.0).toFloat(), maxTextSize = n.optDouble("maxTextSize", 240.0).toFloat(),
+                    barHeight = n.optDouble("barHeight", 9.0).toFloat(), labelFraction = n.optDouble("labelFraction", .39).toFloat())
             }
             "builtin" -> {
                 val image = Render.renderNative(card.copy(kind = n.getString("kind")))
@@ -142,6 +152,10 @@ internal object LayoutRender {
         }
     }
     private fun text(c: Canvas, value: String, n: JSONObject, width: Float, height: Float, card: Render.Card, inset: Float) {
+        if (n.has("baseline") || n.has("overflow") || n.has("verticalAlign") || n.has("minTextSize") || n.has("maxTextSize") || n.has("fontFamily") || n.has("lineGap")) {
+            LayoutCapabilities.text(c, value, n, width, height, card, color(n.optString("color", "black"), card))
+            return
+        }
         val p = Paint().apply {
             color = color(n.optString("color", "black"), card)
             textSize = n.optDouble("textSize", 24.0).toFloat() * card.fontScale.coerceIn(.8f, 1.5f)

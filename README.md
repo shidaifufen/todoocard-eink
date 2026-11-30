@@ -275,3 +275,7 @@ git tag v1.0.14-windows && git push origin v1.0.14-windows
 ### 微信小程序
 
 [微信小程序 1.2.4 使用与部署](miniprogram/README.md)：云端在线场景、云端看板、作者自定义字段、原素材历史再编辑和前台随机计划。看板作者请阅读[投稿与联网配置教程](layouts/CONTRIBUTING.md)。
+
+### 版式引擎与云端样式更新
+
+[Android 1.8.25](docs/ANDROID-1.8.25.md) 恢复色块天气原版文字排布，保持方块结构并移除外框；补齐通用 JSON 文字、图表、视口和排版参数联动。后续支持范围内的样式通过 GitHub 版式订阅预览、应用和回退。参见 [能力与兼容规则](layouts/CAPABILITIES.md)。
