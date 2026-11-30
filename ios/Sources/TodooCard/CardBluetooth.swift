@@ -2,6 +2,7 @@
 import Foundation
 import Combine
 import TodooCardCore
+import UIKit
 
 @MainActor
 final class CardBluetooth:NSObject,ObservableObject {
