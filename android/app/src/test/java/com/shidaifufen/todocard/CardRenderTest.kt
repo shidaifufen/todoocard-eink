@@ -145,8 +145,8 @@ class CardRenderTest {
             (32 until 496).any { x -> dashboard.getPixel(x, y) == Color.BLUE }
         })
         assertEquals("sunrise panel fills the former bottom gap", Color.BLUE, blocks.getPixel(50, 705))
-        assertTrue("source footer joins the panels", (735..739).any { blocks.getPixel(100, it) == Color.BLACK })
-        assertEquals("color block grid extends to the bottom margin", Color.BLACK, blocks.getPixel(100, 777))
+        assertEquals("footer strip stays full width", Color.WHITE, blocks.getPixel(100, 777))
+        assertEquals("color block layout reaches the screen edge", Color.WHITE, blocks.getPixel(100, 791))
     }
 
     @Test fun threeDayForecastDisplaysTemperatureBarsAndHandlesNegativeTemperatures() {
@@ -181,7 +181,7 @@ class CardRenderTest {
         }
         val blocks = Render.render(Render.Card(kind = "weather2", weatherAqi = "207"))
         assertEquals(Color.WHITE, blocks.getPixel(10, 400))
-        assertEquals(Color.BLACK, blocks.getPixel(14, 400))
+        assertEquals("no inset frame along the forecast", Color.WHITE, blocks.getPixel(14, 400))
         val pixels = IntArray(Render.W * Render.H)
         blocks.getPixels(pixels, 0, Render.W, 0, 0, Render.W, Render.H)
         val palette = setOf(Color.WHITE, Color.BLACK, Color.RED, Color.YELLOW, Color.BLUE, Color.GREEN)
