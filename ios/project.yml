@@ -42,13 +42,17 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard
         PRODUCT_NAME: TodooCard
-        CODE_SIGN_ENTITLEMENTS: Sources/TodooCard/TodooCard.entitlements
+    entitlements:
+      path: Sources/TodooCard/TodooCard.entitlements
+      properties:
+        com.apple.security.application-groups: group.com.shidaifufen.todocard
   TodooCardShare:
     type: app-extension
     platform: iOS
     sources:
       - path: Sources/TodooCardShare
     info:
+      path: Sources/TodooCardShare/Info.plist
       properties:
         CFBundleDisplayName: 土豆片
         NSExtension:
@@ -61,13 +65,17 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard.share
         APPLICATION_EXTENSION_API_ONLY: YES
-        CODE_SIGN_ENTITLEMENTS: Sources/TodooCardShare/TodooCardShare.entitlements
+    entitlements:
+      path: Sources/TodooCardShare/TodooCardShare.entitlements
+      properties:
+        com.apple.security.application-groups: group.com.shidaifufen.todocard
   TodooCardWidget:
     type: app-extension
     platform: iOS
     sources:
       - path: Sources/TodooCardWidget
     info:
+      path: Sources/TodooCardWidget/Info.plist
       properties:
         CFBundleDisplayName: 土豆片
         NSExtension:
@@ -76,4 +84,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard.widget
         APPLICATION_EXTENSION_API_ONLY: YES
-        CODE_SIGN_ENTITLEMENTS: Sources/TodooCardWidget/TodooCardWidget.entitlements
+    entitlements:
+      path: Sources/TodooCardWidget/TodooCardWidget.entitlements
+      properties:
+        com.apple.security.application-groups: group.com.shidaifufen.todocard
