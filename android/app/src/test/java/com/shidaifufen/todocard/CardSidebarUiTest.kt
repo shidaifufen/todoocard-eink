@@ -100,7 +100,14 @@ class CardSidebarUiTest {
         compose.waitForIdle()
         assertFalse("summary" in CardSidebarStore.load(ctx).hidden)
         compose.onNodeWithContentDescription("关闭添加卡片").performClick()
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("每日总结"))
+        // Disk persistence and the main-thread sidebar state update finish in
+        // separate coroutine steps; wait for the restored row, not just prefs.
+        compose.waitUntil(5000) {
+            try {
+                compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("每日总结"))
+                true
+            } catch (_: AssertionError) { false }
+        }
         compose.onNodeWithText("每日总结").assertIsDisplayed()
     }
 

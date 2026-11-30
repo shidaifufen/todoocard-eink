@@ -1447,9 +1447,11 @@ function setOnlineReady(ready) {
   onlineSendReady = ready;
   if (currentTpl === 'online') $('tplSend').disabled = !ready;
 }
-const initialApiProviders=await fetch('/api/card').then(r=>r.json()).then(data=>data.card?.api_preferences||{}).catch(()=>({}));
+const initialCardDefaults=await fetch('/api/card').then(r=>r.json()).then(data=>data.card||{}).catch(()=>({}));
+const initialApiProviders=initialCardDefaults.api_preferences||{};
 mountOnline(document.getElementById('onlinePicker'), onlineCanvas, {
   initialProviders:initialApiProviders,
+  initialTone:initialCardDefaults.image_tone?.adaptive ? initialCardDefaults.image_tone : undefined,
   onProviderChange:(key,id)=>{
     fetch('/api/card/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_preferences:{[key]:id}})}).then(r=>{if(!r.ok)throw Error('计划接口设置未保存，请重试');}).catch(e=>onlineStatus.textContent=e.message);
   },

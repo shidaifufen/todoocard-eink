@@ -1540,7 +1540,9 @@ class CardService:
         """按模板出图，返回 (路径, 展示名)。"""
         if kind in online_scene.CATEGORIES:
             saved = self.cards_dir / f"{kind}.png"
-            online_scene.draw(kind,(self.cfg.get("api_preferences") or {}).get(kind.removeprefix("online_"),"auto"),tone=image_tone.settings(self.cfg.get("image_tone")) if "image_tone" in self.cfg else None).save(saved)
+            scene = online_scene.draw(kind,(self.cfg.get("api_preferences") or {}).get(kind.removeprefix("online_"),"auto"),tone=image_tone.settings(self.cfg.get("image_tone")) if "image_tone" in self.cfg else None)
+            self._image_tone_applied = scene.info.get("tone_applied")
+            scene.save(saved)
             return saved, TEMPLATES[kind]
         if kind == "online":
             saved = self.cards_dir / "online.png"

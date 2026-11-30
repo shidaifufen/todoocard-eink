@@ -5,6 +5,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
 from PIL import Image
 import image_tone
 import online_scene
+import re
+from aiohttp.test_utils import TestClient, TestServer
+import server
 
 class AdaptiveTests(unittest.TestCase):
     def test_browser_fixture_matches_python(self):
@@ -27,5 +30,20 @@ class AdaptiveTests(unittest.TestCase):
         with patch.object(online_scene,'draw_provider',side_effect=lambda kind,p:captured.append(online_scene._art_tone.get()) or source):
             online_scene.draw('online_music',tone={'adaptive':True})
         self.assertEqual([{'adaptive':True}],captured)
+
+class ModuleDeliveryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_every_online_module_is_served_and_allowed_in_android(self):
+        kotlin=Path('android/app/src/main/java/com/shidaifufen/todocard/OnlineScene.kt').read_text(encoding='utf8')
+        async with TestClient(TestServer(server.build_app(None))) as client:
+            for file in Path('web/online').glob('*.js'):
+                route='/online/'+file.name
+                response=await client.get(route)
+                self.assertEqual(200,response.status,route)
+                self.assertIn('javascript',response.headers['Content-Type'],route)
+                self.assertIn('"'+route+'"',kotlin,route)
+                for relative in re.findall(r"\bfrom\s+['\"](\./[^'\"]+)['\"]",file.read_text(encoding='utf8')):
+                    self.assertTrue((file.parent/relative).is_file(),relative)
+            for year in [2026,2027]:
+                self.assertEqual(200,(await client.get('/online/holidays-cn/'+str(year)+'.json')).status)
 
 if __name__=='__main__':unittest.main()

@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 from PIL import Image, ImageDraw, ImageOps
 
 import card_render as render
-from image_tone import INKS, VIVID, panel_preview, tune
+from image_tone import INKS, VIVID, panel_preview, tune, adaptive_settings
 
 CATEGORIES = {
     "online_music": "随机音乐封面", "online_movie": "随机电影海报",
@@ -343,7 +343,9 @@ def art_card(mode, title, entry, address=None, info=None, referer=None):
         theme, cover = (INKS[0], cover) if movie else analyze_cover(cover)
         artwork = ImageOps.fit(cover, size, Image.Resampling.LANCZOS)
     image = Image.new("RGB", (W, H), theme)
-    adjusted = tune(artwork, _art_tone.get())
+    options = _art_tone.get()
+    applied = adaptive_settings(artwork) if options.get("adaptive") else options
+    adjusted = tune(artwork, applied)
     image.paste(adjusted if movie else panel_preview(adjusted), (0, 0))
     painter = ImageDraw.Draw(image)
     if movie:
@@ -364,6 +366,7 @@ def art_card(mode, title, entry, address=None, info=None, referer=None):
         text(painter, info or entry.get("im:artist", {}).get("label"), 28, title_bottom + 9, 24, 472, ink)
         text(painter, "网易云音乐" if referer else "Apple Music", 28, 758, 17, 472, ink)
         image = render.snap_palette(image, keep=[(0, 0, W, W)])
+    image.info["tone_applied"] = applied
     return image
 
 
