@@ -1,0 +1,329 @@
+{
+  "schemaVersion": 1,
+  "name": "色块天气 · 等宽框线",
+  "templates": {
+    "weather2": {
+      "name": "色块天气",
+      "sources": [
+        "weather"
+      ],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 14,
+          "y": 14,
+          "width": 500,
+          "height": 764,
+          "fill": "black"
+        },
+        {
+          "type": "rect",
+          "x": 16,
+          "y": 16,
+          "width": 297,
+          "height": 85,
+          "fill": "white"
+        },
+        {
+          "type": "rect",
+          "x": 315,
+          "y": 16,
+          "width": 197,
+          "height": 85,
+          "fill": "yellow"
+        },
+        {
+          "type": "text",
+          "x": 29,
+          "y": 24,
+          "width": 267,
+          "height": 42,
+          "text": "{{weatherCity}}",
+          "textSize": 31,
+          "color": "black",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "text",
+          "x": 29,
+          "y": 65,
+          "width": 267,
+          "height": 27,
+          "text": "色块天气",
+          "textSize": 18,
+          "color": "black"
+        },
+        {
+          "type": "text",
+          "x": 335,
+          "y": 22,
+          "width": 162,
+          "height": 36,
+          "text": "{{week}}",
+          "textSize": 26,
+          "color": "black",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 335,
+          "y": 57,
+          "width": 162,
+          "height": 36,
+          "text": "{{time}}",
+          "textSize": 27,
+          "color": "black"
+        },
+        {
+          "type": "rect",
+          "x": 16,
+          "y": 103,
+          "width": 297,
+          "height": 261,
+          "fill": "white"
+        },
+        {
+          "type": "rect",
+          "x": 315,
+          "y": 103,
+          "width": 197,
+          "height": 137,
+          "fill": "aqiColor"
+        },
+        {
+          "type": "rect",
+          "x": 315,
+          "y": 242,
+          "width": 197,
+          "height": 122,
+          "fill": "white"
+        },
+        {
+          "type": "text",
+          "x": 31,
+          "y": 133,
+          "width": 265,
+          "height": 112,
+          "text": "{{weatherTemp}}°",
+          "textSize": 93,
+          "color": "black",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "text",
+          "x": 31,
+          "y": 251,
+          "width": 264,
+          "height": 45,
+          "text": "{{weatherText}}",
+          "textSize": 32,
+          "color": "black",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "text",
+          "x": 31,
+          "y": 309,
+          "width": 264,
+          "height": 36,
+          "text": "今日 {{weatherLow}}～{{weatherHigh}}°",
+          "textSize": 22,
+          "color": "black"
+        },
+        {
+          "type": "weatherIcon",
+          "x": 240,
+          "y": 111,
+          "width": 58,
+          "height": 56
+        },
+        {
+          "type": "text",
+          "x": 327,
+          "y": 113,
+          "width": 174,
+          "height": 29,
+          "text": "空气 AQI·美标",
+          "textSize": 18,
+          "color": "aqiInk",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 327,
+          "y": 149,
+          "width": 174,
+          "height": 63,
+          "text": "{{weatherAqi}}",
+          "textSize": 51,
+          "color": "aqiInk"
+        },
+        {
+          "type": "text",
+          "x": 327,
+          "y": 263,
+          "width": 174,
+          "height": 34,
+          "text": "湿度 {{weatherHumidity}}%",
+          "textSize": 21,
+          "color": "black"
+        },
+        {
+          "type": "text",
+          "x": 327,
+          "y": 308,
+          "width": 174,
+          "height": 34,
+          "text": "体感 {{weatherFeels}}°",
+          "textSize": 21,
+          "color": "black"
+        },
+        {
+          "type": "rect",
+          "x": 16,
+          "y": 366,
+          "width": 496,
+          "height": 173,
+          "fill": "white"
+        },
+        {
+          "type": "text",
+          "x": 29,
+          "y": 371,
+          "width": 469,
+          "height": 38,
+          "text": "未来三天",
+          "textSize": 24,
+          "color": "blue",
+          "bold": true
+        },
+        {
+          "type": "forecastBars",
+          "x": 29,
+          "y": 417,
+          "width": 470,
+          "height": 106
+        },
+        {
+          "type": "rect",
+          "x": 16,
+          "y": 541,
+          "width": 247,
+          "height": 194,
+          "fill": "blue"
+        },
+        {
+          "type": "rect",
+          "x": 265,
+          "y": 541,
+          "width": 247,
+          "height": 194,
+          "fill": "white"
+        },
+        {
+          "type": "text",
+          "x": 29,
+          "y": 548,
+          "width": 216,
+          "height": 36,
+          "text": "日出 / 日落",
+          "textSize": 23,
+          "color": "white",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 29,
+          "y": 596,
+          "width": 54,
+          "height": 29,
+          "text": "日出",
+          "textSize": 18,
+          "color": "white"
+        },
+        {
+          "type": "text",
+          "x": 87,
+          "y": 586,
+          "width": 157,
+          "height": 42,
+          "text": "{{weatherSunrise}}",
+          "textSize": 28,
+          "color": "white"
+        },
+        {
+          "type": "text",
+          "x": 29,
+          "y": 665,
+          "width": 54,
+          "height": 28,
+          "text": "日落",
+          "textSize": 18,
+          "color": "white"
+        },
+        {
+          "type": "text",
+          "x": 87,
+          "y": 654,
+          "width": 157,
+          "height": 42,
+          "text": "{{weatherSunset}}",
+          "textSize": 28,
+          "color": "white"
+        },
+        {
+          "type": "text",
+          "x": 279,
+          "y": 548,
+          "width": 216,
+          "height": 36,
+          "text": "穿衣参考",
+          "textSize": 23,
+          "color": "black",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 279,
+          "y": 593,
+          "width": 216,
+          "height": 74,
+          "text": "{{wearAdvice}}",
+          "textSize": 21,
+          "color": "black"
+        },
+        {
+          "type": "text",
+          "x": 279,
+          "y": 686,
+          "width": 216,
+          "height": 27,
+          "text": "更新 {{weatherUpdated}}",
+          "textSize": 15,
+          "color": "black"
+        },
+        {
+          "type": "rect",
+          "x": 16,
+          "y": 737,
+          "width": 496,
+          "height": 39,
+          "fill": "white"
+        },
+        {
+          "type": "text",
+          "x": 29,
+          "y": 743,
+          "width": 470,
+          "height": 29,
+          "text": "Open-Meteo · 城市天气与空气质量",
+          "textSize": 17,
+          "color": "black"
+        }
+      ]
+    }
+  }
+}
