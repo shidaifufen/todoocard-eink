@@ -1,81 +1,163 @@
 import CoreGraphics
+import CoreImage
+import CoreImage.CIFilterBuiltins
 import Foundation
 import TodooCardCore
 import UIKit
 
-public enum CardKind:String,CaseIterable,Identifiable {
-    case summary="每日总结",quote="每日一句",poem="每日诗词",todo="待办清单",photo="照片"
-    public var id:String{rawValue}
+struct ImageAdjustments: Codable {
+    var brightness: Double = 0
+    var contrast: Double = 1
+    var saturation: Double = 1
+    var speckleSnap: Double = 0.35
+    var zoom: Double = 1
+    var panX: Double = 0
+    var panY: Double = 0
 }
 
-public enum CardRenderer {
-    public static func render(kind:CardKind,image:UIImage?=nil,title:String="",detail:String="",attribution:String="")->UIImage {
-        let canvas=CGSize(width:528,height:792),format=UIGraphicsImageRendererFormat()
-        format.scale=1;format.opaque=true
-        return UIGraphicsImageRenderer(size:canvas,format:format).image { renderer in
-            UIColor.white.setFill();renderer.fill(CGRect(origin:.zero,size:canvas))
-            let c=renderer.cgContext
-            switch kind {
-            case .photo:
-                if let source=image?.normalized() {
-                    let s=max(canvas.width/source.size.width,canvas.height/source.size.height)
-                    let fitted=CGSize(width:source.size.width*s,height:source.size.height*s)
-                    source.draw(in:CGRect(x:(canvas.width-fitted.width)/2,y:(canvas.height-fitted.height)/2,
-                                          width:fitted.width,height:fitted.height))
-                }
-            case .summary:
-                UIColor.systemBlue.setFill();c.fill(CGRect(x:0,y:0,width:528,height:120))
-                draw("今日卡片",at:CGPoint(x:28,y:28),size:38,color:.white,bold:true)
-                draw(Date.now.formatted(date:.complete,time:.omitted),at:CGPoint(x:30,y:78),size:21,color:.white)
-                draw(title.isEmpty ? "把今天过好，就是对明天最好的准备。" : title,
-                     in:CGRect(x:30,y:188,width:468,height:300),size:35,color:.black,bold:true)
-            case .quote:
-                UIColor.systemBlue.setFill();c.fill(CGRect(x:28,y:52,width:64,height:8))
-                draw(title.isEmpty ? "把今天过好，就是对明天最好的准备。" : title,
-                     in:CGRect(x:38,y:145,width:452,height:400),size:47,color:.black,bold:true)
-                draw(attribution.isEmpty ? "— 土豆片" : "— "+attribution,
-                     in:CGRect(x:40,y:600,width:450,height:70),size:25,color:.darkGray)
-            case .poem:
-                UIColor.systemYellow.setFill();c.fill(CGRect(x:0,y:0,width:528,height:150))
-                draw(title.isEmpty ? "每日诗词" : title,at:CGPoint(x:30,y:34),size:36,color:.black,bold:true)
-                draw(attribution,in:CGRect(x:32,y:100,width:460,height:36),size:20,color:.darkGray)
-                draw(detail,in:CGRect(x:50,y:218,width:428,height:380),size:37,color:.black)
-            case .todo:
-                draw(title.isEmpty ? "今日待办" : title,at:CGPoint(x:30,y:40),size:38,color:.black,bold:true)
-                for (index,line) in detail.split(separator:"\n").prefix(7).enumerated() {
-                    let y=128+index*82
-                    c.setStrokeColor(UIColor.black.cgColor);c.setLineWidth(2);c.stroke(CGRect(x:34,y:y,width:24,height:24))
-                    draw(String(line),at:CGPoint(x:78,y:y-4),size:27,color:.black)
-                    c.setStrokeColor(UIColor.lightGray.cgColor);c.setLineWidth(1)
-                    c.move(to:CGPoint(x:32,y:y+53));c.addLine(to:CGPoint(x:496,y:y+53));c.strokePath()
-                }
+enum CardRenderer {
+    static let size = CGSize(width: TodooPayload.width, height: TodooPayload.height)
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
+    static func render(_ card: CardRecord, photo: UIImage?, adjustments: ImageAdjustments = .init()) -> UIImage {
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            let c = renderer.cgContext
+            UIColor.white.setFill(); c.fill(CGRect(origin: .zero, size: size))
+            if card.kind == .photo || card.kind == .music || card.kind == .movie || card.kind == .series || card.kind == .manga {
+                if let photo { drawPhoto(adjust(photo, adjustments: adjustments), into: c, adjustments: adjustments) }
+                else { drawCoverPlaceholder(card, context: c) }
+                if card.kind == .music { drawMusicOverlay(card, context: c) }
+                if [.movie, .series, .manga].contains(card.kind) { drawMovieOverlay(card, context: c) }
+            } else {
+                drawCard(card, context: c)
             }
-            UIColor.systemBlue.setFill();c.fill(CGRect(x:28,y:752,width:472,height:3))
         }
     }
 
-    /// Convert to explicit top-to-bottom RGBA pixels before the deterministic quantizer.
-    public static func rgba(_ image:UIImage)throws->[UInt8]{
-        guard let cg=image.cgImage,cg.width==528,cg.height==792 else{throw TransferError.invalidImage}
-        var bytes=[UInt8](repeating:255,count:528*792*4)
-        let info=CGBitmapInfo.byteOrder32Big.rawValue|CGImageAlphaInfo.premultipliedLast.rawValue
-        guard let context=CGContext(data:&bytes,width:528,height:792,bitsPerComponent:8,bytesPerRow:528*4,
-                                    space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:info) else{throw TransferError.invalidImage}
-        context.translateBy(x:0,y:792);context.scaleBy(x:1,y:-1);context.interpolationQuality = .high
-        context.draw(cg,in:CGRect(x:0,y:0,width:528,height:792))
+    static func rgba(_ image: UIImage) throws -> [UInt8] {
+        guard let cg = image.cgImage, cg.width == TodooPayload.width, cg.height == TodooPayload.height else { throw TransferError.invalidImage }
+        var bytes = [UInt8](repeating: 255, count: TodooPayload.width * TodooPayload.height * 4)
+        let info = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let context = CGContext(data: &bytes, width: TodooPayload.width, height: TodooPayload.height,
+                                      bitsPerComponent: 8, bytesPerRow: TodooPayload.width * 4,
+                                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: info) else { throw TransferError.invalidImage }
+        context.translateBy(x: 0, y: CGFloat(TodooPayload.height)); context.scaleBy(x: 1, y: -1)
+        context.interpolationQuality = .high; context.draw(cg, in: CGRect(origin: .zero, size: size))
         return bytes
     }
-}
 
-private func draw(_ value:String,at point:CGPoint,size:CGFloat,color:UIColor,bold:Bool=false){
-    (value as NSString).draw(at:point,withAttributes:[.font:bold ? UIFont.boldSystemFont(ofSize:size):UIFont.systemFont(ofSize:size),.foregroundColor:color])
-}
-private func draw(_ value:String,in box:CGRect,size:CGFloat,color:UIColor,bold:Bool=false){
-    (value as NSString).draw(in:box,withAttributes:[.font:bold ? UIFont.boldSystemFont(ofSize:size):UIFont.systemFont(ofSize:size),.foregroundColor:color])
-}
-private extension UIImage {
-    func normalized()->UIImage {
-        if imageOrientation == .up{return self}
-        return UIGraphicsImageRenderer(size:size).image{_ in draw(in:CGRect(origin:.zero,size:size))}
+    private static func drawCard(_ card: CardRecord, context c: CGContext) {
+        let accent: UIColor = switch card.kind {
+        case .poem: UIColor(red: 0.98, green: 0.84, blue: 0.25, alpha: 1)
+        case .weather: UIColor(red: 0.24, green: 0.59, blue: 0.88, alpha: 1)
+        case .holiday: UIColor(red: 0.88, green: 0.30, blue: 0.20, alpha: 1)
+        case .music: UIColor(red: 0.20, green: 0.58, blue: 0.39, alpha: 1)
+        default: UIColor.black
+        }
+        switch card.kind {
+        case .summary:
+            c.setFillColor(UIColor.black.cgColor); c.fill(CGRect(x: 0, y: 0, width: size.width, height: 18))
+            text("TODAY", at: CGPoint(x: 34, y: 58), size: 24, color: .darkGray, tracking: 3)
+            text(Date.now.formatted(date: .complete, time: .omitted), at: CGPoint(x: 34, y: 100), size: 20, color: .darkGray)
+            text("今日总结", at: CGPoint(x: 34, y: 190), size: 42, color: .black, bold: true)
+            paragraph(card.title, in: CGRect(x: 36, y: 270, width: 456, height: 370), size: 35, color: .black, bold: true)
+        case .quote:
+            c.setFillColor(accent.cgColor); c.fill(CGRect(x: 36, y: 75, width: 72, height: 8))
+            paragraph("“\(card.title)”", in: CGRect(x: 38, y: 165, width: 452, height: 430), size: 43, color: .black, bold: true)
+            text(card.attribution.isEmpty ? "— 佚名" : "— \(card.attribution)", at: CGPoint(x: 42, y: 645), size: 22, color: .darkGray)
+        case .poem:
+            c.setFillColor(accent.cgColor); c.fill(CGRect(x: 0, y: 0, width: size.width, height: 154))
+            text(card.title, at: CGPoint(x: 32, y: 40), size: 36, color: .black, bold: true)
+            text(card.subtitle, at: CGPoint(x: 34, y: 100), size: 20, color: .darkGray)
+            paragraph(card.body, in: CGRect(x: 45, y: 210, width: 438, height: 340), size: 36, color: .black, bold: true)
+            paragraph(card.attribution, in: CGRect(x: 40, y: 580, width: 445, height: 130), size: 19, color: .darkGray)
+        case .weather:
+            c.setFillColor(accent.cgColor); c.fill(CGRect(x: 0, y: 0, width: size.width, height: 165))
+            text("天气", at: CGPoint(x: 30, y: 35), size: 26, color: .white)
+            text(card.title, at: CGPoint(x: 30, y: 83), size: 35, color: .white, bold: true)
+            paragraph(card.subtitle, in: CGRect(x: 34, y: 200, width: 460, height: 110), size: 21, color: .black)
+            weatherBars(card.body, context: c)
+            text(card.attribution, at: CGPoint(x: 32, y: 730), size: 15, color: .darkGray)
+        case .history, .holiday, .english, .custom:
+            c.setFillColor(accent.cgColor); c.fill(CGRect(x: 0, y: 0, width: size.width, height: 125))
+            text(card.kind.rawValue, at: CGPoint(x: 32, y: 24), size: 25, color: .white)
+            paragraph(card.title, in: CGRect(x: 32, y: 66, width: 466, height: 54), size: 27, color: .white, bold: true)
+            paragraph(card.subtitle, in: CGRect(x: 34, y: 155, width: 458, height: 75), size: 23, color: .black, bold: true)
+            paragraph(card.body, in: CGRect(x: 34, y: 245, width: 458, height: 475), size: 21, color: .black)
+        case .todo:
+            text(card.title, at: CGPoint(x: 32, y: 38), size: 38, color: .black, bold: true)
+            for (index, line) in card.body.split(separator: "\n").prefix(8).enumerated() {
+                let y = CGFloat(130 + index * 77)
+                c.setStrokeColor(UIColor.black.cgColor); c.setLineWidth(2); c.stroke(CGRect(x: 36, y: y, width: 25, height: 25))
+                paragraph(String(line), in: CGRect(x: 78, y: y - 6, width: 414, height: 58), size: 25, color: .black)
+                c.setStrokeColor(UIColor.lightGray.cgColor); c.setLineWidth(1); c.move(to: CGPoint(x: 34, y: y + 48)); c.addLine(to: CGPoint(x: 494, y: y + 48)); c.strokePath()
+            }
+        case .music, .movie, .series, .manga, .photo: break
+        }
+        c.setFillColor(accent.cgColor); c.fill(CGRect(x: 30, y: 766, width: 468, height: 3))
+    }
+
+    private static func weatherBars(_ body: String, context c: CGContext) {
+        let rows = body.split(separator: "\n").prefix(4)
+        guard !rows.isEmpty else { return }
+        let baseline: CGFloat = 590, top: CGFloat = 355, rowH: CGFloat = 49
+        for (index, row) in rows.enumerated() {
+            let y = CGFloat(index) * rowH + top
+            text(String(row), at: CGPoint(x: 36, y: y), size: 17, color: .black)
+            let widths: [CGFloat] = [150, 220, 190, 260]
+            c.setFillColor(UIColor(red: 0.25, green: 0.59, blue: 0.87, alpha: 1).cgColor)
+            c.fill(CGRect(x: 36, y: baseline + CGFloat(index) * 8, width: widths[index], height: 13))
+        }
+    }
+
+    private static func drawPhoto(_ image: UIImage, into c: CGContext, adjustments: ImageAdjustments) {
+        guard let cg = image.cgImage else { return }
+        let s = max(size.width / CGFloat(cg.width), size.height / CGFloat(cg.height)) * CGFloat(max(1, adjustments.zoom))
+        let rect = CGRect(x: (size.width - CGFloat(cg.width) * s) / 2 + CGFloat(adjustments.panX) * size.width,
+                          y: (size.height - CGFloat(cg.height) * s) / 2 + CGFloat(adjustments.panY) * size.height,
+                          width: CGFloat(cg.width) * s, height: CGFloat(cg.height) * s)
+        c.saveGState(); c.translateBy(x: 0, y: size.height); c.scaleBy(x: 1, y: -1); c.interpolationQuality = .high; c.draw(cg, in: rect); c.restoreGState()
+    }
+    private static func drawCoverPlaceholder(_ card: CardRecord, context c: CGContext) {
+        c.setFillColor(UIColor(red: 0.08, green: 0.08, blue: 0.08, alpha: 1).cgColor); c.fill(CGRect(origin: .zero, size: size))
+        paragraph(card.title, in: CGRect(x: 35, y: 500, width: 458, height: 105), size: 34, color: .white, bold: true)
+        text(card.subtitle, at: CGPoint(x: 38, y: 630), size: 22, color: .white)
+    }
+    private static func drawCoverGradient(_ c: CGContext, top: CGFloat) {
+        let colors = [UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.9).cgColor] as CFArray
+        guard let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) else { return }
+        c.saveGState(); c.drawLinearGradient(gradient, start: CGPoint(x: 0, y: top), end: CGPoint(x: 0, y: size.height), options: []); c.restoreGState()
+    }
+    private static func drawMovieOverlay(_ card: CardRecord, context c: CGContext) {
+        drawCoverGradient(c, top: 535)
+        paragraph(card.title, in: CGRect(x: 28, y: 635, width: 470, height: 76), size: 33, color: .white, bold: true)
+        text(card.subtitle, at: CGPoint(x: 32, y: 718), size: 19, color: .white)
+    }
+    private static func drawMusicOverlay(_ card: CardRecord, context c: CGContext) {
+        drawCoverGradient(c, top: 515)
+        paragraph(card.title, in: CGRect(x: 30, y: 610, width: 468, height: 58), size: 29, color: .white, bold: true)
+        text(card.subtitle, at: CGPoint(x: 33, y: 669), size: 19, color: .white)
+        let lyric = card.body.split(separator: "\n").first.map(String.init) ?? ""
+        if !lyric.isEmpty { paragraph(lyric, in: CGRect(x: 30, y: 705, width: 468, height: 60), size: 20, color: .white) }
+    }
+    private static func adjust(_ image: UIImage, adjustments: ImageAdjustments) -> UIImage {
+        guard let ci = CIImage(image: normalized(image)) else { return image }
+        let filter = CIFilter.colorControls(); filter.inputImage = ci
+        filter.brightness = Float(adjustments.brightness); filter.contrast = Float(adjustments.contrast); filter.saturation = Float(adjustments.saturation)
+        guard let output = filter.outputImage, let cg = ciContext.createCGImage(output, from: output.extent) else { return image }
+        return UIImage(cgImage: cg)
+    }
+    private static func normalized(_ image: UIImage) -> UIImage {
+        guard image.imageOrientation != .up else { return image }
+        return UIGraphicsImageRenderer(size: image.size).image { _ in image.draw(in: CGRect(origin: .zero, size: image.size)) }
+    }
+    private static func paragraph(_ value: String, in rect: CGRect, size: CGFloat, color: UIColor, bold: Bool = false) {
+        let paragraph = NSMutableParagraphStyle(); paragraph.lineSpacing = max(3, size * 0.25)
+        (value as NSString).draw(in: rect, withAttributes: [.font: bold ? UIFont.boldSystemFont(ofSize: size) : UIFont.systemFont(ofSize: size), .foregroundColor: color, .paragraphStyle: paragraph])
+    }
+    private static func text(_ value: String, at point: CGPoint, size: CGFloat, color: UIColor, bold: Bool = false, tracking: CGFloat = 0) {
+        let font = bold ? UIFont.boldSystemFont(ofSize: size) : UIFont.systemFont(ofSize: size)
+        (value as NSString).draw(at: point, withAttributes: [.font: font, .foregroundColor: color, .kern: tracking])
     }
 }

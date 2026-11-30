@@ -19,7 +19,14 @@ public enum TodooPayload {
         (0,0,0,0),(255,255,255,1),(255,255,0,2),(255,0,0,3),(0,0,255,5),(0,255,0,6)
     ]
 
-    public static func encodeRGBA(_ source: [UInt8], width: Int = Self.width, height: Int = Self.height) throws -> [UInt8] {
+    public struct PaletteSettings {
+        public var speckleSnap: Float
+        public init(speckleSnap: Float = 0.35) { self.speckleSnap = min(1, max(0, speckleSnap)) }
+        fileprivate var diffusion: Float { 1 - speckleSnap }
+    }
+
+    public static func encodeRGBA(_ source: [UInt8], width: Int = Self.width, height: Int = Self.height,
+                                  settings: PaletteSettings = .init()) throws -> [UInt8] {
         guard width == Self.width, height == Self.height, source.count == width * height * 4 else { throw TransferError.invalidImage }
         let count=width*height
         var working=[Float](repeating: 0,count:count*3), codes=[UInt8](repeating:0,count:count)
@@ -40,7 +47,8 @@ public enum TodooPayload {
             }
             codes[index]=best.3
             let er=r-Float(best.0),eg=g-Float(best.1),eb=b-Float(best.2)
-            add(x+1,y,er,eg,eb,7/16);add(x-1,y+1,er,eg,eb,3/16);add(x,y+1,er,eg,eb,5/16);add(x+1,y+1,er,eg,eb,1/16)
+            add(x+1,y,er,eg,eb,(7/16) * settings.diffusion);add(x-1,y+1,er,eg,eb,(3/16) * settings.diffusion)
+            add(x,y+1,er,eg,eb,(5/16) * settings.diffusion);add(x+1,y+1,er,eg,eb,(1/16) * settings.diffusion)
         }}
         var packed=[UInt8](repeating:0,count:(count+1)/2)
         for index in 0..<count {

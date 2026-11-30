@@ -1,25 +1,32 @@
-# TodooCard for iOS
+# TodooCard iOS
 
-An early native iOS companion for preparing and sending six-color images to TodooCard e-paper cards.
+Native SwiftUI client for preparing, editing, and sending six-color cards to TodooCard e-paper hardware.
 
-## Current scope
+## Included
 
-- SwiftUI workspace with card tabs and a photo preview.
-- System photo picker; selecting a photo never starts a transfer automatically.
-- CoreBluetooth device discovery, connection and the prepared D transfer flow (`FEF0/FEF1/FEF2`, with `FDF0/FDF1/FDF2` fallback).
-- Six-color palette conversion, panel orientation and QuickLZ 1.5 L3 payload generation shared in the `TodooCardCore` package.
-- GitHub Actions builds and runs the core fixture tests on macOS.
+- Card library with add, remove, search, reorder, local persistence, manual text editing, and GitHub/raw JSON import.
+- Daily quote, poem, weather, history, Chinese holiday countdown, English vocabulary, music, movie, series, manga, photo, todo, and custom cards.
+- Manual online refresh, multi-source fallback, per-category provider selection, and local cached content.
+- iOS Photos picker, image crop zoom/pan, exposure/contrast/saturation, speckle snap, full card preview, and manual send.
+- CoreBluetooth discovery, secure connection check, D-profile transfer, block acknowledgements, transfer progress, and failure/success history.
+- Fixed-time plans with category selection, random selection, weekday selection, local reminders, and foreground execution. iOS cannot guarantee scheduled Bluetooth sends while the app is suspended; reminders open the app for the transfer.
+- System/light/dark appearance, default card selection, and local settings.
+- Shared Swift core for six-color mapping, panel orientation, QuickLZ 1.5 L3, and verified Android golden payload fixtures.
 
-This is an initial iOS foundation, not feature parity with Android yet. iOS does not expose the BLE MAC address; the app identifies peripherals by CoreBluetooth UUID/name. Cloud-backed cards, plans, widgets, background scheduled Bluetooth transfer, and TestFlight signing/upload are not included yet. iOS suspends ordinary apps in the background, so scheduled BLE sends cannot be promised while the app is suspended.
+## Build and test
 
-## Build
-
-Install Xcode and XcodeGen on macOS, then run:
+On macOS with Xcode and XcodeGen:
 
 ```sh
 cd ios
 xcodegen generate
+swift test --package-path TodooCardCore
 xcodebuild build -project TodooCard.xcodeproj -scheme TodooCard -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
 ```
 
-To distribute through TestFlight, configure the app's signing team and App Store Connect record in Xcode. Never commit Apple signing certificates, private keys, or app-specific passwords.
+GitHub Actions runs the core tests and builds the simulator app on macOS. This repository does not contain Apple signing material. To distribute with TestFlight, configure a personal/team signing identity and App Store Connect record in Xcode when available. Do not commit certificates, private keys, or app-specific passwords.
+
+## Platform notes
+
+CoreBluetooth intentionally displays the OS peripheral identifier/name because iOS does not expose BLE MAC addresses to apps. App Store/TestFlight distribution requires Apple signing and a real-device test; CI simulator success does not verify the physical BLE connection. Background BLE work is opportunistic and cannot provide a guaranteed wall-clock schedule.
+

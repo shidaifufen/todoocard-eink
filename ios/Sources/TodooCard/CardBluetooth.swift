@@ -11,6 +11,7 @@ final class CardBluetooth:NSObject,ObservableObject {
     @Published private(set) var progress=0.0
     @Published private(set) var connectedName=""
     @Published private(set) var isSending=false
+    var speckleSnap: Float = 0.35
     private var central:CBCentralManager!
     private var peripheral:CBPeripheral?
     private var control:CBCharacteristic?
@@ -68,10 +69,11 @@ final class CardBluetooth:NSObject,ObservableObject {
 
     func send(_ image:UIImage) async throws {
         guard !isSending,let peripheral,peripheral.state == .connected,let control,let dataPoint else{throw TransferError.bluetooth("请先连接土豆片")}
+        guard dataPoint.properties.contains(.write) || dataPoint.properties.contains(.writeWithoutResponse) else { throw TransferError.bluetooth("卡片数据特征不可写") }
         isSending=true;progress=0;finalAck=false;latestAck = -1
         defer{isSending=false}
         do {
-            let encoded=try TodooPayload.encodeRGBA(CardRenderer.rgba(image))
+            let encoded=try TodooPayload.encodeRGBA(CardRenderer.rgba(image), settings: .init(speckleSnap: speckleSnap))
             let body=try TodooPayload.protocolPayload(encoded)
             state="正在查询分块大小…"
             let blockSize=try await requestBlockSize(peripheral:peripheral,control:control)
@@ -101,7 +103,9 @@ final class CardBluetooth:NSObject,ObservableObject {
                 if index%8==0 {progress=Double(index+1)/Double(total);state="正在推送 \(index+1)/\(total)"}
             }
             progress=1;state="等待墨水屏刷新确认…"
-            if !finalAck {try? await waitForAck(timeout:20)}
+            let deadline = Date.now.addingTimeInterval(20)
+            while !finalAck && Date.now < deadline { try await waitForAck(timeout: max(1, Int(deadline.timeIntervalSinceNow))) }
+            guard finalAck else { throw TransferError.bluetooth("数据已写入，但未收到墨水屏刷新确认") }
             state=finalAck ? "推送成功，墨水屏已确认刷新":"数据已写入，未收到最终刷新确认"
         } catch {
             state="推送失败：\(error.localizedDescription)"
@@ -166,14 +170,23 @@ extension CardBluetooth:CBCentralManagerDelegate,CBPeripheralDelegate {
     func centralManager(_ central:CBCentralManager,didDiscover peripheral:CBPeripheral,advertisementData:[String:Any],rssi RSSI:NSNumber){
         guard peripherals.allSatisfy({$0.identifier != peripheral.identifier}) else{return}
         let services=advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
-        let advertisedName = (peripheral.name ?? "").uppercased()
+        let advertisedName = ((advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? "").uppercased()
         if services.contains(where:{serviceIds.contains($0)}) || advertisedName.contains("TODOO") || advertisedName.hasPrefix("FFFF") {
             peripherals.append(peripheral);peripherals.sort{($0.name ?? "土豆片")<($1.name ?? "土豆片")}
         }
     }
     func centralManager(_ central:CBCentralManager,didConnect peripheral:CBPeripheral){resumeConnection()}
     func centralManager(_ central:CBCentralManager,didFailToConnect peripheral:CBPeripheral,error:Error?){resumeConnection(error ?? TransferError.bluetooth("连接失败"))}
-    func centralManager(_ central:CBCentralManager,didDisconnectPeripheral peripheral:CBPeripheral,error:Error?){if peripheral===self.peripheral{state="连接已断开";connectedName="";self.peripheral=nil}}
+    func centralManager(_ central:CBCentralManager,didDisconnectPeripheral peripheral:CBPeripheral,error:Error?){
+        guard peripheral===self.peripheral else{return}
+        let failure = error ?? TransferError.bluetooth("土豆片已断开连接")
+        resumeConnection(failure);resumeReady(failure)
+        if let waiter=notificationWaiter{notificationWaiter=nil;waiter.resume(throwing:failure)}
+        if let waiter=writeWaiter{writeWaiter=nil;waiter.resume(throwing:failure)}
+        if let waiter=blockWaiter{blockWaiter=nil;waiter.resume(throwing:failure)}
+        if let waiter=ackWaiter{ackWaiter=nil;waiter.resume(throwing:failure)}
+        state="连接已断开";connectedName="";self.peripheral=nil
+    }
     func peripheral(_ peripheral:CBPeripheral,didDiscoverServices error:Error?){resumeReady(error)}
     func peripheral(_ peripheral:CBPeripheral,didDiscoverCharacteristicsFor service:CBService,error:Error?){
         guard error==nil else{resumeReady(error);return}

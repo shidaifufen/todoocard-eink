@@ -2,148 +2,298 @@ import PhotosUI
 import SwiftUI
 import TodooCardCore
 
+private enum AppTab: String, CaseIterable {
+    case home = "工作台", library = "看板", plans = "计划", history = "历史", settings = "设置"
+    var symbol: String { switch self { case .home: "rectangle.on.rectangle"; case .library: "square.grid.2x2"; case .plans: "calendar"; case .history: "clock"; case .settings: "gearshape" } }
+}
+
 struct WorkspaceView: View {
     @EnvironmentObject private var bluetooth: CardBluetooth
-    @State private var selectedItem: PhotosPickerItem?
-    @State private var photo: UIImage?
-    @State private var showingDevices = false
-    @State private var activeCard = "每日一句"
-
-    private let cards = ["每日总结", "每日一句", "每日诗词", "待办", "照片"]
+    @EnvironmentObject private var model: AppModel
+    @State private var tab: AppTab = .home
+    @AppStorage("todocard.ios.theme") private var theme = "system"
+    @State private var selectedPhoto: PhotosPickerItem?
+    @State private var cloudURL = ""
+    @State private var mediaQuery = ""
+    @State private var mediaResults: [CardRecord] = []
+    @State private var showMediaSearch = false
+    @State private var showDevices = false
+    @State private var editMode: EditMode = .inactive
 
     var body: some View {
+        TabView(selection: $tab) {
+            home.tag(AppTab.home).tabItem { Label(AppTab.home.rawValue, systemImage: AppTab.home.symbol) }
+            library.tag(AppTab.library).tabItem { Label(AppTab.library.rawValue, systemImage: AppTab.library.symbol) }
+            plans.tag(AppTab.plans).tabItem { Label(AppTab.plans.rawValue, systemImage: AppTab.plans.symbol) }
+            history.tag(AppTab.history).tabItem { Label(AppTab.history.rawValue, systemImage: AppTab.history.symbol) }
+            settings.tag(AppTab.settings).tabItem { Label(AppTab.settings.rawValue, systemImage: AppTab.settings.symbol) }
+        }
+        .tint(.primary)
+        .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
+        .sheet(isPresented: $showDevices) { devicePicker }
+        .sheet(isPresented: $showMediaSearch) { mediaSearch }
+    }
+
+    private var home: some View {
         NavigationStack {
-            VStack(spacing: 18) {
-                header
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(cards, id: \.self) { card in
-                            Button { activeCard = card } label: {
-                                Text(card).font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 16).padding(.vertical, 10)
-                                    .foregroundStyle(activeCard == card ? .white : Color.primary)
-                                    .background(activeCard == card ? Color.black : Color(.secondarySystemBackground), in: Capsule())
-                            }.buttonStyle(.plain)
+            ScrollView {
+                VStack(spacing: 18) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) { Text("土豆片").font(.largeTitle.bold()); Text("把喜欢的内容，送上墨水屏").font(.subheadline).foregroundStyle(.secondary) }
+                        Spacer()
+                        Menu {
+                            ForEach(CardKind.allCases) { kind in Button { model.addCard(kind) } label: { Label(kind.rawValue, systemImage: kind.symbol) } }
+                        } label: { Image(systemName: "plus.circle.fill").font(.system(size: 27)).foregroundStyle(.primary) }
+                    }
+                    cardPicker
+                    if let card = model.selected {
+                        preview(card)
+                        HStack(spacing: 10) {
+                            Button { tab = .library } label: { Label("编辑", systemImage: "slider.horizontal.3").frame(maxWidth: .infinity).padding(13).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14)) }
+                            if [.quote, .poem, .weather, .history, .english, .holiday].contains(card.kind) {
+                                Button { Task { await model.refreshSelected() } } label: { Label(model.loading ? "获取中" : "刷新", systemImage: "arrow.clockwise").frame(maxWidth: .infinity).padding(13).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14)) }.disabled(model.loading)
+                            } else if [.music, .movie, .series, .manga].contains(card.kind) {
+                                Button { mediaQuery = card.title; showMediaSearch = true } label: { Label("搜索", systemImage: "magnifyingglass").frame(maxWidth: .infinity).padding(13).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14)) }
+                            }
+                        }.buttonStyle(.plain)
+                        if card.kind == .photo {
+                            PhotosPicker(selection: $selectedPhoto, matching: .images) {
+                                Label(card.imagePath == nil ? "选择照片" : "更换照片", systemImage: "photo.on.rectangle.angled")
+                                    .frame(maxWidth: .infinity).padding(13).background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14))
+                            }.onChange(of: selectedPhoto) { item in
+                                Task { if let data = try? await item?.loadTransferable(type: Data.self) { do { try model.importPhoto(data) } catch { model.message = error.localizedDescription } } }
+                            }
                         }
-                    }.padding(.horizontal, 1)
-                }
-                cardPreview
-                if activeCard == "照片" {
-                    PhotosPicker(selection: $selectedItem, matching: .images) {
-                        Label(photo == nil ? "选择照片" : "更换照片", systemImage: "photo.on.rectangle.angled")
-                            .frame(maxWidth: .infinity).padding(14)
-                            .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
-                    }.onChange(of: selectedItem) { item in
-                        Task {
-                            guard let data = try? await item?.loadTransferable(type: Data.self),
-                                  let loaded = UIImage(data: data) else { return }
-                            photo = loaded
-                        }
-                    }
-                }
-                Spacer(minLength: 0)
-                devicePanel
-                Button {
-                    Task {
-                        do {
-                            try await bluetooth.send(currentCardImage)
-                        } catch { bluetooth.showStatus("推送失败：\(error.localizedDescription)") }
-                    }
-                } label: {
-                    HStack { Image(systemName: "dot.radiowaves.left.and.right"); Text(bluetooth.isSending ? "正在推送…" : "推送到土豆片") }
-                        .font(.headline).frame(maxWidth: .infinity).padding(16)
-                        .foregroundStyle(.white).background(Color.black, in: RoundedRectangle(cornerRadius: 16))
-                }.disabled(bluetooth.isSending || (activeCard == CardKind.photo.rawValue && photo == nil))
+                        deviceCard
+                        Button { Task { await model.pushSelected(using: bluetooth) } } label: {
+                            HStack { Image(systemName: "dot.radiowaves.left.and.right"); Text(bluetooth.isSending ? "正在推送…" : "推送到土豆片") }
+                                .font(.headline).frame(maxWidth: .infinity).padding(16).foregroundStyle(.white).background(.black, in: RoundedRectangle(cornerRadius: 16))
+                        }.disabled(bluetooth.isSending || (card.kind == .photo && card.imagePath == nil))
+                        Text(model.message).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    } else { VStack(spacing: 8) { Image(systemName: "square.grid.2x2").font(.largeTitle); Text("还没有看板").font(.headline); Text("点右上角 + 添加第一张卡片").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity).padding(50) }
+                }.padding(18)
             }
-            .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, 12)
-            .background(Color(.systemGroupedBackground).ignoresSafeArea())
-            .navigationBarHidden(true)
-            .sheet(isPresented: $showingDevices) { devicePicker }
+            .background(Color(.systemGroupedBackground))
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 
-    private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("土豆片").font(.largeTitle.bold())
-                Text("把喜欢的内容，送上墨水屏").font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Image(systemName: "circle.hexagongrid.fill").font(.system(size: 28)).foregroundStyle(.primary)
-        }
-    }
-
-    private var cardPreview: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 24).fill(.white).shadow(color: .black.opacity(0.08), radius: 18, y: 8)
-            if activeCard == CardKind.photo.rawValue {
-                if let photo {
-                    Image(uiImage: CardRenderer.render(kind: .photo, image: photo)).resizable().aspectRatio(contentMode: .fit)
-                        .clipShape(RoundedRectangle(cornerRadius: 18)).padding(12)
-                } else {
-                    VStack(spacing: 14) {
-                        Image(systemName: "photo").font(.system(size: 42, weight: .light))
-                        Text("选择一张照片开始").font(.title2.bold())
-                    }
+    private var cardPicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 9) {
+                ForEach(model.cards) { card in
+                    Button { model.selectedID = card.id } label: {
+                        HStack(spacing: 7) { Image(systemName: card.kind.symbol); Text(card.kind.rawValue).lineLimit(1) }
+                            .font(.subheadline.weight(.medium)).padding(.horizontal, 13).padding(.vertical, 10)
+                            .foregroundStyle(model.selectedID == card.id ? .white : .primary)
+                            .background(model.selectedID == card.id ? .black : Color(.secondarySystemBackground), in: Capsule())
+                    }.buttonStyle(.plain)
                 }
-            } else {
-                Image(uiImage: currentCardImage).resizable().aspectRatio(contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: 18)).padding(12)
             }
         }
-        .aspectRatio(CGFloat(TodooPayload.width) / CGFloat(TodooPayload.height), contentMode: .fit)
     }
 
-    private var devicePanel: some View {
+    private func preview(_ card: CardRecord) -> some View {
+        let image = CardRenderer.render(card, photo: model.image(for: card), adjustments: model.adjustments)
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack { Text("卡面预览").font(.headline); Spacer(); Text("528 × 792").font(.caption).foregroundStyle(.secondary) }
+            Image(uiImage: image).resizable().aspectRatio(contentMode: .fit).clipShape(RoundedRectangle(cornerRadius: 17))
+                .overlay(RoundedRectangle(cornerRadius: 17).stroke(Color.black.opacity(0.06), lineWidth: 1))
+                .shadow(color: .black.opacity(0.08), radius: 15, y: 7)
+        }
+    }
+
+    private var deviceCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Label(bluetooth.connectedName.isEmpty ? "墨水屏设备" : bluetooth.connectedName, systemImage: "dot.radiowaves.left.and.right")
-                    .font(.headline)
-                Spacer()
-                Button(bluetooth.peripherals.isEmpty ? "查找设备" : "选择设备") {
-                    bluetooth.scan(); showingDevices = true
-                }.font(.subheadline.weight(.semibold))
-            }
-            Text(bluetooth.state).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            HStack { Label(bluetooth.connectedName.isEmpty ? "土豆片设备" : bluetooth.connectedName, systemImage: "dot.radiowaves.left.and.right").font(.headline); Spacer(); Button("查找") { bluetooth.scan(); showDevices = true } }
+            Text(bluetooth.state).font(.caption).foregroundStyle(.secondary)
             if bluetooth.isSending { ProgressView(value: bluetooth.progress).tint(.primary) }
+        }.padding(15).background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var library: some View {
+        NavigationStack {
+            List {
+                Section("我的看板") {
+                    ForEach(model.filteredCards) { card in
+                        HStack {
+                            Image(systemName: card.kind.symbol).frame(width: 25).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 3) { Text(card.title.isEmpty ? card.kind.rawValue : card.title).font(.body.weight(.medium)); Text(card.kind.rawValue + (card.isCloud ? " · 云端" : "")).font(.caption).foregroundStyle(.secondary) }
+                            Spacer()
+                            if model.selectedID == card.id { Image(systemName: "checkmark.circle.fill") }
+                        }.contentShape(Rectangle()).onTapGesture { model.selectedID = card.id }
+                    }
+                    .onMove { model.cards.move(fromOffsets: $0, toOffset: $1) }
+                    .onDelete { offsets in offsets.map { model.filteredCards[$0] }.forEach(model.removeCard) }
+                }
+                if let card = model.selected {
+                    Section("编辑 · \(card.kind.rawValue)") {
+                        TextField("标题", text: binding(\.title))
+                        if ![CardKind.summary, .quote, .poem, .photo].contains(card.kind) { TextField("副标题", text: binding(\.subtitle)) }
+                        if ![CardKind.photo, .music, .movie].contains(card.kind) { TextEditor(text: binding(\.body)).frame(minHeight: 140) }
+                        if [CardKind.quote, .poem].contains(card.kind) { TextField("署名 / 作者", text: binding(\.attribution)) }
+                        if [.music, .movie, .series, .manga].contains(card.kind) { Button("搜索\(card.kind.rawValue)") { mediaQuery = card.title; showMediaSearch = true } }
+                    }
+                    if card.kind == .photo || [.music, .movie, .series, .manga].contains(card.kind) {
+                        Section("图片调整") {
+                            adjustmentSlider("提亮暗部", value: $model.brightness, range: -0.4...0.5)
+                            adjustmentSlider("对比度", value: $model.contrast, range: 0.5...1.8)
+                            adjustmentSlider("饱和度", value: $model.saturation, range: 0...1.6)
+                            adjustmentSlider("杂色吸附", value: $model.speckleSnap, range: 0...1)
+                            adjustmentSlider("照片缩放", value: $model.photoZoom, range: 1...2.5)
+                            adjustmentSlider("水平移动", value: $model.photoPanX, range: -0.5...0.5)
+                            adjustmentSlider("垂直移动", value: $model.photoPanY, range: -0.5...0.5)
+                            Button("恢复默认") { resetImageAdjustments() }
+                        }
+                    }
+                    Section("导入云端看板") {
+                        TextField("GitHub 文件链接或 raw 链接", text: $cloudURL).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                        Button { Task { await model.importCloudCard(from: cloudURL) } } label: { Label(model.loading ? "导入中…" : "导入", systemImage: "arrow.down.doc") }.disabled(cloudURL.isEmpty || model.loading)
+                        Text("导入 JSON 看板配置并保存为本地副本。").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .searchable(text: $model.searchQuery, prompt: "搜索看板")
+            .environment(\.editMode, $editMode)
+            .navigationTitle("看板")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Menu { ForEach(CardKind.allCases) { kind in Button(kind.rawValue) { model.addCard(kind) } } } label: { Image(systemName: "plus") } }
+                ToolbarItem(placement: .topBarLeading) { EditButton() }
+            }
         }
-        .padding(16).background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private var plans: some View {
+        NavigationStack {
+            List {
+                Section { Text("计划仅在应用前台时自动连接并推送。iOS 暂停应用后，系统不保证唤醒蓝牙传输；错过计划会在下次打开时提示。").font(.footnote).foregroundStyle(.secondary) }
+                ForEach($model.plans) { $plan in
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack { DatePicker("执行时间", selection: $plan.time, displayedComponents: .hourAndMinute); Toggle("启用", isOn: $plan.enabled).labelsHidden() }
+                        Toggle("到点随机推送所选类别", isOn: $plan.random)
+                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading) {
+                            ForEach(CardKind.allCases) { kind in
+                                if model.cards.contains(where: { $0.kind == kind }) {
+                                    Toggle(kind.rawValue, isOn: Binding(get: { plan.kinds.contains(kind) }, set: { on in if on { if !plan.kinds.contains(kind) { plan.kinds.append(kind) } } else { plan.kinds.removeAll { $0 == kind } } })).font(.caption)
+                                }
+                            }
+                        }
+                        HStack { ForEach(1...7, id: \.self) { day in Button(["一", "二", "三", "四", "五", "六", "日"][day - 1]) { if plan.weekdays.contains(day) { plan.weekdays.remove(day) } else { plan.weekdays.insert(day) } }.buttonStyle(.bordered).tint(plan.weekdays.contains(day) ? .primary : .gray) } }
+                    }.padding(.vertical, 6)
+                }.onDelete { model.plans.remove(atOffsets: $0) }
+                Section { Button { model.addPlan() } label: { Label("添加定时计划", systemImage: "plus.circle") } }
+            }.navigationTitle("定时计划")
+        }
+    }
+
+    private var history: some View {
+        NavigationStack {
+            List {
+                if model.history.isEmpty { VStack(spacing: 8) { Image(systemName: "clock").font(.largeTitle); Text("还没有发送记录").font(.headline); Text("成功和失败都会保留记录").font(.caption).foregroundStyle(.secondary) }.frame(maxWidth: .infinity).padding(45) }
+                ForEach(model.history.reversed()) { entry in
+                    VStack(alignment: .leading, spacing: 7) {
+                        HStack { Image(systemName: entry.success ? "checkmark.circle.fill" : "exclamationmark.circle.fill").foregroundStyle(entry.success ? .green : .red); Text(entry.title).font(.headline); Spacer(); Text(entry.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary) }
+                        Text(entry.message).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        HStack {
+                            Button("再次推送") { Task { await model.retry(entry, bluetooth: bluetooth) } }
+                            Button("编辑此卡片") { model.selectedID = model.cards.first(where: { $0.id == entry.snapshot.id })?.id ?? entry.snapshot.id; if !model.cards.contains(where: { $0.id == entry.snapshot.id }) { model.cards.append(entry.snapshot) }; tab = .library }
+                        }.font(.caption.weight(.semibold)).buttonStyle(.bordered)
+                    }.padding(.vertical, 4)
+                }.onDelete { offsets in let rows = Array(model.history.reversed()); for i in offsets { model.history.removeAll { $0.id == rows[i].id } } }
+            }.navigationTitle("发送历史").toolbar { EditButton() }
+        }
+    }
+
+    private var settings: some View {
+        NavigationStack {
+            Form {
+                Section("默认看板") {
+                    Picker("进入应用时", selection: $model.defaultKind) { ForEach(CardKind.allCases) { kind in Text(kind.rawValue).tag(kind) } }
+                }
+                Section("外观") {
+                    Picker("应用主题", selection: $theme) { Text("跟随系统").tag("system"); Text("浅色").tag("light"); Text("深色").tag("dark") }
+                }
+                Section("接口来源 · 失败会尝试备用") {
+                    ForEach([CardKind.quote, .poem, .weather, .history, .music, .movie, .series, .manga, .english, .holiday], id: \.self) { kind in
+                        Picker(kind.rawValue, selection: Binding(get: { model.preferredProviders[model.providerKey(kind)] ?? "auto" }, set: { model.preferredProviders[model.providerKey(kind)] = $0 })) {
+                            ForEach(providerOptions(kind), id: \.0) { Text($0.1).tag($0.0) }
+                        }
+                    }
+                }
+                Section("默认图片调色") {
+                    adjustmentSlider("提亮暗部", value: $model.brightness, range: -0.4...0.5)
+                    adjustmentSlider("对比度", value: $model.contrast, range: 0.5...1.8)
+                    adjustmentSlider("饱和度", value: $model.saturation, range: 0...1.6)
+                    adjustmentSlider("杂色吸附", value: $model.speckleSnap, range: 0...1)
+                    Button("恢复调色默认值") { resetImageAdjustments() }
+                }
+                Section("蓝牙与隐私") {
+                    Text("iOS 不向应用提供 BLE MAC 地址，设备列表显示系统标识或广播名称。蓝牙连接需要前台使用；锁屏后台不承诺计划推送。").font(.footnote).foregroundStyle(.secondary)
+                    Text("看板、计划和发送记录保存在本机。联网数据仅在主动刷新时请求。").font(.footnote).foregroundStyle(.secondary)
+                }
+                Section("关于") {
+                    LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
+                    Link("GitHub 项目", destination: URL(string: "https://github.com/shidaifufen/todoocard-eink")!)
+                }
+            }.navigationTitle("设置")
+        }
     }
 
     private var devicePicker: some View {
         NavigationStack {
             List(bluetooth.peripherals, id: \.identifier) { peripheral in
                 Button {
-                    showingDevices = false
-                    Task {
-                        do { try await bluetooth.connect(peripheral) }
-                        catch { bluetooth.showStatus("连接失败：\(error.localizedDescription)") }
-                    }
-                } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(peripheral.name ?? "土豆片设备")
-                        Text(peripheral.identifier.uuidString).font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
+                    showDevices = false
+                    Task { do { try await bluetooth.connect(peripheral) } catch { bluetooth.showStatus("连接失败：\(error.localizedDescription)") } }
+                } label: { VStack(alignment: .leading, spacing: 4) { Text(peripheral.name ?? "土豆片设备"); Text(peripheral.identifier.uuidString).font(.caption2).foregroundStyle(.secondary) } }
             }
+            .overlay { if bluetooth.peripherals.isEmpty { ProgressView("正在搜索设备…") } }
             .navigationTitle("选择设备")
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { showingDevices = false } } }
-        }
-        .presentationDetents([.medium, .large])
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { showDevices = false } } }
+        }.presentationDetents([.medium, .large])
     }
 
-    private var currentCardImage: UIImage {
-        switch activeCard {
-        case CardKind.summary.rawValue:
-            return CardRenderer.render(kind: .summary, title: "把今天过好，就是对明天最好的准备。")
-        case CardKind.poem.rawValue:
-            return CardRenderer.render(kind: .poem, title: "春晓 · 孟浩然", detail: "春眠不觉晓，\n处处闻啼鸟。\n夜来风雨声，\n花落知多少。", attribution: "唐 · 孟浩然")
-        case CardKind.todo.rawValue:
-            return CardRenderer.render(kind: .todo, title: "今天的计划", detail: "整理桌面\n读书 20 分钟\n给家人打电话")
-        case CardKind.photo.rawValue:
-            return CardRenderer.render(kind: .photo, image: photo)
-        default:
-            return CardRenderer.render(kind: .quote, title: "把今天过好，就是对明天最好的准备。", attribution: "汪曾祺")
+    private var mediaSearch: some View {
+        NavigationStack {
+            VStack {
+                HStack { TextField("搜索歌曲、电影、电视剧或动漫", text: $mediaQuery).textFieldStyle(.roundedBorder); Button("查找") { Task { await searchMedia() } }.disabled(mediaQuery.isEmpty) }.padding()
+                if model.loading { ProgressView("正在查询来源…") }
+                List(mediaResults) { result in
+                    Button { Task { await model.addOnlineCard(result); showMediaSearch = false } } label: {
+                        VStack(alignment: .leading) { Text(result.title).font(.headline); Text([result.subtitle, result.attribution].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+                    }
+                }
+            }.navigationTitle("在线搜索").toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { showMediaSearch = false } } }
+        }.presentationDetents([.medium, .large])
+    }
+
+    private func searchMedia() async {
+        guard let card = model.selected else { return }
+        model.loading = true; defer { model.loading = false }
+        do { mediaResults = try await ContentClient.shared.searchMedia(kind: card.kind, query: mediaQuery, preferred: model.preferredProviders[model.providerKey(card.kind)] ?? "auto"); model.message = "找到 \(mediaResults.count) 项" }
+        catch { model.message = "搜索失败：\(error.localizedDescription)" }
+    }
+    private func binding(_ keyPath: WritableKeyPath<CardRecord, String>) -> Binding<String> {
+        Binding(get: { model.selected.map { $0[keyPath: keyPath] } ?? "" }, set: { value in model.updateSelected { $0[keyPath: keyPath] = value } })
+    }
+    private func adjustmentSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
+        VStack(alignment: .leading) { HStack { Text(title); Spacer(); Text(value.wrappedValue.formatted(.number.precision(.fractionLength(2)))).foregroundStyle(.secondary) }; Slider(value: value, in: range) }
+    }
+    private func resetImageAdjustments() {
+        model.brightness = 0; model.contrast = 1; model.saturation = 1; model.speckleSnap = 0.35
+        model.photoZoom = 1; model.photoPanX = 0; model.photoPanY = 0
+    }
+    private func providerOptions(_ kind: CardKind) -> [(String, String)] {
+        switch kind {
+        case .quote: [("auto", "自动选择"), ("hitokoto", "一言国内线路"), ("hitokoto_backup", "一言备用线路")]
+        case .poem: [("auto", "自动选择"), ("jinrishici", "今日诗词"), ("jinrishici_v1", "古诗词备用")]
+        case .weather: [("auto", "自动选择"), ("tencent", "腾讯天气"), ("openmeteo", "Open-Meteo")]
+        case .history: [("auto", "自动选择"), ("baike", "百度百科"), ("wikipedia", "Wikipedia")]
+        case .music: [("auto", "自动选择"), ("netease", "网易云音乐"), ("apple", "Apple Music")]
+        case .movie, .series, .manga: [("auto", "自动选择"), ("wmdb", "WMDB 中文影视"), ("apple", "Apple / 国际来源")]
+        case .english: [("auto", "自动选择"), ("dictionary", "Free Dictionary"), ("datamuse", "Datamuse")]
+        case .holiday: [("auto", "自动选择"), ("timor", "Timor 假日接口"), ("official", "官方已公布日历")]
+        default: [("auto", "自动选择")]
         }
     }
 }

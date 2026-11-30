@@ -19,4 +19,17 @@ final class TransferTests:XCTestCase {
         XCTAssertTrue(data.allSatisfy{$0==0x22})
         XCTAssertThrowsError(try TodooPayload.encodeRGBA([],width:1,height:1))
     }
+
+    func testSpeckleSnapControlsErrorDiffusionWithoutChangingPayloadGeometry() throws {
+        var rgba = [UInt8](repeating: 255, count: 528 * 792 * 4)
+        for i in stride(from: 0, to: rgba.count, by: 4) {
+            rgba[i] = 174; rgba[i + 1] = 174; rgba[i + 2] = 174
+        }
+        let soft = try TodooPayload.encodeRGBA(rgba, settings: .init(speckleSnap: 0))
+        let snapped = try TodooPayload.encodeRGBA(rgba, settings: .init(speckleSnap: 1))
+        XCTAssertEqual(soft.count, 528 * 792 / 2)
+        XCTAssertEqual(snapped.count, soft.count)
+        XCTAssertNotEqual(soft, snapped)
+        XCTAssertEqual(snapped, try TodooPayload.encodeRGBA(rgba, settings: .init(speckleSnap: 1)))
+    }
 }
