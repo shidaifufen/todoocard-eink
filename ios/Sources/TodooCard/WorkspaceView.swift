@@ -14,6 +14,7 @@ private struct ProviderOption: Identifiable {
 struct WorkspaceView: View {
     @EnvironmentObject private var bluetooth: CardBluetooth
     @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = .home
     @AppStorage("todocard.ios.theme") private var theme = "system"
     @State private var selectedPhoto: PhotosPickerItem?
@@ -38,6 +39,13 @@ struct WorkspaceView: View {
         .sheet(isPresented: $showDevices) { devicePicker }
         .sheet(isPresented: $showMediaSearch) { mediaSearch }
         .sheet(isPresented: $showLyricsPicker) { lyricsPicker }
+        .onAppear { model.importSharedPhotoIfAvailable() }
+        .onChange(of: scenePhase) { phase in if phase == .active { model.importSharedPhotoIfAvailable() } }
+        .onOpenURL { url in
+            if url.scheme == "todocard", url.host == "shuffle" {
+                Task { await model.shuffleAndPush(using: bluetooth) }
+            }
+        }
     }
 
     private var home: some View {
@@ -219,6 +227,14 @@ struct WorkspaceView: View {
                 }
                 Section("外观") {
                     Picker("应用主题", selection: $theme) { Text("跟随系统").tag("system"); Text("浅色").tag("light"); Text("深色").tag("dark") }
+                }
+                Section("随机推送小组件") {
+                    Text("点桌面小组件会打开应用，刷新随机卡片并尝试连接上次使用的土豆片。蓝牙发送会在前台完成。").font(.footnote).foregroundStyle(.secondary)
+                    ForEach(CardKind.allCases) { kind in
+                        Toggle(kind.rawValue, isOn: Binding(get: { model.widgetKinds.contains(kind) }, set: { enabled in
+                            if enabled { model.widgetKinds.insert(kind) } else { model.widgetKinds.remove(kind) }
+                        }))
+                    }
                 }
                 Section("接口来源 · 失败会尝试备用") {
                     ForEach([CardKind.quote, .poem, .weather, .history, .music, .movie, .series, .manga, .english, .holiday], id: \.self) { kind in

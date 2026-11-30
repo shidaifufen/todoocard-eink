@@ -152,8 +152,8 @@ struct ContentClient {
         let requestURL = URL(string: "https://graphql.anilist.co")!
         var request = URLRequest(url: requestURL); request.httpMethod = "POST"; request.timeoutInterval = 10
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        let gql = "query($search:String){Page(perPage:20){media(search:$search,type:ANIME){id title{romaji english native} startDate{year} coverImage{extraLarge large} genres}}}"
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["query": gql, "variables": ["search": query]])
+        let gql = "query($search:String,$type:MediaType){Page(perPage:20){media(search:$search,type:$type){id title{romaji english native} startDate{year} coverImage{extraLarge large} genres}}}"
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["query": gql, "variables": ["search": query, "type": "MANGA"]])
         let (bytes, response) = try await session.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let envelope = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],

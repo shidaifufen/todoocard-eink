@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 import UserNotifications
 import TodooCardCore
+import WidgetKit
 
 enum CardKind: String, CaseIterable, Codable, Identifiable {
     case summary = "每日总结", quote = "每日一句", poem = "每日诗词", weather = "天气看板"
@@ -81,11 +82,12 @@ struct PushPlan: Identifiable, Codable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var cards: [CardRecord] = [] { didSet { persist() } }
+    @Published var cards: [CardRecord] = [] { didSet { persist(); syncWidgetCards() } }
     @Published var selectedID: UUID? { didSet { UserDefaults.standard.set(selectedID?.uuidString, forKey: "ios.selectedCard") } }
     @Published var history: [PushEntry] = [] { didSet { persist() } }
     @Published var plans: [PushPlan] = [] { didSet { persist(); updatePlanReminders() } }
     @Published var preferredProviders: [String: String] = [:] { didSet { persist() } }
+    @Published var widgetKinds: Set<CardKind> = [.quote, .poem, .weather, .photo, .movie] { didSet { persist(); syncWidgetCards() } }
     @Published var defaultKind: CardKind = .quote { didSet { persist() } }
     @Published var loading = false
     @Published var message = "就绪"
@@ -115,6 +117,7 @@ final class AppModel: ObservableObject {
             history = saved.history
             plans = saved.plans
             preferredProviders = saved.providers
+            widgetKinds = saved.widgetKinds
             defaultKind = saved.defaultKind
             brightness = saved.brightness; contrast = saved.contrast; saturation = saved.saturation; speckleSnap = saved.speckleSnap
             photoZoom = saved.photoZoom; photoPanX = saved.photoPanX; photoPanY = saved.photoPanY
@@ -122,6 +125,7 @@ final class AppModel: ObservableObject {
         if cards.isEmpty { cards = [.starter(.summary), .starter(.quote), .starter(.poem), .starter(.weather), .starter(.history), .starter(.holiday), .starter(.music), .starter(.movie), .starter(.english), .starter(.todo), .starter(.photo)] }
         let storedID = UserDefaults.standard.string(forKey: "ios.selectedCard").flatMap(UUID.init(uuidString:))
         selectedID = storedID.flatMap { id in cards.contains(where: { $0.id == id }) ? id : nil } ?? cards.first(where: { $0.kind == defaultKind })?.id ?? cards.first?.id
+        syncWidgetCards()
     }
 
     func addCard(_ kind: CardKind) {
@@ -140,6 +144,23 @@ final class AppModel: ObservableObject {
         guard let image = UIImage(data: data), let jpeg = image.jpegData(compressionQuality: 0.94) else { throw TransferError.invalidImage }
         try jpeg.write(to: url, options: .atomic)
         updateSelected { $0.kind = .photo; $0.imagePath = name; $0.title = "照片" }
+    }
+    func importSharedPhotoIfAvailable() {
+        let suite = "group.com.shidaifufen.todocard"
+        guard let defaults = UserDefaults(suiteName: suite),
+              let filename = defaults.string(forKey: "todocard.sharedPhoto"),
+              let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: suite) else { return }
+        let url = container.appendingPathComponent(filename)
+        guard let data = try? Data(contentsOf: url) else { return }
+        var card = cards.first(where: { $0.kind == .photo }) ?? .starter(.photo)
+        if !cards.contains(where: { $0.kind == .photo }) { cards.append(card) }
+        selectedID = card.id
+        do {
+            try importPhoto(data)
+            defaults.removeObject(forKey: "todocard.sharedPhoto")
+            try? FileManager.default.removeItem(at: url)
+            message = "分享图片已导入；请确认卡面后推送"
+        } catch { message = "分享图片导入失败：\(error.localizedDescription)" }
     }
     func image(for card: CardRecord) -> UIImage? {
         guard let name = card.imagePath else { return nil }
@@ -238,6 +259,31 @@ final class AppModel: ObservableObject {
         if selectedID == nil { var copy = entry.snapshot; copy.id = UUID(); cards.append(copy); selectedID = copy.id }
         await pushSelected(using: bluetooth)
     }
+    func shuffleAndPush(using bluetooth: CardBluetooth) async {
+        let candidates = cards.filter { widgetKinds.contains($0.kind) }
+        guard let card = candidates.randomElement() else { message = "先在设置中选择随机看板"; return }
+        selectedID = card.id
+        if [.quote, .poem, .weather, .history, .holiday, .english, .music, .movie, .series, .manga].contains(card.kind) {
+            await refreshSelected()
+            if message.hasPrefix("获取失败") {
+                savePush(PushEntry(title: card.title, kind: card.kind, success: false, message: "小组件随机抽取时获取内容失败：\(message)", snapshot: selected ?? card))
+                return
+            }
+        }
+        do { try await bluetooth.connectLastDevice(); await pushSelected(using: bluetooth) }
+        catch {
+            let current = selected ?? card
+            let detail = "小组件已抽中「\(current.title)」，连接失败：\(error.localizedDescription)"
+            savePush(PushEntry(title: current.title, kind: current.kind, success: false, message: detail, snapshot: current))
+            message = detail
+        }
+    }
+    private func syncWidgetCards() {
+        guard let defaults = UserDefaults(suiteName: "group.com.shidaifufen.todocard") else { return }
+        let rows = cards.filter { widgetKinds.contains($0.kind) }.map { ["title": $0.title.isEmpty ? $0.kind.rawValue : $0.title, "kind": $0.kind.rawValue] }
+        defaults.set(try? JSONSerialization.data(withJSONObject: rows), forKey: "todocard.widgetCards")
+        WidgetCenter.shared.reloadAllTimelines()
+    }
     func checkDuePlans(bluetooth: CardBluetooth) async {
         let calendar = Calendar.current, now = Date()
         for index in plans.indices where plans[index].enabled {
@@ -301,13 +347,13 @@ final class AppModel: ObservableObject {
     }
     weak var bluetoothReference: CardBluetooth?
     private func persist() {
-        let value = Persisted(cards: cards, history: history, plans: plans, providers: preferredProviders, defaultKind: defaultKind, brightness: brightness, contrast: contrast, saturation: saturation, speckleSnap: speckleSnap, photoZoom: photoZoom, photoPanX: photoPanX, photoPanY: photoPanY)
+        let value = Persisted(cards: cards, history: history, plans: plans, providers: preferredProviders, widgetKinds: widgetKinds, defaultKind: defaultKind, brightness: brightness, contrast: contrast, saturation: saturation, speckleSnap: speckleSnap, photoZoom: photoZoom, photoPanX: photoPanX, photoPanY: photoPanY)
         if let data = try? JSONEncoder().encode(value) { try? data.write(to: fileURL, options: .atomic) }
     }
 }
 
 private struct Persisted: Codable {
-    var cards: [CardRecord]; var history: [PushEntry]; var plans: [PushPlan]; var providers: [String: String]
+    var cards: [CardRecord]; var history: [PushEntry]; var plans: [PushPlan]; var providers: [String: String]; var widgetKinds: Set<CardKind>
     var defaultKind: CardKind; var brightness: Double; var contrast: Double; var saturation: Double; var speckleSnap: Double
     var photoZoom: Double = 1; var photoPanX: Double = 0; var photoPanY: Double = 0
 }

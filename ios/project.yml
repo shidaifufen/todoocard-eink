@@ -26,9 +26,66 @@ targets:
         NSBluetoothAlwaysUsageDescription: 扫描并连接你的土豆片墨水屏卡片。
         NSPhotoLibraryUsageDescription: 选择照片，裁切并推送到墨水屏。
         UILaunchScreen: {}
+        CFBundleURLTypes:
+          - CFBundleURLName: com.shidaifufen.todocard
+            CFBundleURLSchemes:
+              - todocard
     dependencies:
       - package: TodooCardCore
+      - target: TodooCardShare
+        embed: true
+        codeSign: false
+      - target: TodooCardWidget
+        embed: true
+        codeSign: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard
         PRODUCT_NAME: TodooCard
+    entitlements:
+      path: Sources/TodooCard/TodooCard.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.shidaifufen.todocard
+  TodooCardShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/TodooCardShare
+    info:
+      properties:
+        CFBundleDisplayName: 土豆片
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+            NSExtensionActivationRule:
+              NSExtensionActivationSupportsImageWithMaxCount: 20
+    entitlements:
+      path: Sources/TodooCardShare/TodooCardShare.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.shidaifufen.todocard
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard.share
+        APPLICATION_EXTENSION_API_ONLY: YES
+  TodooCardWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Sources/TodooCardWidget
+    info:
+      properties:
+        CFBundleDisplayName: 土豆片
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Sources/TodooCardWidget/TodooCardWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.shidaifufen.todocard
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.shidaifufen.todocard.widget
+        APPLICATION_EXTENSION_API_ONLY: YES

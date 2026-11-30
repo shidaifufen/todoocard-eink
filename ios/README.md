@@ -8,6 +8,7 @@ Native SwiftUI client for preparing, editing, and sending six-color cards to Tod
 - Daily quote, poem, weather, history, Chinese holiday countdown, English vocabulary, music, movie, series, manga, photo, todo, and custom cards.
 - Manual online refresh, multi-source fallback, per-category provider selection, and local cached content.
 - iOS Photos picker, image crop zoom/pan, exposure/contrast/saturation, speckle snap, full card preview, and manual send.
+- iOS share extension for importing images from other apps, plus a random-card home-screen widget that opens the app and attempts the configured foreground push.
 - CoreBluetooth discovery, secure connection check, D-profile transfer, block acknowledgements, transfer progress, and failure/success history.
 - Fixed-time plans with category selection, random selection, weekday selection, local reminders, and foreground execution. iOS cannot guarantee scheduled Bluetooth sends while the app is suspended; reminders open the app for the transfer.
 - System/light/dark appearance, default card selection, and local settings.
@@ -24,7 +25,7 @@ swift test --package-path TodooCardCore
 xcodebuild build -project TodooCard.xcodeproj -scheme TodooCard -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO
 ```
 
-GitHub Actions runs the core tests and builds the simulator app on macOS. This repository does not contain Apple signing material. To distribute with TestFlight, configure a personal/team signing identity and App Store Connect record in Xcode when available. Do not commit certificates, private keys, or app-specific passwords.
+GitHub Actions runs the core tests and builds the simulator app on macOS. This repository does not contain Apple signing material. For TestFlight, configure signing, the App Group capability `group.com.shidaifufen.todocard`, and an App Store Connect record in Xcode. Do not commit certificates, private keys, or app-specific passwords.
 
 ## Platform notes
 

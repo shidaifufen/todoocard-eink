@@ -44,6 +44,7 @@ final class CardBluetooth:NSObject,ObservableObject {
     func connect(_ target:CBPeripheral) async throws {
         if peripheral !== target {disconnect()}
         peripheral=target;target.delegate=self;state="正在连接 \(target.name ?? "土豆片")…"
+        UserDefaults.standard.set(target.identifier.uuidString, forKey: "todocard.lastPeripheral")
         central.connect(target)
         try await waitForConnection()
         state="发现卡片服务…";target.discoverServices([batteryService]+serviceIds);try await waitForReady("服务发现超时")
@@ -65,6 +66,16 @@ final class CardBluetooth:NSObject,ObservableObject {
         guard control.properties.contains(.notify) || control.properties.contains(.indicate) else{throw TransferError.bluetooth("卡片控制特征不支持通知")}
         target.setNotifyValue(true,for:control);try await waitForNotifications()
         connectedName=target.name ?? "土豆片";state="已连接，可以推送";return
+    }
+
+    func connectLastDevice() async throws {
+        if let peripheral, peripheral.state == .connected { return }
+        guard let raw = UserDefaults.standard.string(forKey: "todocard.lastPeripheral"),
+              let identifier = UUID(uuidString: raw),
+              let target = central.retrievePeripherals(withIdentifiers: [identifier]).first else {
+            throw TransferError.bluetooth("请先在应用中手动连接一次土豆片，再使用小组件")
+        }
+        try await connect(target)
     }
 
     func send(_ image:UIImage) async throws {
