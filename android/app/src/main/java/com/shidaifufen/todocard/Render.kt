@@ -478,9 +478,9 @@ object Render {
         val right = W.toFloat()
         val mid = 316f
 
-        // Paint one black background, then fill each tile to its edge. Shared
-        // separators are the two-pixel background gaps between neighboring tiles;
-        // this avoids drawing each cell's border twice and leaves the panel edge open.
+        // Preserve the original tile proportions and panel order; translate that grid
+        // to the full 528×792 canvas without resizing one block independently.
+        // Shared two-pixel background gaps are drawn once, so divider weight stays even.
         fill(0f, 0f, W.toFloat(), H.toFloat(), BLACK)
         fun cell(x: Float, y: Float, cellRight: Float, bottom: Float, color: Int = WHITE) {
             fill(x, y, cellRight, bottom, color)
