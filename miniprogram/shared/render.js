@@ -1,6 +1,5 @@
 import { finishGraphics, tuneImage, vivid } from './tone.js';
 import { defaultPhraseLayout, kinds } from './sources.js';
-import {hasHan} from './text.js';
 
 const BLACK = '#000', WHITE = '#fff', BLUE = '#00f', YELLOW = '#ff0', RED = '#f00';
 const W = 528, H = 792;
@@ -22,10 +21,10 @@ function line(g, value, x, y, width, size, color = BLACK, bold = false, minSize 
     const short = text.endsWith('…') ? text.slice(0, -2) : text.slice(0, -1);
     text = short ? short + '…' : '';
   }
-  const metrics = g.measureText(text);
-  const ascent = Number.isFinite(metrics.actualBoundingBoxAscent) ? metrics.actualBoundingBoxAscent : size * .8;
-  const descent = Number.isFinite(metrics.actualBoundingBoxDescent) ? metrics.actualBoundingBoxDescent : size * .2;
-  if (center) y += (ascent - descent) / 2;
+  // All callers use a top baseline. WeChat devices may only expose width, and
+  // alphabetic ascent/descent are not a top-aligned line's occupied height.
+  const height = size * 1.2;
+  if (center) y -= height / 2;
   if (outline) {
     g.lineWidth = 3;
     g.lineJoin = 'round';
@@ -34,20 +33,36 @@ function line(g, value, x, y, width, size, color = BLACK, bold = false, minSize 
   }
   g.fillStyle = color;
   g.fillText(text, x, y);
-  return y + descent;
+  return y + height;
 }
 
 function wrap(g, text, width) {
   const rows = [];
   for (const paragraph of text.split('\n')) {
-    const units = /\s/.test(paragraph) && !hasHan(paragraph)
-      ? paragraph.split(/(\s+)/).filter(Boolean) : [...paragraph];
+    const tokens = paragraph.match(/[A-Za-z0-9]+(?:['’\-][A-Za-z0-9]+)*|[ \t]+|./g) || [];
+    const units = [];
+    for (const token of tokens) {
+      // Keep English words intact even in bilingual text, and keep closing
+      // punctuation with the preceding word/character instead of on a new line.
+      if (/^[，。！？；：、,.!?;:%…）》】」』〉”’]/.test(token) && units.length)
+        units[units.length - 1] += token;
+      else if (units.length && /^[（《【「『〈“‘]+$/.test(units[units.length - 1]))
+        units[units.length - 1] += token;
+      else units.push(token);
+    }
     let row = '';
     for (const unit of units) {
       if (row && g.measureText(row + unit).width > width) {
         rows.push(row.trimEnd());
         row = unit.trimStart();
       } else row += unit;
+      while (g.measureText(row).width > width && row.length > 1) {
+        let count = 1;
+        while (count < row.length && g.measureText(row.slice(0, count + 1)).width <= width) count++;
+        if (/^[，。！？；：、,.!?;:%…）》】」』〉”’]/.test(row.slice(count)) && count > 1) count--;
+        rows.push(row.slice(0, count));
+        row = row.slice(count).trimStart();
+      }
     }
     rows.push(row);
   }
@@ -107,11 +122,14 @@ function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto',
     const bounds = artwork(g, img, 0, 0, W, W, tone, crop);
     rect(g, 0, W, W, H-W, theme);
     rect(g, 28, 551, 64, 8, accent);
-    const title = block(g, item.title, 28, 574, 472, 87, size(41), textColor, true, true, outline);
-    const artistBottom = line(g, item.by, 28, title.bottom + 9, 472, size(24), textColor, false, 18, outline);
     const creditTop = 754;
-    if (style === 'single' && verses[0]) {
-      line(g, verses[0], 28, (artistBottom + creditTop) / 2, 472, size(26), textColor, true, 18, outline, true);
+    const single = style === 'single' && verses[0];
+    const titleHeight = Math.min(100, creditTop - 574 - size(24) * 1.2 - 9 - (single ? 62 : 12));
+    const title = block(g, item.title, 28, 574, 472, titleHeight, size(41), textColor, true, true, outline);
+    const artistBottom = line(g, item.by, 28, title.bottom + 9, 472, size(24), textColor, false, 18, outline);
+    if (single) {
+      const top = artistBottom + 10, height = creditTop - 12 - top;
+      line(g, verses[0], 28, top + height / 2, 472, Math.min(size(26), Math.floor(height / 1.2)), textColor, true, 17, outline, true);
     }
     line(g, item.source + (style === 'single' && verses[0] ? ' · 歌词 ' + (item.lyricSource || 'LRCLIB') : ''), 28, creditTop, 472, size(18), textColor, false, size(18), outline);
     return { bounds, fits: true };
@@ -150,19 +168,19 @@ function phraseCard(g, item, layout = defaultPhraseLayout) {
   line(g, item.by || '英语短语', x, 22, width, 23, WHITE, true);
   block(g, item.title, x, 60, width, 101, 65, WHITE, true);
   const sections = (item.details || []).map((value, i) => ({
-    value, label: item.labels?.[i] || '英文释义', weight: (value || '').split('\n').length,
+    value, label: item.labels?.[i] || '英文释义',
   })).filter(section => section.value);
-  const weights = sections.map(({ value, weight }) => Math.max(1, weight, Math.ceil(value.length / 68)));
+  const weights = sections.map(({value}) => {
+    g.font = '400 25px ' + family;
+    return Math.max(1, wrap(g, value, textWidth).length);
+  });
   const remaining = 542 - 65 * sections.length;
   const sum = weights.reduce((total, weight) => total + weight, 0);
   let y = 184;
   sections.forEach(({ value, label }, i) => {
     const height = 65 + Math.floor(remaining * weights[i] / sum);
     line(g, label, textX, y, textWidth, headingSize, BLACK, true);
-    const bounds = g.measureText(label);
-    const center = ((Number.isFinite(bounds.actualBoundingBoxDescent) ? bounds.actualBoundingBoxDescent : headingSize * .2) -
-      (Number.isFinite(bounds.actualBoundingBoxAscent) ? bounds.actualBoundingBoxAscent : headingSize * .8)) / 2;
-    rect(g, x, Math.round(y + center - markerHeight / 2), markerWidth, markerHeight, i % 2 ? RED : BLUE);
+    rect(g, x, Math.round(y + (headingSize * 1.2 - markerHeight) / 2), markerWidth, markerHeight, i % 2 ? RED : BLUE);
     block(g, value, textX, y + bodyOffset, textWidth, height - bodyOffset - 7, label === '中文释义' ? 30 : 25);
     y += height;
   });

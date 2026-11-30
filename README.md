@@ -4,7 +4,7 @@
 
 > macOS 与 Windows 都已验证；网页版（纯浏览器，Web Bluetooth）见 [todoocard-web](https://github.com/shidaifufen/todoocard-web)。
 
-最新版：[Windows 1.0.34](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.34-windows) · [macOS 1.0.34](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.34-macos)。小程序 1.2.0 已上传开发版本，云函数已部署；微信公开发布仍以平台审核结果为准。
+最新版：[Windows 1.0.34](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.34-windows) · [macOS 1.0.34](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.34-macos)。小程序 1.2.1 已上传开发版本，云函数已部署；微信公开发布仍以平台审核结果为准。
 
 ---
 
@@ -274,4 +274,4 @@ git tag v1.0.14-windows && git push origin v1.0.14-windows
 
 ### 微信小程序
 
-[微信小程序 1.2.0 使用与部署](miniprogram/README.md)：云端在线场景、云端看板、作者自定义字段、原素材历史再编辑和前台随机计划。看板作者请阅读[投稿与联网配置教程](layouts/CONTRIBUTING.md)。
+[微信小程序 1.2.1 使用与部署](miniprogram/README.md)：云端在线场景、云端看板、作者自定义字段、原素材历史再编辑和前台随机计划。看板作者请阅读[投稿与联网配置教程](layouts/CONTRIBUTING.md)。
