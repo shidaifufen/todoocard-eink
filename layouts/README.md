@@ -133,6 +133,6 @@ Android 1.8.11 起可声明 `sources: ["history"]`，或在文字中绑定 `{{hi
 
 版式修改优先提交 `layouts/*.json`，直接把文件交给用户导入。内置默认改动同步到 `android/app/src/main/assets/layouts/default.json`，供新安装使用。更改独立 JSON 不需要触发 Android 构建；更改内置资产或引擎才需要构建 APK。保持 schemaVersion 1 兼容；添加新能力需要引擎版本或新的 schemaVersion。
 
-### 色块天气等宽框线修复
+### 色块天气满版无外框
 
-[单独更新色块天气](weather-blocks.json)只覆盖weather2，保留其他卡片。原分区和三天柱状图保留，改为单层黑底网格和整数坐标内填；内线、外框均为2像素，避免相邻描边叠成4像素。安卓从设置→看板版式包→GitHub导入，预览后应用；已经订阅default.json或weather-blue.json的用户可检查对应链接的更新。无需重装应用。
+[单独更新色块天气](weather-blocks.json)只覆盖weather2，保留其他卡片。天气色块与内容铺满528×792画布，去掉独立外框，分隔线由底层黑色间隙统一形成，保持约2像素线宽，避免叠描边造成粗细不一。安卓从设置→看板版式包→GitHub导入，预览后应用；内置默认版式也已同步。无需重装应用。
