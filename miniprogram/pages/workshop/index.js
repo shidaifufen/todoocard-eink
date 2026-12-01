@@ -1,3 +1,4 @@
+import {selectedEditorTool} from '../../lib/image-editor.js';
 import {optionsFor,preferredFor,usageText} from '../../shared/providers.js';
 import {materialInbox} from '../../lib/materials.js';
 import {importPhotoFiles} from '../../lib/photo-import.js';
@@ -47,7 +48,7 @@ Page({
     searchCards:'',sorting:false,addingCards:false,cloudManager:false,cloudTab:'catalog',catalog:[],catalogQuery:'',
     fieldEditor:false,boardFields:[],storageInfo:null,providerRows:[],
     drawer:false, editor:false, layoutEditor:false, photoControls:false, historyItem:null,
-    artworkBusy:false,
+    artworkBusy:false, editorTools:[], editorTool:'tone',
     scene:'music', sceneTitle:'音乐封面', sceneResults:[], sceneItem:null, lyrics:[], lyricRows:[], lyricStart:-1, lyricEnd:-1,
     lyricMode:'cover', query:'', devices:[], scanning:false, scanEmpty:false, scanStatus:'', scanPermission:false, crop:newCrop(),
     presetId:'natural', previewTone:{}, sixColors:true, edit:{}, planEditor:false, plan:freshPlan(),
@@ -76,6 +77,7 @@ Page({
       lyricEnd:this.state.sceneItem?.end ?? -1, lyricMode:this.state.sceneItem?.mode || 'cover',
     });
     this.updateProviderRows();
+    this.updateImageEditor();
     this.stopMaterials = materialInbox.subscribe(() => this.consumeMaterials());
   },
   onReady() {
@@ -370,7 +372,7 @@ Page({
     this.feedSequence++;this.sceneSequence++;this.setData({sceneLoading:false});
     if(id!=='photo')this.editingPhoto=null;
     this.commit({kind:id},false);
-    this.setData({nav:'cards',drawer:false,kind:id,title:this.kindName(id),refreshable:this.canRefresh(id),editor:false,
+    this.setData({nav:'cards',drawer:false,kind:id,title:this.kindName(id),refreshable:this.canRefresh(id),editor:false,photoControls:false,
       ...(!this.data.busy && {status:''}),
       imageKind:photoKinds.includes(id),sceneShortcut:id.startsWith('scene:'),isCustomBoard:!!this.board(id)?.manifest,
       draftScale:this.state.scale,draftSpacing:this.state.spacing,draftElement:this.state.elementSpacing,draftSnap:this.state.textSnap,
@@ -381,6 +383,7 @@ Page({
       this.setData({scene:category,sceneTitle:kinds[category].name,sceneItem:saved||null,lyrics:saved?.lyrics||[],lyricRows:lyricRows(saved?.lyrics||[]),lyricMode:saved?.mode||'cover',lyricStart:saved?.start??-1,lyricEnd:saved?.end??-1});
     }
     this.updateProviderRows();
+    this.updateImageEditor();
     this.redraw();
     if(refresh)this.autoRefresh();
   },
@@ -392,16 +395,23 @@ Page({
     this.renderQueue = work;
     return work;
   },
-  redraw() {
+  redraw(live = false) {
+    if (live && this.drawTimer) return;
     clearTimeout(this.drawTimer);
     const {nav,previewPack,presetEditor}=this.data;
     if (!this.canvas || this.data.busy || (nav !== 'cards' && !(nav === 'settings' && (previewPack || presetEditor)))) return;
     this.drawTimer=setTimeout(() => {
+      this.drawTimer=null;
       if (this.data.busy) return;
+      if (this.previewQueued) { this.previewDirty=true; return; }
+      this.previewQueued=true;
       this.queueRender(() => this.draw(this.data.kind,{pack:this.data.previewPack})).then(() => {
         this.setData({ready:true});
-      }).catch(error => this.setData({ready:true,status:message(error)}));
-    },100);
+      }).catch(error => this.setData({ready:true,status:message(error)})).finally(() => {
+        this.previewQueued=false;
+        if (this.previewDirty && !this.unloaded) { this.previewDirty=false; this.redraw(true); }
+      });
+    },live ? 70 : 100);
   },
   async draw(kind, options = {}) {
     const board=this.board(kind);
@@ -559,7 +569,17 @@ Page({
     this.redraw();
   },
   toggleLayout() { this.setData({layoutEditor:!this.data.layoutEditor}); },
-  togglePhoto() { this.setData({photoControls:!this.data.photoControls}); },
+  updateImageEditor() { this.setData(selectedEditorTool(this.data)); },
+  selectEditorTool({currentTarget:{dataset:{id}}}) {
+    if (!this.data.editorTools.some(tool=>tool.id===id)) return;
+    this.setData({editorTool:id});
+  },
+  togglePhoto() {
+    const open=!this.data.photoControls;
+    this.setData({photoControls:open,...selectedEditorTool(this.data)}, () => {
+      if (open) wx.pageScrollTo({scrollTop:0,duration:0});
+    });
+  },
   changeLayout({detail,currentTarget:{dataset:{key}}}) {
     this.setData({[key]:detail.value});
     const globalKey={draftScale:'scale',draftSpacing:'spacing',draftElement:'elementSpacing',draftSnap:'textSnap',sceneFont:'sceneFont'}[key];
@@ -665,11 +685,13 @@ Page({
     this.setData({photo:this.currentPhoto()});
     this.redraw();
   },
-  changeCrop({detail,currentTarget:{dataset:{id}}}) {
+  changeCrop({detail,currentTarget:{dataset:{id}}}, live = false) {
     this.setData({['crop.'+id]:detail.value});
-    this.redraw();
+    this.redraw(live);
   },
+  cropChanging(event) { this.changeCrop(event,true); },
   touchPhotoStart({touches}) {
+    if (this.data.photoControls && this.data.editorTool !== 'crop') return;
     if (!this.data.imageKind || !this.imageCard(this.data.kind) || !touches.length) return;
     this.dragPhoto={crop:{...this.data.crop},x:touches[0].x,y:touches[0].y,
       distance:touches.length > 1 ? Math.hypot(touches[0].x-touches[1].x,touches[0].y-touches[1].y) : 0};
@@ -687,12 +709,13 @@ Page({
     this.redraw();
   },
   touchPhotoEnd() { this.dragPhoto=null; },
-  toneChange({detail,currentTarget:{dataset:{id}}}) {
+  toneChange({detail,currentTarget:{dataset:{id}}}, live = false) {
     if (this.data.nav === 'settings') {
       this.setData({['previewTone.'+id]:detail.value});
     } else this.setData({['tone.'+id]:detail.value,'tone.adaptive':false,toneNote:'已转为手动微调'});
-    this.redraw();
+    this.redraw(live);
   },
+  toneChanging(event) { this.toneChange(event,true); },
   useTone({currentTarget:{dataset:{id}}}) {
     this.setData({tone:presetTone(this.state,id),toneNote:''});
     this.redraw();
@@ -714,7 +737,7 @@ Page({
     const saved=this.state.sceneCache?.[id];
     this.setData({scene:id,sceneTitle:kinds[id].name,sceneResults:[],sceneItem:saved||null,lyrics:saved?.lyrics||[],lyricRows:lyricRows(saved?.lyrics||[]),lyricStart:saved?.start??-1,lyricEnd:saved?.end??-1,lyricMode:saved?.mode||'cover',query:'',status:'',
       tone:imageTone(this.state,true),toneNote:'',sceneLoading:false});
-    this.updateProviderRows();this.redraw();
+    this.updateProviderRows();this.updateImageEditor();this.redraw();
   },
   queryInput({detail}) { this.setData({query:detail.value});this.updateProviderRows(); },
   searchScene() { return this.loadSceneResults(false); },

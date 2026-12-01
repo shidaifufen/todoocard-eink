@@ -107,7 +107,7 @@ button.dot {flex:0 0 44rpx; width:44rpx; height:44rpx; min-height:0; padding:0; 
 .modal button.result{justify-content:flex-start;}
 .modal button.result > view{width:100%;min-width:0;}
 
-.stage-sticky{position:sticky;top:0;z-index:2;padding:12rpx 0;}.stage-sticky .screen{width:220rpx;height:330rpx;}
+
 
 .nav-plan-icon{display:block;width:38rpx;height:38rpx;flex:none;margin:0 auto;}
 
@@ -122,3 +122,35 @@ button.dot {flex:0 0 44rpx; width:44rpx; height:44rpx; min-height:0; padding:0; 
  .drawer-card{transition:background-color 150ms ease}
  @keyframes workshop-reveal{from{opacity:.4;transform:translateY(5rpx)}to{opacity:1;transform:translateY(0)}}
 }
+
+/* Editing owns one viewport. Only tool contents scroll; the existing canvas stays mounted. */
+.image-editing{position:fixed;inset:0;max-width:none;margin:0;display:flex;flex-direction:column;overflow:hidden;padding:12rpx 26rpx calc(110rpx + env(safe-area-inset-bottom));}
+.image-editing>.toolbar{flex:none;padding:4rpx 0 12rpx;}
+.image-editing>.toolbar .title{font-size:32rpx;}
+.image-editing>.toolbar .subtitle{font-size:21rpx;}
+.image-editing>.scene-input,.image-editing>.provider-panel{display:none;}
+.image-editing>.surface:not(.action){display:none;}
+.image-editing>.stage{flex:none;flex-direction:column;align-items:center;padding:12rpx 0;margin:0 0 10rpx;}
+.image-editing .screen{width:min(346.6667rpx,28vh);height:min(520rpx,42vh);}
+.editor-preview-mode{display:flex;align-items:center;justify-content:center;gap:12rpx;padding-top:6rpx;}
+.editor-preview-mode switch{transform:scale(.65);margin:-8rpx -10rpx;}
+.editor-preview-mode .subtitle{font-size:21rpx;margin:0;}
+.editor-tools{order:3;display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;background:var(--surface);border:1rpx solid var(--line);border-radius:22rpx;}
+.editor-tabs{display:flex;flex:none;padding:8rpx;gap:6rpx;border-bottom:1rpx solid var(--line);}
+button.editor-tab{flex:1;min-height:64rpx;padding:0 6rpx;background:transparent;color:var(--muted);font-size:26rpx;border-radius:12rpx;}
+button.editor-tab.active{background:var(--tint);color:var(--accent);font-weight:700;}
+.editor-panel{flex:1;height:0;min-height:0;box-sizing:border-box;}
+.editor-panel-content{padding:12rpx 22rpx 26rpx;}
+.editor-panel .heading{font-size:28rpx;}
+.editor-panel .setting-row{min-height:52rpx;}
+.editor-panel slider{margin:10rpx 6rpx 22rpx;}
+.editor-panel .lyric-options .result{white-space:normal;line-height:1.5;}
+.editor-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12rpx;margin-top:18rpx;}
+.editor-presets .chip{white-space:normal;min-height:72rpx;}
+.image-editing>.action{order:4;flex:none;display:flex;flex-wrap:wrap;align-items:center;column-gap:12rpx;row-gap:0;padding:10rpx 0 0;margin:0;border:0;border-radius:0;background:var(--bg);}
+.image-editing>.action>.row{margin:0;min-width:0;flex:1;}
+.image-editing>.action>.action-links{flex:none;}
+.image-editing>.action .action-links>button:not(:last-child){display:none;}
+.image-editing>.action .status{order:-1;flex:0 0 100%;box-sizing:border-box;font-size:22rpx;max-height:70rpx;overflow:auto;padding:6rpx 12rpx;margin:0 0 8rpx;}
+.image-editing>.action .progress{order:-2;flex:0 0 100%;margin:0 0 8rpx;}
+@media(max-height:560px){.image-editing .screen{width:22vh;height:33vh;}.image-editing>.toolbar .subtitle{display:none;}.image-editing>.toolbar{padding-bottom:6rpx;}}

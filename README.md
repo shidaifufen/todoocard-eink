@@ -4,7 +4,7 @@
 
 > macOS 与 Windows 都已验证；网页版（纯浏览器，Web Bluetooth）见 [todoocard-web](https://github.com/shidaifufen/todoocard-web)。
 
-最新版：[Windows 1.0.36](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.36-windows) · [macOS 1.0.36](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.36-macos)。小程序 1.2.4 已上传开发版本，云函数已部署；微信公开发布仍以平台审核结果为准。
+最新版：[Windows 1.0.36](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.36-windows) · [macOS 1.0.36](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.36-macos)。小程序 1.2.5 已上传开发版本，云函数已部署；微信公开发布仍以平台审核结果为准。
 
 ---
 
@@ -279,3 +279,7 @@ git tag v1.0.14-windows && git push origin v1.0.14-windows
 ### 版式引擎与云端样式更新
 
 [Android 1.8.25](docs/ANDROID-1.8.25.md) 恢复色块天气原版文字排布，保持方块结构并移除外框；补齐通用 JSON 文字、图表、视口和排版参数联动。后续支持范围内的样式通过 GitHub 版式订阅预览、应用和回退。参见 [能力与兼容规则](layouts/CAPABILITIES.md)。
+
+### 小程序图片调整 1.2.5
+
+固定上方预览，下方以 Tab 切换裁切、调色、版式、歌词、信息带和预设等适用工具。参数与歌词列表独立滚动，切换不清空调整。沿用原有配色和普通浏览页面，开发版本已上传；[更新与验证](docs/MINIPROGRAM-1.2.5.md)。
