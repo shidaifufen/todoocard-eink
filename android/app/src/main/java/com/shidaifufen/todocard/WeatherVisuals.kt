@@ -22,7 +22,7 @@ internal object WeatherVisuals {
         val rows = forecasts.take(3)
         val ranges = rows.map(::parseDayRange)
         val valid = ranges.filterNotNull()
-        val text = chartText(textSize, fontScale).apply { this.textSize = this.textSize.coerceIn(minTextSize, maxTextSize) }
+        val text = chartText(textSize, fontScale).apply { this.textSize = this.textSize.coerceIn(CardTypography.size(minTextSize), maxTextSize.coerceAtLeast(CardTypography.size(minTextSize))) }
         if (rows.isEmpty()) {
             c.drawText("刷新天气后显示三天预报", leftInset, firstBaseline, text)
             return
@@ -86,7 +86,7 @@ internal object WeatherVisuals {
 
     private fun chartText(size: Float, scale: Float) = Paint().apply {
         color = Color.BLACK
-        textSize = (size * scale).coerceAtLeast(18f)
+        textSize = CardTypography.size(size * scale)
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         isAntiAlias = false
     }

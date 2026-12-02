@@ -84,9 +84,8 @@ object Render {
         Paint().apply {
             isAntiAlias = false
             this.color = color
-            textSize = size * (layout.get()?.fontScale ?: 1f).coerceIn(.8f, 1.5f)
+            textSize = CardTypography.size(size * (layout.get()?.fontScale ?: 1f).coerceIn(.8f, 1.5f))
             val weather = layout.get()?.kind in listOf("weather", "weather2")
-            if (weather) textSize = textSize.coerceAtLeast(18f)
             typeface = when {
                 mono -> Typeface.MONOSPACE
                 bold || (weather && size <= 21f) -> Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
@@ -128,10 +127,15 @@ object Render {
         card.customBlocks.any { it.enabled && it.type == "image" && it.imagePath.isNotBlank() }
 
     internal fun renderNative(card: Card): Bitmap {
+        val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+        try { drawNative(Canvas(bmp), card); return bmp }
+        catch (error: Exception) { bmp.recycle(); throw error }
+    }
+
+    internal fun drawNative(c: Canvas, card: Card) {
+        val previous = layout.get()
         layout.set(card)
         try {
-        val bmp = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
         c.drawColor(WHITE)
         when (card.kind) {
             "quote" -> c.drawQuote(card)
@@ -145,8 +149,7 @@ object Render {
             "custom" -> c.drawCustom(card)
             else -> c.drawSummary(card)
         }
-        return bmp
-        } finally { layout.remove() }
+        } finally { if (previous == null) layout.remove() else layout.set(previous) }
     }
 
     private fun Canvas.drawSummary(card: Card) {
@@ -217,8 +220,8 @@ object Render {
             cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH)))
         drawText("“", M - 4f, 250f, paint(110f, RED))
         var p = paint(44f, BLACK, bold = true)
-        while (p.textSize > 22f && wrap(this, card.quote, p, W - 2 * M - 40f).size * p.textSize * 1.45f > 350f)
-            p = Paint(p).apply { textSize -= 2f }
+        while (p.textSize > maxOf(22f, CardTypography.minimum) && wrap(this, card.quote, p, W - 2 * M - 40f).size * p.textSize * 1.45f > 350f)
+            p = Paint(p).apply { textSize = (textSize - 2f).coerceAtLeast(maxOf(22f, CardTypography.minimum)) }
         val lines = wrap(this, card.quote, p, W - 2 * M - 40f)
         var y = 280f
         val lineHeight = lineStep(p.textSize * 1.45f)
@@ -329,8 +332,8 @@ object Render {
     private fun Canvas.drawPoem(card: Card) {
         fill(M, 37f, M + 13f, 50f, RED)
         var titlePaint = paint(30f, BLACK, true)
-        while (titlePaint.textSize > 22f && titlePaint.measureText(card.poemTitle) > W - M * 2 - 23f)
-            titlePaint = Paint(titlePaint).apply { textSize -= 2f }
+        while (titlePaint.textSize > maxOf(22f, CardTypography.minimum) && titlePaint.measureText(card.poemTitle) > W - M * 2 - 23f)
+            titlePaint = Paint(titlePaint).apply { textSize = (textSize - 2f).coerceAtLeast(maxOf(22f, CardTypography.minimum)) }
         drawText(fitLine(card.poemTitle, titlePaint, W - M * 2 - 23f), M + 23f, 58f, titlePaint)
         drawText(fitLine(card.poemBy, paint(18f), W - M * 2 - 23f), M + 23f, 88f, paint(18f))
         rule(110f)
@@ -459,7 +462,7 @@ object Render {
         val conditionsBaseline = heroBottom - 12f - conditions.descent()
         val tempBaseline = conditionsBaseline + conditions.ascent() - 8f
         val tempPaint = paint(112f, RED, true).apply {
-            textSize = minOf(textSize, (tempBaseline - 95f).coerceAtLeast(35f), 306f / measureText("$temp°").coerceAtLeast(1f) * textSize)
+            textSize = minOf(textSize, (tempBaseline - 95f).coerceAtLeast(35f), 306f / measureText("$temp°").coerceAtLeast(1f) * textSize).coerceAtLeast(CardTypography.minimum)
         }
         drawText("$temp°", M, tempBaseline, tempPaint)
         drawText(fitLine(card.weatherText.ifBlank { "在编辑中填写天气" }, conditions, W - 2 * M),
@@ -513,7 +516,7 @@ object Render {
         drawText(WEEK[(now.get(Calendar.DAY_OF_WEEK) + 5) % 7], 334f, 43f, paint(25f, BLACK, true))
         drawText("%02d:%02d".format(now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE)), 334f, 78f, paint(26f))
         cell(0f, 104f, 314f, forecastY)
-        val tp = paint(88f, BLACK, true).apply { textSize = minOf(textSize, forecastY - 263f) }
+        val tp = paint(88f, BLACK, true).apply { textSize = minOf(textSize, forecastY - 263f).coerceAtLeast(CardTypography.minimum) }
         drawText(fitLine(card.weatherTemp.ifBlank { "--" } + "°", tp, 282f), 18f, 232f, tp)
         drawText(fitLine(card.weatherText.ifBlank { "等待天气资料" }, paint(30f, BLACK, true), 282f),
             18f, forecastY - 74f, paint(30f, BLACK, true))

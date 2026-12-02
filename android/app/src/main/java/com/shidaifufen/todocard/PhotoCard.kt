@@ -42,7 +42,7 @@ object PhotoCard {
     private fun paint(size: Float, bold: Boolean = false): Paint = Paint().apply {
         isAntiAlias = false
         color = Color.BLACK
-        textSize = size
+        textSize = CardTypography.size(size)
         typeface = if (bold) Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) else Typeface.SANS_SERIF
     }
 
@@ -239,8 +239,8 @@ object PhotoCard {
         c.drawRect(0f, photoH.toFloat(), Render.W.toFloat(), photoH + 2f, rule)
 
         val width = Render.W - 2 * Render.M
-        val headerSize = 21f * scale
-        val detailSize = 19f * scale
+        val headerSize = CardTypography.size(21f * scale)
+        val detailSize = CardTypography.size(19f * scale)
         var y = photoH + 8f + detailSize
         if (content.hasHeader) {
             val date = paint(headerSize, bold = true)
@@ -249,7 +249,7 @@ object PhotoCard {
             val gap = if (content.dateTime.isBlank()) 0f else 10f
             c.drawText(fit(content.dateTime, date, leftWidth), Render.M, y, date)
             c.drawText(fit(content.camera, camera, width - leftWidth - gap), Render.W - Render.M, y, camera)
-            y += rowHeight(headerSize, detailSize, scale)
+            y += rowHeight(21f, 19f, scale)
         }
         if (content.hasDetails) {
             val detail = paint(detailSize)
@@ -262,7 +262,7 @@ object PhotoCard {
     }
 
     private fun rowHeight(leftSize: Float, rightSize: Float, scale: Float) =
-        (maxOf(leftSize, rightSize) * 1.25f + 3f * scale).toInt()
+        (maxOf(CardTypography.size(leftSize * scale), CardTypography.size(rightSize * scale)) * 1.25f + 3f * scale).toInt()
 
     private fun fit(text: String, paint: Paint, width: Float): String {
         if (paint.measureText(text) <= width) return text

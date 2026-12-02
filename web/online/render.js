@@ -12,10 +12,13 @@ function rect(g, x, y, w, h, color) {
 
 function line(g, value, x, y, width, size, color = BLACK, bold = false, minSize = size, outline, center = false) {
   const font = (bold ? '700 ' : '400 ');
+  minSize = Math.max(18, minSize);
+  size = Math.max(minSize, size);
   let text = String(value || '');
   g.font = font + size + 'px ' + family;
   while (size > minSize && g.measureText(text).width > width) {
-    g.font = font + --size + 'px ' + family;
+    size = Math.max(minSize, size - 1);
+    g.font = font + size + 'px ' + family;
   }
   while (text.length && g.measureText(text).width > width) {
     const short = text.endsWith('…') ? text.slice(0, -2) : text.slice(0, -1);
@@ -71,6 +74,7 @@ function wrap(g, text, width) {
 
 function block(g, value, x, y, width, height, size, color = BLACK, bold = false, fit = true, outline,
   centered = false) {
+  size = Math.max(18, size);
   const style = bold ? '700 ' : '400 ';
   let rows, step;
   for (;;) {
@@ -78,8 +82,8 @@ function block(g, value, x, y, width, height, size, color = BLACK, bold = false,
     rows = wrap(g, String(value || ''), width);
     step = Math.round(size * 1.38);
     if (!fit || ((rows.length - 1) * step + size * 1.2 <= height &&
-        rows.every(row => g.measureText(row).width <= width)) || size <= 17) break;
-    size -= 2;
+        rows.every(row => g.measureText(row).width <= width)) || size <= 18) break;
+    size = Math.max(18, size - 2);
   }
   const cap = Math.max(1, Math.floor((height - size * 1.2) / step) + 1);
   if (centered) y += Math.max(0, (height - (Math.min(rows.length, cap) - 1) * step - size * 1.2) / 2);

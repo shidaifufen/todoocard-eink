@@ -81,13 +81,13 @@ internal object LayoutCapabilities {
         }
     }
     fun text(c: Canvas, value: String, n: JSONObject, width: Float, height: Float, card: Render.Card, ink: Int) {
-        val minimum = n.optDouble("minTextSize", 10.0).toFloat()
+        val minimum = CardTypography.size(n.optDouble("minTextSize", 18.0).toFloat())
         val p = Paint().apply {
             color = ink; isAntiAlias = false
             typeface = Typeface.create(if (n.optString("fontFamily") == "mono") Typeface.MONOSPACE else Typeface.SANS_SERIF,
                 if (n.optBoolean("bold")) Typeface.BOLD else Typeface.NORMAL)
             textSize = (n.optDouble("textSize", 24.0).toFloat() * card.fontScale.coerceIn(.8f, 1.5f))
-                .coerceIn(minimum, n.optDouble("maxTextSize", 240.0).toFloat())
+                .coerceIn(minimum, n.optDouble("maxTextSize", 240.0).toFloat().coerceAtLeast(minimum))
         }
         fun rows(): List<String> = value.lines().flatMap { paragraph ->
             if (!n.optBoolean("wrap", true)) listOf(paragraph) else {

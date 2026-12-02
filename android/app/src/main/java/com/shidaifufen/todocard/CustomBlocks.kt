@@ -20,9 +20,15 @@ internal object CustomBlocks {
         val width = 464f
         val gap = 14f * card.elementSpacing.coerceIn(.7f, 1.4f)
         val blocks = card.customBlocks.filter { it.enabled }.take(20)
-        val rendered = blocks.map { block(card, it, accent) }
+        var rendered = blocks.map { block(card, it, accent) }
         val total = rendered.sumOf { it.height } + (rendered.size - 1).coerceAtLeast(0) * gap
         val scale = minOf(1f, 622f / total.coerceAtLeast(1f))
+        if (scale < 1f) {
+            rendered = blocks.zip(rendered).map { (definition, original) ->
+                try { CardTypography.atOutputScale(scale) { block(card, definition, accent, original.height) } }
+                finally { original.recycle() }
+            }
+        }
         canvas.drawText(card.customTitle.take(18), 32f, 62f, textPaint(28f, Color.BLACK, true))
         canvas.drawRect(32f, 88f, 496f, 91f, Paint().apply { color = accent })
         canvas.save(); canvas.translate(32f, 111f); canvas.scale(scale, scale)
@@ -34,7 +40,7 @@ internal object CustomBlocks {
     }
 
     private fun textPaint(size: Float, ink: Int = Color.BLACK, bold: Boolean = false) = Paint().apply {
-        color = ink; textSize = size; isAntiAlias = false
+        color = ink; textSize = CardTypography.size(size); isAntiAlias = false
         typeface = Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
     }
     private fun lines(text: String, p: Paint): List<String> = text.lines().flatMap { paragraph ->
@@ -43,7 +49,7 @@ internal object CustomBlocks {
             if (p.measureText(row + ch) > 464f && row.isNotEmpty()) { out += row; row = "" }; row += ch
         }; out + row
     }
-    internal fun block(card: Render.Card, b: Render.CustomBlock, accent: Int): Bitmap {
+    internal fun block(card: Render.Card, b: Render.CustomBlock, accent: Int, fixedHeight: Int? = null): Bitmap {
         val now = LocalDate.now()
         val value = when (b.type) {
             "title" -> b.text.ifBlank { card.customTitle }
@@ -58,11 +64,11 @@ internal object CustomBlocks {
             }.ifBlank { "在倒计时模板中添加纪念日" }
             else -> b.text
         }
-        val p = textPaint(b.size.coerceIn(14f, 64f) * card.fontScale, if (b.type in listOf("title", "bigdate")) accent else Color.BLACK,
+        val p = textPaint(b.size.coerceIn(14f, 64f) * card.fontScale.coerceIn(.8f, 1.5f), if (b.type in listOf("title", "bigdate")) accent else Color.BLACK,
             b.type in listOf("title", "bigdate"))
         val rows = lines(value, p).take(30)
         val step = p.textSize * 1.4f * card.lineSpacing.coerceIn(.8f, 1.5f)
-        val height = when (b.type) { "rule" -> 8; "dots" -> 160
+        val height = fixedHeight ?: when (b.type) { "rule" -> 8; "dots" -> 160
             "image", "qr" -> b.height.coerceIn(80, 360)
             else -> (rows.size * step + 14).toInt().coerceAtLeast(35) }
         val bitmap = Bitmap.createBitmap(464, height, Bitmap.Config.ARGB_8888)
@@ -93,8 +99,17 @@ internal object CustomBlocks {
                         c.drawRect((464 - height) / 2f + x, y.toFloat(), (464 - height) / 2f + x + 1, y + 1f, ink)
                 }.onFailure { c.drawText("内容过长，请缩短二维码文字", 0f, 30f, textPaint(20f)) }
             }
-            else -> rows.forEachIndexed { i, row -> c.drawText(row,
-                if (b.centered) (464 - p.measureText(row)) / 2 else 0f, p.textSize + i * step, p) }
+            else -> {
+                val count = ((height - p.textSize - p.descent()).coerceAtLeast(-step) / step).toInt().plus(1).coerceAtLeast(0)
+                rows.take(count).forEachIndexed { i, original ->
+                    var row = original
+                    if (i == count - 1 && rows.size > count) {
+                        while (row.isNotEmpty() && p.measureText(row + "…") > 464f) row = row.dropLast(1)
+                        row = if (p.measureText("…") <= 464f) row + "…" else ""
+                    }
+                    c.drawText(row, if (b.centered) (464 - p.measureText(row)) / 2 else 0f, p.textSize + i * step, p)
+                }
+            }
         }
         return bitmap
     }

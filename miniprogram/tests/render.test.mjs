@@ -3,6 +3,19 @@ import assert from 'node:assert/strict';
 import {paint} from '../shared/render.js';
 import {neutral} from '../shared/tone.js';
 
+test('Online typography keeps the floor after fitting long content and scaling',()=>{
+  for(const kind of ['music','movie','series','manga','english','idiom']) {
+    for(const style of ['cover','single','lyrics']) {
+      const view=wechatCanvas();
+      paint(view.canvas,kind,{title:'长标题用于验证自动缩小'.repeat(20),by:'作者'.repeat(30),source:'来源',
+        year:'2026',details:['释义'.repeat(200),'原文'.repeat(200)],labels:['中文释义','解析']},
+        {width:600,height:900},Array(40).fill('长歌词测试'.repeat(10)),neutral,style,{fontScale:.6});
+      assert.ok(view.textBoxes.length);
+      assert.ok(view.textBoxes.every(t=>t.size>=18),JSON.stringify({kind,style,sizes:view.textBoxes.map(t=>t.size)}));
+    }
+  }
+});
+
 function wechatCanvas(metrics = false) {
   const images=[],reads=[],texts=[],textBoxes=[],rectangles=[];
   const finite=values=>assert.ok(values.every(Number.isFinite),'WeChat drawing coordinates must be finite');

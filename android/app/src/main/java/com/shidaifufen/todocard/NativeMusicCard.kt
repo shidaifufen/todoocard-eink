@@ -130,6 +130,11 @@ internal object NativeMusicCard {
         val output = try { PhotoEdit.panelPreview(adjusted) } finally { adjusted.recycle() }
         val canvas = Canvas(output)
         canvas.drawRect(0f, 528f, 528f, 792f, Paint().apply { color = theme })
+        drawCaption(canvas, title, artist, theme, credit)
+        return output
+    }
+
+    internal fun drawCaption(canvas: Canvas, title: String, artist: String, theme: Int, credit: String) {
         val accent = if (theme == Color.YELLOW || theme == Color.WHITE) Color.BLUE else Color.YELLOW
         canvas.drawRect(28f, 551f, 92f, 559f, Paint().apply { color = accent })
         val ink = if (theme == Color.WHITE || theme == Color.YELLOW) Color.BLACK else Color.WHITE
@@ -138,8 +143,8 @@ internal object NativeMusicCard {
         fun size(base: Int) = kotlin.math.floor(base * 1.4 + .5).toFloat()
         fun drawLine(value: String, y: Float, fontSize: Float, minimum: Float = fontSize, bold: Boolean = false): Float {
             paint.typeface = Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
-            paint.textSize = fontSize
-            while (paint.textSize > minimum && paint.measureText(value) > 472f) paint.textSize--
+            paint.textSize = CardTypography.size(fontSize)
+            while (paint.textSize > CardTypography.size(minimum) && paint.measureText(value) > 472f) paint.textSize = (paint.textSize - 1f).coerceAtLeast(CardTypography.size(minimum))
             var text = value
             if (paint.measureText(text) > 472f) {
                 while (text.isNotEmpty() && paint.measureText(text + "…") > 472f) text = text.dropLast(1)
@@ -168,8 +173,8 @@ internal object NativeMusicCard {
             paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); paint.textSize = titleSize
             rows = wrap(title)
             step = kotlin.math.floor(titleSize * 1.38 + .5).toFloat()
-            if ((rows.size - 1) * step + titleSize * 1.2f <= titleHeight || titleSize <= 17f) break
-            titleSize -= 2f
+            if ((rows.size - 1) * step + titleSize * 1.2f <= titleHeight || titleSize <= CardTypography.minimum) break
+            titleSize = (titleSize - 2f).coerceAtLeast(CardTypography.minimum)
         }
         val count = maxOf(1, kotlin.math.floor((titleHeight - titleSize * 1.2f) / step).toInt() + 1)
         var titleBottom = 574f
@@ -179,6 +184,5 @@ internal object NativeMusicCard {
         }
         drawLine(artist, titleBottom + 9f, size(24), 18f)
         drawLine(credit, 754f, size(18))
-        return output
     }
 }

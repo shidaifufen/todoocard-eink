@@ -125,14 +125,22 @@ internal object LayoutRender {
                     barHeight = n.optDouble("barHeight", 9.0).toFloat(), labelFraction = n.optDouble("labelFraction", .39).toFloat())
             }
             "builtin" -> {
-                val image = Render.renderNative(card.copy(kind = n.getString("kind")))
+                val image = CardTypography.atOutputScale(minOf(w / Render.W, h / Render.H)) {
+                    Render.renderNative(card.copy(kind = n.getString("kind")))
+                }
                 try { c.drawBitmap(image, null, RectF(0f, 0f, w, h), null) } finally { image.recycle() }
             }
             "block" -> {
                 val block = Render.CustomBlock(type = n.getString("blockType"), text = bind(n.optString("text"), values),
                     size = n.optDouble("textSize", 24.0).toFloat(), height = h.toInt().coerceIn(80, 360),
                     centered = n.optBoolean("centered"))
-                val image = CustomBlocks.block(card, block, color(n.optString("color", "red"), card))
+                val original = CustomBlocks.block(card, block, color(n.optString("color", "red"), card))
+                val outputScale = minOf(w / original.width, h / original.height)
+                val image = if (outputScale >= 1f) original else try {
+                    CardTypography.atOutputScale(outputScale) {
+                        CustomBlocks.block(card, block, color(n.optString("color", "red"), card), original.height)
+                    }
+                } finally { original.recycle() }
                 try {
                     val scale = minOf(w / image.width, h / image.height)
                     c.drawBitmap(image, null, RectF(0f, 0f, image.width * scale, image.height * scale), null)
@@ -158,7 +166,7 @@ internal object LayoutRender {
         }
         val p = Paint().apply {
             color = color(n.optString("color", "black"), card)
-            textSize = n.optDouble("textSize", 24.0).toFloat() * card.fontScale.coerceIn(.8f, 1.5f)
+            textSize = CardTypography.size(n.optDouble("textSize", 24.0).toFloat() * card.fontScale.coerceIn(.8f, 1.5f))
             typeface = Typeface.create(Typeface.SANS_SERIF, if (n.optBoolean("bold")) Typeface.BOLD else Typeface.NORMAL)
             isAntiAlias = false
         }
@@ -167,8 +175,8 @@ internal object LayoutRender {
         fun fits(rows: List<String>) = rows.maxOfOrNull { p.measureText(it) }.let { (it ?: 0f) <= width } &&
             (-p.fontMetrics.top + p.fontMetrics.bottom + (rows.size - 1).coerceAtLeast(0) * maxOf(p.textSize * spacing, p.fontMetrics.bottom - p.fontMetrics.top)) <= height
         var rows = lines(value, p, width, wrap)
-        while (n.optBoolean("shrink", true) && p.textSize > 10f && !fits(rows)) {
-            p.textSize = (p.textSize - 1).coerceAtLeast(10f); rows = lines(value, p, width, wrap)
+        while (n.optBoolean("shrink", true) && p.textSize > CardTypography.minimum && !fits(rows)) {
+            p.textSize = (p.textSize - 1).coerceAtLeast(CardTypography.minimum); rows = lines(value, p, width, wrap)
         }
         val step = maxOf(p.textSize * spacing, p.fontMetrics.bottom - p.fontMetrics.top)
         val count = (kotlin.math.floor((height + p.fontMetrics.top - p.fontMetrics.bottom) / step).toInt() + 1).coerceAtLeast(0)
