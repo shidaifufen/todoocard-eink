@@ -114,7 +114,12 @@ internal fun CloudBoardManager(
                 preview = null
                 confirmation = "已添加到侧栏"
             }
-        }, actionLabel = "添加到侧栏", independent = true, saving = working, saveError = error)
+        }, actionLabel = "应用所选卡片", independent = true, saving = working, saveError = error,
+            comparePack=boards.filter {it.origin==pending.second && it.kind in pending.first.templates}.takeIf{it.isNotEmpty()}?.let { existing->
+                LayoutPack.parse(org.json.JSONObject().put("schemaVersion",1).put("name","当前版式").put("templates",org.json.JSONObject().apply {
+                    existing.forEach{put(it.kind,org.json.JSONObject(it.template.json))}
+                }).toString())
+            })
         return
     }
 
@@ -153,6 +158,10 @@ internal fun CloudBoardManager(
                                 IconButton(enabled = !working, onClick = { remove = board }) {
                                     Icon(Icons.Outlined.DeleteOutline, "移除${board.title}")
                                 }
+                            }
+                            CardLayoutButton(LayoutUpdates.target(ctx,board.kind,board),working,
+                                history={CloudBoards.historyFor(ctx,board.id)}) { pack,origin->
+                                onSave(CloudBoards.replace(boards,board.id,pack).map{if(it.id==board.id)it.copy(origin=origin)else it})
                             }
                             HorizontalDivider()
                         }

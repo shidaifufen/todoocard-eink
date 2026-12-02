@@ -250,6 +250,7 @@ internal fun StudioScreen(
                     Text(if (isImage) "编辑照片" else "编辑内容")
                 }
             }
+            if(!isImage && kind!="online") NativeCardLayoutButton(kind,selectedBoard,boards,busy,onSaveBoards)
             if (selectedBoard != null) TextButton(enabled = !busy, onClick = {
                 boardSaveError = ""
                 editingBoard = true

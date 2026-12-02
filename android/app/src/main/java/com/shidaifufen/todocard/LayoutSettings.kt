@@ -31,6 +31,7 @@ internal fun LayoutSettings() {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<LayoutPack.Pack?>(null) }
+    var pendingOrigin by remember { mutableStateOf<String?>(null) }
     var showHistory by remember { mutableStateOf(false) }
     var restoring by remember { mutableStateOf(false) }
     val history = remember(revision) { LayoutStore.history(ctx) }
@@ -53,7 +54,8 @@ internal fun LayoutSettings() {
                     val raw = ctx.contentResolver.openInputStream(uri)?.use(LayoutDownload::read) ?: error("无法读取文件")
                     LayoutPack.parse(raw)
                 }
-                message = "校验通过，请预览后应用"
+                pendingOrigin = ""
+                message = "校验通过，请选择要导入的卡片并预览"
             } catch (e: Exception) { message = "导入失败：${e.message}" }
             finally { busy = false }
         }
@@ -88,6 +90,7 @@ internal fun LayoutSettings() {
         try {
             val pack = withContext(Dispatchers.IO) { LayoutDownload.fetch(subscribed) }
             availableUpdate = pack.takeUnless(LayoutStore::matches)
+            LayoutUpdates.check(ctx,LayoutUpdates.targets(ctx,CloudBoards.load(ctx)))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -108,7 +111,7 @@ internal fun LayoutSettings() {
             })
         }
         availableUpdate?.takeUnless { LayoutStore.matches(it) }?.let { update ->
-            TextButton(enabled = !busy, onClick = { pending = update }) { Text("预览云端更新") }
+            TextButton(enabled = !busy, onClick = { pendingOrigin = linkPrefs.getString("last",LayoutStore.DEFAULT_ORIGIN); pending = update }) { Text("预览云端更新") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !busy, onClick = { importFile.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) { Text("导入版式") }
@@ -133,12 +136,19 @@ internal fun LayoutSettings() {
                     .format(java.util.Date(at))} · ${pack.name}", modifier = Modifier.weight(1f), fontSize = 12.sp)
                 TextButton(enabled = !busy, onClick = {
                     restoring = true
+                    pendingOrigin = null
                     pending = pack
-                    message = "正在预览历史版式，确认后可应用"
+                    message = "选择要回退的卡片，未选择的保留当前版式"
                 }) { Text("预览") }
             }
         }
         TextButton(enabled = !busy && changed.isNotEmpty(), onClick = { reset = true }) { Text("恢复内置版式") }
+        var cardsOpen by remember { mutableStateOf(false) }
+        TextButton(onClick={cardsOpen=!cardsOpen}){Text(if(cardsOpen)"收起逐卡版本管理" else "逐卡更新与回退")}
+        if(cardsOpen) LayoutPack.kinds.forEach { kind->
+            Text(templateName(kind),fontSize=14.sp)
+            NativeCardLayoutButton(kind,null,emptyList(),busy,{})
+        }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (message.isNotBlank()) Text(message, fontSize = 12.sp)
     }
@@ -147,7 +157,10 @@ internal fun LayoutSettings() {
             pending = null
             val restore = restoring
             restoring = false
-            perform { LayoutStore.apply(ctx, edited, restore) }
+            val source = pendingOrigin
+            perform { LayoutStore.apply(ctx, edited, origins = edited.templates.keys.associateWith {
+                if(restore || source==null) LayoutStore.origin(ctx,it) else source
+            }) }
         }) }
     if (linkDialog) AlertDialog(onDismissRequest = { if (!busy) linkDialog = false },
         title = { Text("从 GitHub 获取版式") },
@@ -172,8 +185,9 @@ internal fun LayoutSettings() {
                     if (LayoutStore.matches(pack)) {
                         message = "云端内容与当前版式一致，已是最新版本"
                     } else {
+                        pendingOrigin = LayoutDownload.resolve(requested).toString()
                         pending = pack
-                        message = "发现云端版式更新，请预览后应用"
+                        message = "发现云端版式更新，请选择卡片并预览后应用"
                     }
                 } catch (e: Exception) {
                     linkError = "获取失败：${e.message ?: "请检查网络连接"}"
@@ -197,10 +211,19 @@ internal fun LayoutPreview(
     independent: Boolean = false,
     saving: Boolean = false,
     saveError: String = "",
+    allowSelection: Boolean = true,
+    comparePack: LayoutPack.Pack? = null,
 ) {
     val ctx = LocalContext.current
     var kind by remember(pack) { mutableStateOf(pack.templates.keys.first()) }
     var edited by remember(pack) { mutableStateOf(pack) }
+    var selected by remember(pack) { mutableStateOf(pack.templates.keys.toSet()) }
+    var showCurrent by remember(pack) { mutableStateOf(false) }
+    val currentPack = remember(pack,comparePack) { comparePack ?: if(independent) null else runCatching {
+        LayoutPack.parse(JSONObject().put("schemaVersion",1).put("name","当前版式").put("templates",JSONObject().apply {
+            pack.templates.keys.forEach { k->put(k,JSONObject(LayoutStore.activePack(ctx,k).templates.getValue(k).json)) }
+        }).toString())
+    }.getOrNull() }
     val optionState = rememberSaveableStateHolder()
     var preview by remember(edited, kind) { mutableStateOf<Bitmap?>(null) }
     var error by remember(edited, kind) { mutableStateOf("") }
@@ -217,14 +240,15 @@ internal fun LayoutPreview(
             }
         }
     }
-    LaunchedEffect(edited, kind, history) {
+    LaunchedEffect(edited, kind, history,selected,showCurrent) {
         ready = false; error = ""
         val result = withContext(Dispatchers.Default) {
             runCatching {
                 // Validate rendering for every changed card, not only the selected preview.
                 val card = PlanStore.card(ctx).copy(history = history)
-                edited.templates.filterKeys { it != kind }.forEach { (k, t) -> LayoutRender.render(card.copy(kind = k), t).recycle() }
-                LayoutRender.render(card.copy(kind = kind), edited.templates.getValue(kind))
+                edited.templates.filterKeys { it != kind && it in selected }.forEach { (k, t) -> LayoutRender.render(card.copy(kind = k), t).recycle() }
+                val template=if(showCurrent) currentPack?.templates?.get(kind) ?: edited.templates.getValue(kind) else edited.templates.getValue(kind)
+                LayoutRender.render(card.copy(kind = kind), template)
             }
         }
         preview = result.getOrNull()
@@ -234,18 +258,41 @@ internal fun LayoutPreview(
     AlertDialog(onDismissRequest = onDismiss, title = { Text(pack.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                if (!independent) Text("使用当前保存内容预览，应用后同时用于手动和定时推送。", fontSize = 12.sp)
+                if (!independent) Text("只应用勾选卡片，其余保留当前版式；手动和定时推送同时生效。", fontSize = 12.sp)
+                if(allowSelection && pack.templates.size>1) {
+                    Row {
+                        TextButton(onClick={selected=pack.templates.keys.toSet()}){Text("全选")}
+                        TextButton(onClick={selected=pack.templates.keys.filter { k->
+                            currentPack?.templates?.get(k)?.let{!CardLayoutVersions.same(it,pack.templates.getValue(k))}?:true
+                        }.toSet()}){Text("仅有变化")}
+                        TextButton(onClick={selected=emptySet()}){Text("清空")}
+                    }
+                    pack.templates.forEach { (k,t)-> Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                        Checkbox(checked=k in selected,onCheckedChange={checked->selected=if(checked)selected+k else selected-k})
+                        Column(Modifier.weight(1f)) {
+                            Text(t.name)
+                            Text(if(currentPack?.templates?.get(k)?.let{CardLayoutVersions.same(it,t)}==true) "与当前相同" else "有变化",
+                                fontSize=11.sp,color=StudioMuted)
+                        }
+                        TextButton(onClick={kind=k;showCurrent=false}){Text("预览")}
+                    } }
+                }
                 Row(Modifier.horizontalScroll(rememberScrollState())) {
                     pack.templates.keys.forEach { k -> FilterChip(selected = k == kind, onClick = { kind = k },
                         label = { Text(templateName(k)) }, modifier = Modifier.padding(end = 6.dp)) }
                 }
-                preview?.let { Image(it.asImageBitmap(), "导入版式预览", Modifier.fillMaxWidth().aspectRatio(528f / 792f)) }
+                if(currentPack?.templates?.containsKey(kind)==true) Row {
+                    FilterChip(selected=showCurrent,onClick={showCurrent=true},label={Text("当前版式")})
+                    Spacer(Modifier.width(8.dp))
+                    FilterChip(selected=!showCurrent,onClick={showCurrent=false},label={Text("待应用版式")})
+                }
+                preview?.let { Image(it.asImageBitmap(), if(showCurrent) "当前版式预览" else "导入版式预览", Modifier.fillMaxWidth().aspectRatio(528f / 792f)) }
                 optionState.SaveableStateProvider(kind) {
                     LayoutOptions(pack.templates.getValue(kind), independent) { templateJson ->
                         val json = JSONObject(edited.json)
                         json.getJSONObject("templates").put(kind, templateJson)
                         runCatching { LayoutPack.parse(json.toString()) }
-                            .onSuccess { edited = it }
+                            .onSuccess { edited = it; showCurrent = false }
                             .onFailure { error = it.message.orEmpty(); ready = false }
                     }
                 }
@@ -255,8 +302,8 @@ internal fun LayoutPreview(
             }
         },
         confirmButton = {
-            TextButton(enabled = ready && !saving, onClick = { onApply(edited) }) {
-                Text(if (saving) "正在保存…" else actionLabel)
+            TextButton(enabled = ready && !saving && selected.isNotEmpty(), onClick = { onApply(CardLayoutVersions.subset(edited,selected)) }) {
+                Text(if (saving) "正在保存…" else if(allowSelection && pack.templates.size>1) "$actionLabel（${selected.size}张）" else actionLabel)
             }
         },
         dismissButton = { TextButton(enabled = !saving, onClick = onDismiss) { Text("取消") } })

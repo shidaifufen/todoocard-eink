@@ -39,13 +39,17 @@ internal object CloudBoards {
         if (!board.autoUpdates) return board
         return runCatching {
             val raw = cachedFile(ctx, board).openRead().use(LayoutDownload::read)
-            withPack(board, LayoutPack.parse(raw))
+            withPack(board, LayoutPack.parse(raw)).takeIf { CardLayoutVersions.sameStructure(board.template,it.template) } ?: board
         }.getOrDefault(board)
     }
 
-    suspend fun latest(ctx: Context, board: Board): Board = withContext(Dispatchers.IO) {
+    suspend fun latest(ctx: Context, board: Board,fetch: (String)->LayoutPack.Pack = LayoutDownload::fetch): Board = withContext(Dispatchers.IO) {
         if (!board.autoUpdates) return@withContext board
-        val updated = withPack(board, CancellableFetch.run { LayoutDownload.fetch(board.origin) })
+        val updated = withPack(board, CancellableFetch.run { fetch(board.origin) })
+        if(!CardLayoutVersions.sameStructure(board.template,updated.template)) {
+            LayoutUpdates.offer(ctx,LayoutUpdates.target(ctx,board.kind,board),updated.pack)
+            return@withContext cached(ctx,board)
+        }
         val file = cachedFile(ctx, board)
         synchronized(this@CloudBoards) {
             val out = file.startWrite()
@@ -71,6 +75,8 @@ internal object CloudBoards {
             onNotice("云端刷新失败，发送上次保存的看板")
             cached(ctx, board)
         }
+        if(LayoutUpdates.candidate(ctx,LayoutUpdates.target(ctx,board.kind,board))!=null)
+            onNotice("这张看板有版式更新待确认，已保留当前版式")
         val card = CardSources.scheduledCard(ctx, active.kind, onNotice, template = active.template)
         return withContext(Dispatchers.Default) { Render.render(card.copy(kind = active.kind), active.template) }
     }
@@ -132,12 +138,22 @@ internal object CloudBoards {
         return boards.toList() to added.first()
     }
 
+    fun historyFor(ctx: Context,id: String) = CardLayoutVersions.history(prefs(ctx),id)
+    fun replace(boards: List<Board>,id: String,pack: LayoutPack.Pack): List<Board> = boards.map {
+        if(it.id==id) { require(pack.templates.keys==setOf(it.kind));it.copy(pack=pack) } else it
+    }
+
     fun save(ctx: Context, boards: List<Board>) {
         val json = JSONArray()
         for (board in boards) {
             json.put(JSONObject().put("id", board.id).put("kind", board.kind)
                 .put("pack", board.pack.json).put("origin", board.origin))
         }
-        check(prefs(ctx).edit().putString("boards", json.toString()).commit()) { "看板保存失败" }
+        val p=prefs(ctx);val editor=p.edit().putString("boards",json.toString())
+        val previous=load(ctx).associateBy { it.id }
+        for(board in boards) previous[board.id]?.let { before ->
+            CardLayoutVersions.record(p,editor,board.id,before.pack,board.pack,before.origin,board.origin)
+        }
+        check(editor.commit()) { "看板保存失败" }
     }
 }
