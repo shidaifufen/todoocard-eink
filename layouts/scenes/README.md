@@ -34,6 +34,7 @@
 | [摘录剪报](online-reading-clipping.json) | 每日一句正文和出处 |
 | [歌词海报](online-lyric-poster.json) | 海报版式，可填歌词，也可使用每日一句 |
 | [一封短信](online-letter-note.json) | 便笺版式，读取每日一句和署名 |
+| [每日诗词·经典白底](online-poem-classic.json) | 保留原白底红色分隔样式，赏析扩展到页脚上方；现有扩展引擎可直接导入 |
 | [诗笺](online-poetry-folio.json) | 联网诗词、作者和赏析 |
 | [墨色诗帖](online-ink-poem.json) | 联网诗词，采用黄底题签和蓝底正文 |
 | [诗词日签](online-verse-almanac.json) | 结合日期展示每日诗词 |

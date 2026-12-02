@@ -82,6 +82,9 @@
     },
     "poem": {
       "name": "每日诗词",
+      "sources": [
+        "poem"
+      ],
       "nodes": [
         {
           "type": "builtin",
@@ -90,6 +93,135 @@
           "y": 0,
           "width": 528,
           "height": 792
+        },
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 115,
+          "width": 528,
+          "height": 677,
+          "fill": "white",
+          "showIf": "poemNote"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 120,
+          "width": 464,
+          "height": 265,
+          "text": "{{poemText}}",
+          "textSize": 35,
+          "baseline": 70,
+          "overflow": "shrink",
+          "fontFamily": "sans",
+          "bold": true,
+          "minTextSize": 19,
+          "lineHeight": 1.48,
+          "adjustments": {
+            "height": {
+              "fontScale": 36,
+              "lineSpacing": 84,
+              "elementSpacing": 52,
+              "min": 227.6,
+              "max": 367.6
+            }
+          },
+          "showIf": "poemNote"
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 397.4,
+          "width": 464,
+          "height": 2,
+          "fill": "black",
+          "adjustments": {
+            "y": {
+              "fontScale": 36,
+              "lineSpacing": 84,
+              "elementSpacing": 52,
+              "min": 360.0,
+              "max": 500.0
+            }
+          },
+          "showIf": "poemNote"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 403.4,
+          "width": 464,
+          "height": 50,
+          "text": "译注 · 赏析",
+          "textSize": 20,
+          "baseline": 28,
+          "overflow": "ellipsis",
+          "fontFamily": "sans",
+          "bold": true,
+          "color": "red",
+          "wrap": false,
+          "showIf": "poemNote",
+          "adjustments": {
+            "y": {
+              "fontScale": 36,
+              "lineSpacing": 84,
+              "elementSpacing": 52,
+              "min": 366.0,
+              "max": 506.0
+            },
+            "baseline": {
+              "fontScale": 16
+            }
+          }
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 429.4,
+          "width": 464,
+          "height": 284.6,
+          "text": "{{poemNote}}",
+          "textSize": 18,
+          "baseline": 30,
+          "overflow": "ellipsis",
+          "fontFamily": "sans",
+          "lineHeight": 1.28,
+          "minTextSize": 14,
+          "showIf": "poemNote",
+          "adjustments": {
+            "y": {
+              "fontScale": 36,
+              "lineSpacing": 84,
+              "elementSpacing": 52,
+              "min": 392.0,
+              "max": 532.0
+            },
+            "height": {
+              "fontScale": -36,
+              "lineSpacing": -84,
+              "elementSpacing": -52,
+              "min": 182,
+              "max": 322
+            },
+            "baseline": {
+              "fontScale": 36
+            }
+          }
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 690,
+          "width": 464,
+          "height": 90,
+          "text": "土豆片",
+          "textSize": 20,
+          "baseline": 62,
+          "overflow": "ellipsis",
+          "fontFamily": "sans",
+          "align": "right",
+          "wrap": false,
+          "showIf": "poemNote"
         }
       ]
     },
