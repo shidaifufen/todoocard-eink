@@ -1,0 +1,86 @@
+[
+  {
+    "kind": "dark-warm",
+    "expected": {
+      "color": "#f00",
+      "crop": [
+        0,
+        0,
+        128,
+        128
+      ]
+    }
+  },
+  {
+    "kind": "gray",
+    "expected": {
+      "color": "#000",
+      "crop": [
+        0,
+        0,
+        128,
+        128
+      ]
+    }
+  },
+  {
+    "kind": "white",
+    "expected": {
+      "color": "#fff",
+      "crop": [
+        20,
+        20,
+        88,
+        88
+      ]
+    }
+  },
+  {
+    "kind": "green",
+    "expected": {
+      "color": "#0f0",
+      "crop": [
+        0,
+        0,
+        128,
+        128
+      ]
+    }
+  },
+  {
+    "kind": "matte",
+    "expected": {
+      "color": "#f00",
+      "crop": [
+        12,
+        12,
+        104,
+        104
+      ]
+    }
+  },
+  {
+    "kind": "one-dark-edge",
+    "expected": {
+      "color": "#00f",
+      "crop": [
+        0,
+        0,
+        128,
+        128
+      ]
+    }
+  },
+  {
+    "kind": "tiny-color",
+    "expected": {
+      "color": "#000",
+      "crop": [
+        0,
+        0,
+        128,
+        128
+      ]
+    }
+  }
+]

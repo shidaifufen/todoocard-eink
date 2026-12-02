@@ -102,53 +102,79 @@ internal object NativeMusicCard {
     private fun prepare(ctx: Context, item: JSONObject, bytes: ByteArray): Bitmap {
         val original=BitmapFactory.decodeByteArray(bytes,0,bytes.size)?:error("封面图片无效")
         try {
-            val tone=PhotoEdit.resolveAdaptive(original,PlanStore.photoPreset(PlanStore.defaultOnlinePhotoPreset),264);val theme=dominant(original)
+            val cover=MusicCover.analyze(original)
+            val cropped=MusicCover.cropped(original,cover)
+            val tone=try { PhotoEdit.resolveAdaptive(cropped,PlanStore.photoPreset(PlanStore.defaultOnlinePhotoPreset),264) }
+                finally { cropped.recycle() }
+            val theme=cover.color to cover.hex
             val editor=JSONObject().put("version",1).put("kind","music").put("font","140").put("item",item)
                 .put("artwork","data:image/jpeg;base64,"+Base64.encodeToString(bytes,Base64.NO_WRAP))
                 .put("verses",org.json.JSONArray()).put("anchor",-1).put("end",-1).put("style","cover").put("theme",theme.second).put("ink","auto").put("query",item.getString("title"))
                 .put("tone",JSONObject().put("brightness",(tone.brightness?:1f)*100).put("contrast",tone.contrast*100).put("saturation",tone.saturation*100)
                     .put("shadows",tone.shadows*100).put("snap",tone.snapThreshold).put("protectDetails",tone.protectDetails).put("hue",tone.hue).put("exposure",tone.exposure).put("gamma",tone.gamma).put("sharpness",tone.sharpness))
             HistoryDrafts.cacheOnline(ctx,"music",editor.toString())
-            return render(original,item.getString("title"),item.getString("by"),tone,theme.first)
+            return render(original,item.getString("title"),item.getString("by"),tone,theme.first,item.getString("source"))
         }finally{original.recycle()}
     }
 
-    internal fun dominant(bitmap: Bitmap): Pair<Int, String> {
-        val palette = intArrayOf(Color.BLACK, Color.WHITE, Color.YELLOW, Color.RED, Color.BLUE, Color.GREEN)
-        val names = arrayOf("#000", "#fff", "#ff0", "#f00", "#00f", "#0f0")
-        val bins = IntArray(6)
-        for (y in 0 until bitmap.height step maxOf(1, bitmap.height / 48))
-            for (x in 0 until bitmap.width step maxOf(1, bitmap.width / 48)) {
-                val pixel = bitmap.getPixel(x, y)
-                val index = palette.indices.minBy { ink ->
-                    val r = Color.red(pixel) - Color.red(palette[ink])
-                    val g = Color.green(pixel) - Color.green(palette[ink])
-                    val b = Color.blue(pixel) - Color.blue(palette[ink])
-                    r * r + g * g + b * b
-                }
-                bins[index]++
-            }
-        val index = bins.indices.maxBy { bins[it] }
-        return palette[index] to names[index]
-    }
+    internal fun dominant(bitmap: Bitmap): Pair<Int, String> = MusicCover.analyze(bitmap).let { it.color to it.hex }
 
-    internal fun render(source: Bitmap, title: String, artist: String, tone: PhotoEdit.Params, theme: Int): Bitmap {
-        val adjusted = PhotoEdit.renderBitmap(source, tone, 264)
+    internal fun render(source: Bitmap, title: String, artist: String, tone: PhotoEdit.Params, theme: Int,
+                        credit: String = "网易云音乐"): Bitmap {
+        val cropped = MusicCover.cropped(source, MusicCover.analyze(source))
+        val adjusted = try { PhotoEdit.renderBitmap(cropped, tone, 264) } finally { cropped.recycle() }
         val output = try { PhotoEdit.panelPreview(adjusted) } finally { adjusted.recycle() }
         val canvas = Canvas(output)
         canvas.drawRect(0f, 528f, 528f, 792f, Paint().apply { color = theme })
+        val accent = if (theme == Color.YELLOW || theme == Color.WHITE) Color.BLUE else Color.YELLOW
+        canvas.drawRect(28f, 551f, 92f, 559f, Paint().apply { color = accent })
         val ink = if (theme == Color.WHITE || theme == Color.YELLOW) Color.BLACK else Color.WHITE
-        val paint = Paint().apply { isAntiAlias = false; color = ink; typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD) }
-        fun text(value: String, y: Float, size: Float, minimum: Float) {
-            paint.textSize = size
+        val paint = Paint().apply { isAntiAlias = false; color = ink }
+        // The automatic cover layout uses the same 140% target as the editor.
+        fun size(base: Int) = kotlin.math.floor(base * 1.4 + .5).toFloat()
+        fun drawLine(value: String, y: Float, fontSize: Float, minimum: Float = fontSize, bold: Boolean = false): Float {
+            paint.typeface = Typeface.create(Typeface.SANS_SERIF, if (bold) Typeface.BOLD else Typeface.NORMAL)
+            paint.textSize = fontSize
             while (paint.textSize > minimum && paint.measureText(value) > 472f) paint.textSize--
-            val width = paint.breakText(value, true, 472f, null)
-            canvas.drawText(if (width < value.length) value.take(maxOf(0, width - 1)) + "…" else value, 28f, y - paint.fontMetrics.top, paint)
+            var text = value
+            if (paint.measureText(text) > 472f) {
+                while (text.isNotEmpty() && paint.measureText(text + "…") > 472f) text = text.dropLast(1)
+                text += "…"
+            }
+            canvas.drawText(text, 28f, y - paint.fontMetrics.top, paint)
+            return y + paint.textSize * 1.2f
         }
-        text(title, 566f, 50f, 26f)
-        paint.typeface = Typeface.SANS_SERIF
-        text(artist, 628f, 28f, 20f)
-        text("网易云音乐", 754f, 20f, 18f)
+        fun wrap(value: String): List<String> {
+            val rows = mutableListOf<String>()
+            for (paragraph in value.lines()) {
+                var row = ""
+                for (ch in paragraph) {
+                    if (row.isNotEmpty() && paint.measureText(row + ch) > 472f) { rows += row; row = "" }
+                    row += ch
+                }
+                rows += row
+            }
+            return rows
+        }
+        var titleSize = size(41)
+        var rows: List<String>
+        var step: Float
+        val titleHeight = minOf(100f, 754f - 574f - size(24) * 1.2f - 9f - 12f)
+        while (true) {
+            paint.typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD); paint.textSize = titleSize
+            rows = wrap(title)
+            step = kotlin.math.floor(titleSize * 1.38 + .5).toFloat()
+            if ((rows.size - 1) * step + titleSize * 1.2f <= titleHeight || titleSize <= 17f) break
+            titleSize -= 2f
+        }
+        val count = maxOf(1, kotlin.math.floor((titleHeight - titleSize * 1.2f) / step).toInt() + 1)
+        var titleBottom = 574f
+        rows.take(count).forEachIndexed { index, row ->
+            titleBottom = drawLine(row + if (index == count - 1 && rows.size > count) "…" else "",
+                574f + index * step, titleSize, bold = true)
+        }
+        drawLine(artist, titleBottom + 9f, size(24), 18f)
+        drawLine(credit, 754f, size(18))
         return output
     }
 }
