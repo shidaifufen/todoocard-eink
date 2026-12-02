@@ -93,11 +93,19 @@ class CardSidebarUiTest {
         show()
         compose.onNodeWithText("每日总结").performTouchInput { longClick() }
         compose.onNodeWithText("移除").performClick()
-        compose.waitForIdle()
+        // Saving uses Dispatchers.IO; Compose idle alone does not wait for it.
+        compose.waitUntil(5000) {
+            "summary" in CardSidebarStore.load(ctx).hidden &&
+                compose.onAllNodesWithText("每日总结").fetchSemanticsNodes().isEmpty()
+        }
         compose.onNodeWithText("每日总结").assertDoesNotExist()
         compose.onNodeWithContentDescription("添加卡片").performClick()
+        compose.waitUntil(5000) {
+            try { compose.onAllNodesWithText("添加").onFirst().assertIsEnabled(); true }
+            catch (_: AssertionError) { false }
+        }
         compose.onAllNodesWithText("添加").onFirst().performClick()
-        compose.waitForIdle()
+        compose.waitUntil(5000) { "summary" !in CardSidebarStore.load(ctx).hidden }
         assertFalse("summary" in CardSidebarStore.load(ctx).hidden)
         compose.onNodeWithContentDescription("关闭添加卡片").performClick()
         // Disk persistence and the main-thread sidebar state update finish in
