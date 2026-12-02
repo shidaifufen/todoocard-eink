@@ -27,7 +27,7 @@
           "color": "white",
           "bold": true,
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "text",
@@ -39,7 +39,7 @@
           "textSize": 19,
           "color": "white",
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "text",
@@ -52,7 +52,7 @@
           "color": "blue",
           "bold": true,
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "weatherIcon",
@@ -71,7 +71,7 @@
           "textSize": 28,
           "bold": true,
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "rect",
@@ -90,7 +90,7 @@
           "text": "体感 {{weatherFeels}}°    湿度 {{weatherHumidity}}%",
           "textSize": 23,
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "weatherHours",
@@ -118,7 +118,7 @@
           "textSize": 26,
           "bold": true,
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "forecastBars",
@@ -146,7 +146,7 @@
           "textSize": 21,
           "color": "white",
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "text",
@@ -158,7 +158,7 @@
           "textSize": 16,
           "color": "white",
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         }
       ]
     }

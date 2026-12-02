@@ -27,7 +27,7 @@
           "color": "white",
           "bold": true,
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "text",
@@ -39,7 +39,7 @@
           "textSize": 19,
           "color": "white",
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "text",
@@ -52,7 +52,7 @@
           "bold": true,
           "color": "blue",
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "text",
@@ -64,7 +64,7 @@
           "textSize": 22,
           "showIf": "poemBy",
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "rect",
@@ -85,7 +85,7 @@
           "bold": true,
           "lineHeight": 1.52,
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "rect",
@@ -106,7 +106,7 @@
           "bold": true,
           "showIf": "poemNote",
           "minTextSize": 18,
-          "overflow": "ellipsis"
+          "overflow": "shrink"
         },
         {
           "type": "text",
