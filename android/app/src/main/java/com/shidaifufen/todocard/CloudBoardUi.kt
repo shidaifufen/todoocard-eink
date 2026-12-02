@@ -104,7 +104,9 @@ internal fun CloudBoardManager(
         LayoutPreview(pending.first, onDismiss = { if (!working) preview = null }, onApply = { pack ->
             runAction {
                 val updated = withContext(Dispatchers.Default) {
-                    CloudBoards.add(boards, pack, pending.second).first
+                    CloudBoards.add(boards, pack, pending.second).first.map { board->
+                        if(board.origin==pending.second && board.kind in pack.templates) board.copy(sourceVersion=CardLayoutVersions.version(pending.first.templates.getValue(board.kind))) else board
+                    }
                 }
                 onSave(updated)
                 onAdded(updated.filter { board ->
@@ -160,8 +162,8 @@ internal fun CloudBoardManager(
                                 }
                             }
                             CardLayoutButton(LayoutUpdates.target(ctx,board.kind,board),working,
-                                history={CloudBoards.historyFor(ctx,board.id)}) { pack,origin->
-                                onSave(CloudBoards.replace(boards,board.id,pack).map{if(it.id==board.id)it.copy(origin=origin)else it})
+                                history={CloudBoards.historyFor(ctx,board.id)}) { pack,origin,versions->
+                                onSave(CloudBoards.replace(boards,board.id,pack).map{if(it.id==board.id)it.copy(origin=origin,sourceVersion=versions[board.kind].orEmpty())else it})
                             }
                             HorizontalDivider()
                         }

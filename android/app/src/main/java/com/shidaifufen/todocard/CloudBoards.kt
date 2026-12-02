@@ -16,6 +16,7 @@ internal object CloudBoards {
         val kind: String,
         val pack: LayoutPack.Pack,
         val origin: String,
+        val sourceVersion: String = "",
     ) {
         val template get() = pack.templates.getValue(kind)
         val title get() = pack.name
@@ -46,6 +47,9 @@ internal object CloudBoards {
     suspend fun latest(ctx: Context, board: Board,fetch: (String)->LayoutPack.Pack = LayoutDownload::fetch): Board = withContext(Dispatchers.IO) {
         if (!board.autoUpdates) return@withContext board
         val updated = withPack(board, CancellableFetch.run { fetch(board.origin) })
+        val current=load(ctx).firstOrNull{it.id==board.id}
+        if(current!=null && (current.origin!=board.origin || current.sourceVersion!=board.sourceVersion ||
+                !CardLayoutVersions.sameStructure(current.template,board.template))) return@withContext cached(ctx,current)
         if(!CardLayoutVersions.sameStructure(board.template,updated.template)) {
             LayoutUpdates.offer(ctx,LayoutUpdates.target(ctx,board.kind,board),updated.pack)
             return@withContext cached(ctx,board)
@@ -110,7 +114,7 @@ internal object CloudBoards {
                 val pack = LayoutPack.parse(raw)
                 val kind = entry.getString("kind")
                 require(kind in pack.templates)
-                Board(entry.getString("id"), kind, pack, entry.optString("origin"))
+                Board(entry.getString("id"), kind, pack, entry.optString("origin"),entry.optString("sourceVersion"))
             }.getOrNull()
         }
     }
@@ -129,7 +133,7 @@ internal object CloudBoards {
                 }
             }
             val id = if (existing >= 0) boards[existing].id else UUID.randomUUID().toString()
-            val board = Board(id, kind, singlePack, origin)
+            val board = Board(id, kind, singlePack, origin,CardLayoutVersions.version(template))
             if (existing >= 0) boards[existing] = board else boards.add(board)
             id
         }
@@ -150,12 +154,12 @@ internal object CloudBoards {
         val json = JSONArray()
         for (board in boards) {
             json.put(JSONObject().put("id", board.id).put("kind", board.kind)
-                .put("pack", board.pack.json).put("origin", board.origin))
+                .put("pack", board.pack.json).put("origin", board.origin).put("sourceVersion",board.sourceVersion))
         }
         val p=prefs(ctx);val editor=p.edit().putString("boards",json.toString())
         val previous=load(ctx).associateBy { it.id }
         for(board in boards) previous[board.id]?.let { before ->
-            CardLayoutVersions.record(p,editor,board.id,before.pack,board.pack,before.origin,board.origin)
+            CardLayoutVersions.record(p,editor,board.id,before.pack,board.pack,before.origin,board.origin,board.sourceVersion.takeIf{it.isNotBlank()})
         }
         check(editor.commit()) { "看板保存失败" }
     }

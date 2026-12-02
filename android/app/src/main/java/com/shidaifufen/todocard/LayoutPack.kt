@@ -184,7 +184,7 @@ object LayoutStore {
         }.getOrDefault(emptyList())
 
     @Synchronized fun apply(ctx: Context, pack: LayoutPack.Pack, restore: Boolean = false,
-                            origins: Map<String,String> = emptyMap()) {
+                            origins: Map<String,String> = emptyMap(),sourceVersions: Map<String,String> = emptyMap()) {
         init(ctx)
         val merged = if (restore) pack.templates else state!!.overrides + pack.templates
         val raw = encode(pack.name, merged)
@@ -200,13 +200,14 @@ object LayoutStore {
         }
         val historyJson = JSONArray().apply { snapshots.takeLast(12).forEach(::put) }
         val previousOrigins=JSONObject().apply { LayoutPack.kinds.forEach {put(it,origin(ctx,it))} }
-        val editor = p.edit().putString("previous", active).putString("previousOrigins",previousOrigins.toString())
+        val previousSources=JSONObject().apply { LayoutPack.kinds.forEach {put(it,sourceVersion(ctx,it))} }
+        val editor = p.edit().putString("previous", active).putString("previousOrigins",previousOrigins.toString()).putString("previousSources",previousSources.toString())
             .putString("history", historyJson.toString()).putString("active", raw)
         val touched=if(restore) (state!!.overrides.keys+pack.templates.keys) else pack.templates.keys
         touched.forEach { kind ->
             val after=pack.templates[kind]?.let{CardLayoutVersions.pack(kind,it)} ?: defaultPack(ctx,kind)
             CardLayoutVersions.record(p,editor,kind,activePack(ctx,kind),after,
-                origin(ctx,kind),origins[kind] ?: if(kind !in pack.templates) DEFAULT_ORIGIN else origin(ctx,kind))
+                origin(ctx,kind),origins[kind] ?: if(kind !in pack.templates) DEFAULT_ORIGIN else origin(ctx,kind),sourceVersions[kind] ?: if(kind in origins)CardLayoutVersions.version(after.templates.values.single())else null)
         }
         check(editor.commit()) { "版式保存失败" }
         state = state!!.copy(overrides = merged, name = pack.name)
@@ -218,6 +219,7 @@ object LayoutStore {
     private fun nativeTemplate(kind: String) = LayoutPack.parse(JSONObject().put("schemaVersion",1).put("name",templateName(kind))
         .put("templates",JSONObject().put(kind,JSONObject().put("name",templateName(kind)).put("nodes",JSONArray().put(
             JSONObject().put("type","builtin").put("kind",kind).put("x",0).put("y",0).put("width",528).put("height",792))))).toString()).templates.getValue(kind)
+    fun sourceVersion(ctx: Context,kind: String)=CardLayoutVersions.sourceVersion(prefs(ctx),kind)
     fun activePack(ctx: Context,kind: String): LayoutPack.Pack {
         init(ctx)
         return CardLayoutVersions.pack(kind,renderTemplate(kind) ?: nativeTemplate(kind))
@@ -234,9 +236,15 @@ object LayoutStore {
         return (own+legacy).filter { CardLayoutVersions.version(it.pack.templates.getValue(kind))!=current }
             .distinctBy { CardLayoutVersions.version(it.pack.templates.getValue(kind)) }.take(24)
     }
+    internal fun referenceFor(ctx: Context,kind: String,template: LayoutPack.Template): CardLayoutVersions.Revision? {
+        val active=activePack(ctx,kind)
+        if(CardLayoutVersions.same(active.templates.getValue(kind),template))
+            return CardLayoutVersions.Revision(System.currentTimeMillis(),active,origin(ctx,kind),sourceVersion(ctx,kind))
+        return CardLayoutVersions.history(prefs(ctx),kind).firstOrNull{CardLayoutVersions.same(it.pack.templates.getValue(kind),template)}
+    }
     internal fun restoreCard(ctx: Context,kind: String,revision: CardLayoutVersions.Revision) {
         require(revision.pack.templates.keys==setOf(kind))
-        apply(ctx,revision.pack,origins=mapOf(kind to revision.origin))
+        apply(ctx,revision.pack,origins=mapOf(kind to revision.origin),sourceVersions=mapOf(kind to revision.sourceVersion.ifBlank {CardLayoutVersions.version(revision.pack.templates.getValue(kind))}))
     }
     fun canUndo(ctx: Context) = prefs(ctx).contains("previous")
     @Synchronized fun undo(ctx: Context) {
@@ -245,11 +253,12 @@ object LayoutStore {
         check(p.contains("previous")) { "没有可恢复的上一版" }
         val old = p.getString("previous", "").orEmpty()
         val parsed = old.takeIf(String::isNotBlank)?.let(LayoutPack::parse)
-        val editor=p.edit().putString("active",old).remove("previous").remove("previousOrigins")
+        val editor=p.edit().putString("active",old).remove("previous").remove("previousOrigins").remove("previousSources")
         val previousOrigins=runCatching{JSONObject(p.getString("previousOrigins","{}").orEmpty())}.getOrDefault(JSONObject())
+        val previousSources=runCatching{JSONObject(p.getString("previousSources","{}").orEmpty())}.getOrDefault(JSONObject())
         LayoutPack.kinds.forEach { kind->
             val after=parsed?.templates?.get(kind)?.let{CardLayoutVersions.pack(kind,it)} ?: defaultPack(ctx,kind)
-            CardLayoutVersions.record(p,editor,kind,activePack(ctx,kind),after,origin(ctx,kind),previousOrigins.optString(kind,DEFAULT_ORIGIN))
+            CardLayoutVersions.record(p,editor,kind,activePack(ctx,kind),after,origin(ctx,kind),previousOrigins.optString(kind,DEFAULT_ORIGIN),previousSources.optString(kind).takeIf{it.isNotBlank()} ?: CardLayoutVersions.version(after.templates.values.single()))
         }
         check(editor.commit()) { "恢复失败" }
         state = state!!.copy(overrides = parsed?.templates.orEmpty(), name = parsed?.name ?: "内置版式")
@@ -267,6 +276,7 @@ object LayoutStore {
         val historyJson = JSONArray().apply { snapshots.takeLast(12).forEach(::put) }
         val editor=p.edit().putString("previous",active).putString("history",historyJson.toString()).remove("active")
             .putString("previousOrigins",JSONObject().apply{LayoutPack.kinds.forEach{put(it,origin(ctx,it))}}.toString())
+            .putString("previousSources",JSONObject().apply{LayoutPack.kinds.forEach{put(it,sourceVersion(ctx,it))}}.toString())
         LayoutPack.kinds.forEach{kind->CardLayoutVersions.record(p,editor,kind,activePack(ctx,kind),defaultPack(ctx,kind),origin(ctx,kind),DEFAULT_ORIGIN)}
         check(editor.commit()) { "恢复失败" }
         state = state!!.copy(overrides = emptyMap(), name = "内置版式")

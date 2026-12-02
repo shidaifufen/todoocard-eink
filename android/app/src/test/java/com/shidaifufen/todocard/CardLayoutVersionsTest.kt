@@ -102,4 +102,22 @@ class CardLayoutVersionsTest {
         assertTrue(LayoutStore.historyFor(ctx,"poem").isNotEmpty())
     }
 
+    @Test fun localEditsDoNotMasqueradeAsANewCloudVersionAndRollbackKeepsUpstreamBaseline()=runBlocking {
+        val origin="https://raw.githubusercontent.com/example/repo/main/poem.json"
+        val upstream=pack("poem" to "original")
+        val version=CardLayoutVersions.version(upstream.templates.getValue("poem"))
+        val edited=pack("poem" to "my local text")
+        LayoutStore.apply(ctx,edited,origins=mapOf("poem" to origin),sourceVersions=mapOf("poem" to version))
+        LayoutUpdates.check(ctx,listOf(LayoutUpdates.target(ctx,"poem")),true){upstream}
+        assertNull("local choices must not trigger a cloud update",LayoutUpdates.candidate(ctx,LayoutUpdates.target(ctx,"poem")))
+        val next=pack("poem" to "upstream changed")
+        LayoutUpdates.check(ctx,listOf(LayoutUpdates.target(ctx,"poem")),true){next}
+        assertNotNull(LayoutUpdates.candidate(ctx,LayoutUpdates.target(ctx,"poem")))
+        LayoutStore.apply(ctx,next,origins=mapOf("poem" to origin))
+        val previous=LayoutStore.historyFor(ctx,"poem").first{CardLayoutVersions.same(it.pack.templates.getValue("poem"),edited.templates.getValue("poem"))}
+        LayoutStore.restoreCard(ctx,"poem",previous)
+        assertEquals(version,LayoutStore.sourceVersion(ctx,"poem"))
+        assertNotNull("the newer upstream version remains available after rollback",LayoutUpdates.candidate(ctx,LayoutUpdates.target(ctx,"poem")))
+    }
+
 }

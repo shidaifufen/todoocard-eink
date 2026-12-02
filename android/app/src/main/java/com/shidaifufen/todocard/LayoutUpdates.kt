@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 
 internal data class CardLayoutTarget(val key: String,val kind: String,val title: String,
-    val pack: LayoutPack.Pack,val origin: String,val boardId: String? = null,val liveData: Boolean=false) {
+    val pack: LayoutPack.Pack,val origin: String,val boardId: String? = null,val liveData: Boolean=false,val sourceVersion: String="") {
     val template get()=pack.templates.getValue(kind)
 }
 
@@ -22,15 +22,15 @@ internal object LayoutUpdates {
     val revision=change.asStateFlow()
     private fun prefs(ctx: Context)=ctx.getSharedPreferences("card_layout_updates_v1",0)
     fun target(ctx: Context,kind: String,board: CloudBoards.Board?=null): CardLayoutTarget =
-        if(board!=null) CardLayoutTarget("board:${board.id}",kind,board.title,board.pack,board.origin,board.id,board.autoUpdates)
-        else CardLayoutTarget("native:$kind",kind,templateName(kind),LayoutStore.activePack(ctx,kind),LayoutStore.origin(ctx,kind))
+        if(board!=null) CardLayoutTarget("board:${board.id}",kind,board.title,board.pack,board.origin,board.id,board.autoUpdates,board.sourceVersion)
+        else CardLayoutTarget("native:$kind",kind,templateName(kind),LayoutStore.activePack(ctx,kind),LayoutStore.origin(ctx,kind),sourceVersion=LayoutStore.sourceVersion(ctx,kind))
     fun targets(ctx: Context,boards: List<CloudBoards.Board>) = LayoutPack.kinds.map { target(ctx,it) }+boards.map { target(ctx,it.kind,it) }
     fun candidate(ctx: Context,target: CardLayoutTarget): LayoutPack.Pack? = runCatching {
         val data=JSONObject(prefs(ctx).getString(target.key,"").orEmpty())
         if(data.optString("origin")!=target.origin)return null
         LayoutPack.parse(data.getString("pack")).takeIf {
             val template=it.templates.getValue(target.kind)
-            if(target.liveData) !CardLayoutVersions.sameStructure(template,target.template) else !CardLayoutVersions.same(template,target.template)
+            if(target.liveData) !CardLayoutVersions.sameStructure(template,target.template) else CardLayoutVersions.version(template)!=(target.sourceVersion.ifBlank{CardLayoutVersions.version(target.template)})
         }
     }.getOrNull()
     fun notice(ctx: Context,kind: String): String {
@@ -68,7 +68,7 @@ internal object LayoutUpdates {
                         val current=live(ctx,old)?:continue
                         if(current.origin!=origin)continue
                         val template=pack.templates[current.kind]
-                        if(template==null || (if(current.liveData) CardLayoutVersions.sameStructure(template,current.template) else CardLayoutVersions.same(template,current.template))) editor.remove(current.key)
+                        if(template==null || (if(current.liveData) CardLayoutVersions.sameStructure(template,current.template) else CardLayoutVersions.version(template)==current.sourceVersion.ifBlank{CardLayoutVersions.version(current.template)})) editor.remove(current.key)
                         else editor.putString(current.key,JSONObject().put("origin",origin)
                             .put("pack",CardLayoutVersions.pack(current.kind,template).json).toString())
                     }

@@ -39,7 +39,15 @@ internal fun LayoutSettings() {
     var exportText by remember { mutableStateOf("") }
     val linkPrefs = remember(ctx) { ctx.getSharedPreferences("layout_links_v1", 0) }
     var autoCheck by remember { mutableStateOf(linkPrefs.getBoolean("autoCheck", true)) }
-    var availableUpdate by remember { mutableStateOf<LayoutPack.Pack?>(null) }
+    val updateRevision by LayoutUpdates.revision.collectAsState()
+    var pendingOrigins by remember { mutableStateOf<Map<String,String>?>(null) }
+    val updateTargets=remember(revision,updateRevision) { LayoutPack.kinds.map {LayoutUpdates.target(ctx,it)} }
+    val updatePacks=updateTargets.mapNotNull { t->LayoutUpdates.candidate(ctx,t)?.let {t to it} }
+    val availableUpdate=remember(revision,updateRevision) { updatePacks.takeIf{it.isNotEmpty()}?.let { items->
+        LayoutPack.parse(JSONObject().put("schemaVersion",1).put("name","可用的卡片版式更新").put("templates",JSONObject().apply {
+            items.forEach{(t,p)->put(t.kind,JSONObject(p.templates.getValue(t.kind).json))}
+        }).toString())
+    } }
     var linkDialog by remember { mutableStateOf(false) }
     var link by remember {
         val saved = linkPrefs.getString("last", null) ?: "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/default.json"
@@ -54,7 +62,7 @@ internal fun LayoutSettings() {
                     val raw = ctx.contentResolver.openInputStream(uri)?.use(LayoutDownload::read) ?: error("无法读取文件")
                     LayoutPack.parse(raw)
                 }
-                pendingOrigin = ""
+                pendingOrigin = "";pendingOrigins=null
                 message = "校验通过，请选择要导入的卡片并预览"
             } catch (e: Exception) { message = "导入失败：${e.message}" }
             finally { busy = false }
@@ -86,10 +94,7 @@ internal fun LayoutSettings() {
     val changed = remember(revision) { LayoutStore.changedKinds() }
     LaunchedEffect(autoCheck) {
         if (!autoCheck) return@LaunchedEffect
-        val subscribed = linkPrefs.getString("last", null) ?: "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/default.json"
         try {
-            val pack = withContext(Dispatchers.IO) { LayoutDownload.fetch(subscribed) }
-            availableUpdate = pack.takeUnless(LayoutStore::matches)
             LayoutUpdates.check(ctx,LayoutUpdates.targets(ctx,CloudBoards.load(ctx)))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -110,8 +115,11 @@ internal fun LayoutSettings() {
                 linkPrefs.edit().putBoolean("autoCheck", it).apply()
             })
         }
-        availableUpdate?.takeUnless { LayoutStore.matches(it) }?.let { update ->
-            TextButton(enabled = !busy, onClick = { pendingOrigin = linkPrefs.getString("last",LayoutStore.DEFAULT_ORIGIN); pending = update }) { Text("预览云端更新") }
+        availableUpdate?.let { update ->
+            TextButton(enabled = !busy, onClick = {
+                pendingOrigins=updatePacks.associate{it.first.kind to it.first.origin}
+                pendingOrigin=null;pending=update
+            }) { Text("预览卡片更新（${update.templates.size}张）") }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !busy, onClick = { importFile.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) { Text("导入版式") }
@@ -136,7 +144,7 @@ internal fun LayoutSettings() {
                     .format(java.util.Date(at))} · ${pack.name}", modifier = Modifier.weight(1f), fontSize = 12.sp)
                 TextButton(enabled = !busy, onClick = {
                     restoring = true
-                    pendingOrigin = null
+                    pendingOrigin = null;pendingOrigins=null
                     pending = pack
                     message = "选择要回退的卡片，未选择的保留当前版式"
                 }) { Text("预览") }
@@ -158,8 +166,13 @@ internal fun LayoutSettings() {
             val restore = restoring
             restoring = false
             val source = pendingOrigin
+            val sources = pendingOrigins
             perform { LayoutStore.apply(ctx, edited, origins = edited.templates.keys.associateWith {
-                if(restore || source==null) LayoutStore.origin(ctx,it) else source
+                if(restore) LayoutStore.referenceFor(ctx,it,pack.templates.getValue(it))?.origin ?: LayoutStore.origin(ctx,it)
+                else sources?.get(it) ?: source ?: LayoutStore.origin(ctx,it)
+            },sourceVersions=edited.templates.keys.associateWith {
+                (if(restore)LayoutStore.referenceFor(ctx,it,pack.templates.getValue(it))?.sourceVersion else null)
+                    ?.takeIf{version->version.isNotBlank()} ?: CardLayoutVersions.version(pack.templates.getValue(it))
             }) }
         }) }
     if (linkDialog) AlertDialog(onDismissRequest = { if (!busy) linkDialog = false },
@@ -185,6 +198,7 @@ internal fun LayoutSettings() {
                     if (LayoutStore.matches(pack)) {
                         message = "云端内容与当前版式一致，已是最新版本"
                     } else {
+                        pendingOrigins=null
                         pendingOrigin = LayoutDownload.resolve(requested).toString()
                         pending = pack
                         message = "发现云端版式更新，请选择卡片并预览后应用"
