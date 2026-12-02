@@ -120,4 +120,15 @@ class CardLayoutVersionsTest {
         assertNotNull("the newer upstream version remains available after rollback",LayoutUpdates.candidate(ctx,LayoutUpdates.target(ctx,"poem")))
     }
 
+    @Test fun independentlyImportedLocalEditsRetainTheirRealSourceVersionInHistory() {
+        val origin="https://raw.githubusercontent.com/example/repo/main/one.json"
+        val remote=pack("poem" to "remote")
+        val source=CardLayoutVersions.version(remote.templates.getValue("poem"))
+        val (added,id)=CloudBoards.add(emptyList(),pack("poem" to "custom before adding"),origin)
+        val initial=added.map{it.copy(sourceVersion=source)}
+        CloudBoards.save(ctx,initial)
+        CloudBoards.save(ctx,CloudBoards.replace(initial,id,pack("poem" to "next remote version")))
+        assertEquals(source,CloudBoards.historyFor(ctx,id).first().sourceVersion)
+    }
+
 }

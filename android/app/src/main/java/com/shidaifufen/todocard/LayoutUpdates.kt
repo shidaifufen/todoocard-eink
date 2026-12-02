@@ -68,7 +68,12 @@ internal object LayoutUpdates {
                         val current=live(ctx,old)?:continue
                         if(current.origin!=origin)continue
                         val template=pack.templates[current.kind]
-                        if(template==null || (if(current.liveData) CardLayoutVersions.sameStructure(template,current.template) else CardLayoutVersions.version(template)==current.sourceVersion.ifBlank{CardLayoutVersions.version(current.template)})) editor.remove(current.key)
+                        if(template==null) {
+                            editor.remove(current.key)
+                            errors+="${current.title}：此链接不含这张卡片，请重新选择此卡片的订阅来源"
+                            continue
+                        }
+                        if((if(current.liveData) CardLayoutVersions.sameStructure(template,current.template) else CardLayoutVersions.version(template)==current.sourceVersion.ifBlank{CardLayoutVersions.version(current.template)})) editor.remove(current.key)
                         else editor.putString(current.key,JSONObject().put("origin",origin)
                             .put("pack",CardLayoutVersions.pack(current.kind,template).json).toString())
                     }

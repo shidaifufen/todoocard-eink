@@ -158,7 +158,8 @@ internal object CloudBoards {
         }
         val p=prefs(ctx);val editor=p.edit().putString("boards",json.toString())
         val previous=load(ctx).associateBy { it.id }
-        for(board in boards) previous[board.id]?.let { before ->
+        for(board in boards) {
+            val before=previous[board.id] ?: board
             CardLayoutVersions.record(p,editor,board.id,before.pack,board.pack,before.origin,board.origin,board.sourceVersion.takeIf{it.isNotBlank()})
         }
         check(editor.commit()) { "看板保存失败" }

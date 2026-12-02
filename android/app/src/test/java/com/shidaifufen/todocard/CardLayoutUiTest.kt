@@ -61,4 +61,42 @@ class CardLayoutUiTest {
         compose.waitForIdle()
         assertNotNull(applied);assertEquals(1,applied!!.templates.size)
     }
+    @Test fun aCardCanPreviewUpdateAndRollBackWithoutChangingItsNeighbor() {
+        val ctx=RuntimeEnvironment.getApplication()
+        ctx.getSharedPreferences("layout_packs_v1",0).edit().clear().commit()
+        ctx.getSharedPreferences("card_layout_updates_v1",0).edit().clear().commit()
+        ctx.getSharedPreferences("layout_links_v1",0).edit().clear().putBoolean("autoCheck",false).commit()
+        PlanStore.init(ctx);LayoutStore.reload(ctx)
+        val original=LayoutStore.activePack(ctx,"poem").templates.getValue("poem")
+        val weather=LayoutStore.activePack(ctx,"weather").templates.getValue("weather")
+        val update=LayoutPack.parse("""{"schemaVersion":1,"name":"单张更新","templates":{"poem":{"name":"每日诗词","nodes":[{"type":"text","text":"单张新版","x":32,"y":32,"width":464,"height":200}]}}}""")
+        LayoutUpdates.offer(ctx,LayoutUpdates.target(ctx,"poem"),update)
+        compose.runOnUiThread {
+            host=Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            host!!.get().setContent{MaterialTheme{NativeCardLayoutButton("poem",null,emptyList(),false,{})}}
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText("版式有更新 · 预览").performClick()
+        compose.onNodeWithText("预览新版").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.waitUntil(10000) {
+            try { compose.onNodeWithText("仅更新这张卡片").assertIsEnabled(); true }
+            catch (_: AssertionError) { false }
+        }
+        compose.onNodeWithText("仅更新这张卡片").performClick()
+        compose.waitUntil(5000){CardLayoutVersions.same(LayoutStore.activePack(ctx,"poem").templates.getValue("poem"),update.templates.getValue("poem"))}
+        compose.waitForIdle()
+        assertTrue(CardLayoutVersions.same(weather,LayoutStore.activePack(ctx,"weather").templates.getValue("weather")))
+        compose.onNodeWithText("版式更新 / 历史").performClick()
+        compose.onAllNodes(hasText("预览回退",substring=true)).onFirst().performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.waitUntil(10000) {
+            try { compose.onNodeWithText("仅回退这张卡片").assertIsEnabled(); true }
+            catch (_: AssertionError) { false }
+        }
+        compose.onNodeWithText("仅回退这张卡片").performClick()
+        compose.waitUntil(5000){CardLayoutVersions.same(LayoutStore.activePack(ctx,"poem").templates.getValue("poem"),original)}
+        assertTrue(CardLayoutVersions.same(weather,LayoutStore.activePack(ctx,"weather").templates.getValue("weather")))
+    }
+
 }

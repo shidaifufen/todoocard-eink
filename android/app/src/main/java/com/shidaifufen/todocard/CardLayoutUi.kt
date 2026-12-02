@@ -28,6 +28,8 @@ internal fun CardLayoutButton(target: CardLayoutTarget,busy: Boolean=false,
     var message by remember(target.key){mutableStateOf("")}
     var preview by remember(target.key){mutableStateOf<CardLayoutVersions.Revision?>(null)}
     var rollback by remember(target.key){mutableStateOf(false)}
+    var editingSource by remember(target.key){mutableStateOf(false)}
+    var source by remember(target.key){mutableStateOf(target.origin)}
     var versions by remember(target.key){mutableStateOf<List<CardLayoutVersions.Revision>>(emptyList())}
     LaunchedEffect(target.key,target.origin) {
         if(target.origin.isNotBlank() && ctx.getSharedPreferences("layout_links_v1",0).getBoolean("autoCheck",true))
@@ -52,6 +54,24 @@ internal fun CardLayoutButton(target: CardLayoutTarget,busy: Boolean=false,
             Text("每次只更新或回退这张卡片，内容与其他卡片保持原样。",fontSize=12.sp)
             if(target.origin.isNotBlank()) TextButton(enabled=!checking,onClick={check()}){Text(if(checking)"检查中…" else "检查此卡片更新")}
             candidate?.let { pack->Button(onClick={rollback=false;preview=CardLayoutVersions.Revision(System.currentTimeMillis(),pack,target.origin)}){Text("预览新版")}}
+            TextButton(enabled=!checking,onClick={editingSource=!editingSource;source=target.origin}) {
+                Text(if(editingSource)"收起来源设置" else "设置此卡片订阅")
+            }
+            if(editingSource) {
+                OutlinedTextField(source,{source=it},label={Text("GitHub JSON 文件链接")},modifier=Modifier.fillMaxWidth(),maxLines=3)
+                TextButton(enabled=!checking&&source.isNotBlank(),onClick={
+                    checking=true;message=""
+                    scope.launch {try {
+                        val origin=LayoutDownload.resolve(source).toString()
+                        val pack=withContext(Dispatchers.IO){CancellableFetch.run(18_000){LayoutDownload.fetch(origin)}}
+                        require(target.kind in pack.templates){"此文件不含${target.title}，当前订阅未改变"}
+                        rollback=false;preview=CardLayoutVersions.Revision(System.currentTimeMillis(),CardLayoutVersions.subset(pack,setOf(target.kind)),origin)
+                    }catch(cancelled: CancellationException){throw cancelled}
+                    catch(error: Exception){message=error.message?:"获取失败，当前订阅未改变"}
+                    finally{checking=false} }
+                }){Text(if(checking)"获取中…" else "获取并预览这张卡片")}
+                Text("预览确认后才更换这张卡片的订阅，其他卡片不受影响。",fontSize=12.sp,color=StudioMuted)
+            }
             if(message.isNotBlank())Text(message,fontSize=12.sp)
             Text("历史版本",style=MaterialTheme.typography.titleSmall,modifier=Modifier.padding(top=12.dp))
             if(versions.isEmpty())Text("还没有这张卡片的历史版本",fontSize=12.sp,color=StudioMuted)
