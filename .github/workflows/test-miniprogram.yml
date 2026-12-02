@@ -25,4 +25,5 @@ jobs:
       - run: node --test tools/test-source-preferences.mjs
       - run: python tools/test_source_preferences.py
       - run: python tools/test_adaptive_tone.py
+      - run: python tools/test_acg.py
       - run: node --test tools/test-adaptive-tone.mjs

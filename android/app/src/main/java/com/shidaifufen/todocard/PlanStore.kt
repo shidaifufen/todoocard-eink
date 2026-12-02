@@ -265,14 +265,14 @@ object PlanStore {
 
     var defaultPhotoPreset: PhotoEdit.Preset
         get() = PhotoEdit.Preset.entries.firstOrNull { it.name == sp_global.getString("defaultPhotoPreset", null) }
-            ?: PhotoEdit.Preset.NATURAL
+            ?: PhotoEdit.Preset.ADAPTIVE
         set(value) { sp_global.edit().putString("defaultPhotoPreset", value.name).apply() }
 
     val defaultPhotoTone: PhotoEdit.Params get() = photoPreset(defaultPhotoPreset)
 
     var defaultOnlinePhotoPreset: PhotoEdit.Preset
         get() = PhotoEdit.Preset.entries.firstOrNull { it.name == sp_global.getString("defaultOnlinePhotoPreset", null) }
-            ?: PhotoEdit.Preset.VIVID
+            ?: PhotoEdit.Preset.ADAPTIVE
         set(value) { sp_global.edit().putString("defaultOnlinePhotoPreset", value.name).apply() }
 
     fun photoPreset(preset: PhotoEdit.Preset) = if(preset==PhotoEdit.Preset.ADAPTIVE) preset.defaults else readPhotoEdit("photoPreset_${preset.name}", preset.defaults)

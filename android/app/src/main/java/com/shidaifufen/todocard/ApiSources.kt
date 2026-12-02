@@ -28,7 +28,7 @@ internal object ApiSources {
         edit.apply()
     }
     fun snapshot(ctx: Context): JSONObject = JSONObject().apply {
-        listOf("music","movie","series","manga","english","holidays").forEach { put(it, preference(ctx,it)) }
+        listOf("music","movie","series","manga","acg","english","holidays").forEach { put(it, preference(ctx,it)) }
     }
     fun remember(ctx: Context, key: String, info: JSONObject) {
         prefs(ctx).edit().putString("used_$key", info.toString()).apply()

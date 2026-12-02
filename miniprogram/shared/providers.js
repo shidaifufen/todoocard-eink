@@ -1,4 +1,5 @@
 const catalog = {
+  acg: [['loli_portrait','LoliAPI 竖屏'],['loli_landscape','LoliAPI 横屏'],['sakura','樱花图库']],
   music: [['netease','网易云音乐'],['apple','Apple Music']],
   movie: [['douban','豆瓣'],['wmdb','WMDB 中文影视'],['cinemeta','Cinemeta'],['wikipedia','维基百科'],['apple','Apple TV']],
   series: [['douban','豆瓣'],['wmdb','WMDB 中文影视'],['cinemeta','Cinemeta'],['tvmaze','TVmaze']],

@@ -26,6 +26,14 @@ function wechatCanvas(metrics = false) {
   return {canvas,images,reads,texts,textBoxes,rectangles};
 }
 
+test('ACG fills the whole image without an unintended title, footer or film mask',()=>{
+  const view=wechatCanvas();const result=paint(view.canvas,'acg',{title:'二次元插画'},
+    {width:1080,height:1600},[],neutral);
+  assert.deepEqual(result.imageBounds,{x:0,y:0,width:528,height:792});
+  assert.equal(view.texts.length,0);assert.equal(view.images.length,1);
+  assert.deepEqual(view.reads[0],{x:0,y:0,width:528,height:792});
+});
+
 for(const kind of ['movie','series','manga']) {
   test(kind+' fills the poster using WeChat Image width/height without naturalWidth',()=>{
     const view=wechatCanvas();

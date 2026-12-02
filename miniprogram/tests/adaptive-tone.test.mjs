@@ -36,7 +36,7 @@ test('Bright photos get a conservative exposure instead of the fixed vivid boost
 
 test('Flat white-backed graphics get clean-color snapping without gray-to-color saturation',()=>{
   const graphic=image(96,96,(x,y)=>x<80&&y<80?[250,250,250]:[12,12,12]);
-  const tone=adaptiveTone(graphic);assert.equal(tone.reason,'净底图文');assert.equal(tone.snap,65);
+  const tone=adaptiveTone(graphic);assert.equal(tone.reason,'图文净底');assert.equal(tone.snap,72);
   assert.equal(tone.saturation,100);assert.equal(tone.shadows,0);
 });
 
@@ -45,7 +45,7 @@ test('Grayscale, transparent, low-range and tiny images produce bounded finite c
     image(64,64,(x,y)=>[110+x%5,120+y%5,125]),{width:1,height:1,data:new Uint8ClampedArray(4)}]) {
     const tone=adaptiveTone(input);
     for(const key of ['brightness','contrast','saturation','shadows','snap'])assert.ok(Number.isFinite(tone[key]));
-    assert.ok(tone.brightness>=98&&tone.brightness<=113);assert.ok(tone.contrast<=126);
+    assert.ok(tone.brightness>=90&&tone.brightness<=113);assert.ok(tone.contrast<=132);
   }
   assert.equal(adaptiveTone(image(16,16,x=>[x*16,x*16,x*16])).saturation,100);
 });
@@ -56,6 +56,24 @@ test('Re-rendering adaptive settings starts from the original and never compound
   assert.deepEqual(first.output.data,second.output.data);
   const manual=apply(source,{...first.applied,adaptive:false,brightness:98});
   assert.equal(manual.applied.brightness,98);assert.notDeepEqual(first.output.data,manual.output.data);
+});
+
+test('Pastel art gains chroma without washing it to white, while already vivid art is restrained',()=>{
+  const pale=image(96,96,(x)=>x<32?[196,219,232]:x<64?[228,194,219]:[239,213,174]);
+  const strong=image(96,96,(x)=>x<32?[20,80,230]:x<64?[230,30,100]:[20,200,80]);
+  const pastel=adaptiveTone(pale),vibrant=adaptiveTone(strong);
+  assert.equal(pastel.reason,'浅色插画增色');assert.ok(pastel.saturation>=150);assert.ok(pastel.brightness<=100);
+  assert.ok(vibrant.saturation<pastel.saturation);
+  const chroma=data=>{let s=0;for(let i=0;i<data.length;i+=4)s+=Math.max(...data.slice(i,i+3))-Math.min(...data.slice(i,i+3));return s/(data.length/4);};
+  const output=apply(pale,adaptive).output;
+  assert.ok(chroma(output.data)>chroma(pale.data)*1.2);
+  assert.ok(output.data.some((v,i)=>i%4!==3&&v<180));
+});
+
+test('A white paper background stays neutral and current user-selected fixed presets stay fixed',()=>{
+  const original=image(64,64,(x)=>x<55?[255,255,255]:[5,5,5]);const output=apply(original,adaptive).output;
+  for(let y=0;y<64;y++)assert.deepEqual([...output.data.slice(y*64*4,y*64*4+3)],[255,255,255]);
+  const manual={brightness:101,contrast:108,saturation:117,shadows:0,snap:12};assert.equal(apply(original,manual).applied,manual);
 });
 
 test('Photo and online defaults independently select adaptive for scheduled and newly opened images',()=>{

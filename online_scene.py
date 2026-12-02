@@ -17,12 +17,12 @@ from urllib.request import Request, urlopen
 from PIL import Image, ImageDraw, ImageOps
 
 import card_render as render
-from image_tone import INKS, VIVID, panel_preview, tune, adaptive_settings
+from image_tone import INKS, VIVID, NEUTRAL, panel_preview, tune, adaptive_settings
 
 CATEGORIES = {
     "online_music": "随机音乐封面", "online_movie": "随机电影海报",
     "online_series": "随机电视剧海报",
-    "online_manga": "随机漫画封面",
+    "online_manga": "随机漫画封面", "online_acg": "随机二次元图片",
     "online_english": "随机英语短语", "online_idiom": "随机成语",
     "online_rates": "汇率速览", "online_holidays": "假日倒数",
     "online_earthquake": "一周地震", "online_television": "随机剧集档案",
@@ -320,10 +320,10 @@ def analyze_cover(image):
     return INKS[winner], image.crop(crop)
 
 
-_art_tone = ContextVar("art_tone", default=VIVID)
+_art_tone = ContextVar("art_tone", default={**NEUTRAL, "adaptive": True})
 
 def _toned_provider(kind, source_id, tone):
-    token = _art_tone.set(tone or VIVID)
+    token = _art_tone.set(tone or {**NEUTRAL, "adaptive": True})
     try:
         return draw_provider(kind, source_id)
     finally:
@@ -488,7 +488,7 @@ def draw(kind, preferred="auto", *, per_provider=7.0, total=16.5, tone=None):
     mode = kind.removeprefix("online_")
     choices = provider_catalog().get(mode, [])
     if not choices:
-        token=_art_tone.set(tone or VIVID)
+        token=_art_tone.set(tone or {**NEUTRAL, "adaptive": True})
         try:
             return draw_legacy(kind)
         finally:
@@ -545,6 +545,9 @@ def _poster(kind, candidates, referer=None):
 
 
 def draw_provider(kind, provider):
+    if kind == "online_acg":
+        import acg_art
+        return acg_art.render(provider, lambda address: json.loads(read(address, 64*1024)), read, _art_tone.get())
     mode = kind.removeprefix("online_")
     if provider == "netease" or provider == "douban":
         return draw_domestic(kind)

@@ -474,7 +474,7 @@ Page({
           tone,style,{theme,ink:this.state.sceneInk || 'auto',crop:auto?.crop,
             fontScale:(options.scheduled ? this.state.sceneFont || 140 : this.data.sceneFont || 140)/100,
             autoFont:this.data.sceneAutoFont !== false});
-        if (imageBounds) panel(canvas,imageBounds);
+        if (imageBounds && (options.scheduled || this.data.sixColors)) panel(canvas,imageBounds);
         options.appliedTone=appliedTone;
         if (!options.scheduled) this.showAppliedTone(appliedTone);
       } else {

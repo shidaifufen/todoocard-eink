@@ -103,6 +103,7 @@ private val pages = mapOf(
     "/online/render.js" to "text/javascript",
     "/online/tone.js" to "text/javascript",
     "/online/adaptive-tone.js" to "text/javascript",
+    "/online/acg.js" to "text/javascript",
     "/online/inline.js" to "text/javascript",
     "/online/controls.css" to "text/css",
 )
@@ -110,7 +111,7 @@ private val pages = mapOf(
 internal val OnlinePlanCategories = listOf(
     "online_music" to "随机音乐封面", "online_movie" to "随机电影海报",
     "online_series" to "随机电视剧海报",
-    "online_manga" to "随机漫画封面",
+    "online_manga" to "随机漫画封面", "online_acg" to "随机二次元图片",
     "online_english" to "随机英语短语", "online_idiom" to "随机成语",
     "online_rates" to "汇率速览", "online_holidays" to "假日倒数",
     "online_earthquake" to "一周地震", "online_television" to "随机剧集档案",

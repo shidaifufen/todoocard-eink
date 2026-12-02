@@ -1,5 +1,6 @@
 import {cloudContent} from './miniplatform.js';
 export const kinds = {
+  acg: { name: '二次元图片', placeholder: '随机抽取，或输入竖屏、横屏', action: '抽取图片' },
   music: { name: '音乐封面', placeholder: '歌名、歌手或专辑' },
   movie: { name: '电影海报', placeholder: '简体、繁体或英文片名' },
   series: { name: '电视剧海报', placeholder: '例如 繁花、漫长的季节、Sherlock' },

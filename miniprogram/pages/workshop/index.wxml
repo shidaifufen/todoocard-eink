@@ -78,7 +78,7 @@
       <canvas type="2d" id="screen" class="screen {{drawer || cloudManager || fieldEditor || editor || planEditor || historyItem ? 'canvas-away' : ''}}" bindtouchstart="touchPhotoStart" bindtouchmove="touchPhotoMove" bindtouchend="touchPhotoEnd" bindtouchcancel="touchPhotoEnd"></canvas>
       <image wx:if="{{!ready}}" class="first-frame" src="/assets/summary.png" mode="aspectFit"/>
     </view>
-    <view wx:if="{{nav === 'cards' && photoControls && imageKind}}" class="editor-preview-mode"><text class="subtitle">调色预览</text><switch checked="{{sixColors}}" bindchange="switchSix"/><text class="subtitle">六色预览</text></view>
+    <view wx:if="{{nav === 'cards' && photoControls && (imageKind || sceneItem.artwork)}}" class="editor-preview-mode"><text class="subtitle">调色预览</text><switch checked="{{sixColors}}" bindchange="switchSix"/><text class="subtitle">六色预览</text></view>
   </view>
   <view wx:if="{{nav === 'cards'}}" class="surface action">
     <view class="row">

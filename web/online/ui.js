@@ -1,10 +1,11 @@
+import {adaptive} from './adaptive-tone.js';
 import {optionsFor,usageText} from './providers.js';
 import { findItems, kinds, loadArt, loadPhraseLayout, randomItems, songLyrics } from './sources.js';
 import { analyzeCover, mountTone, neutral, panelColors, vivid } from './tone.js';
 import { paint, paintPrompt } from './render.js';
 
 export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {}, showPrompt = true, openLyrics,
-  remember = false, initialTone = vivid, presets, fixedKind, initialEditor, initialProviders = {}, onProviderChange = () => {}, onError = () => {} } = {}) {
+  remember = false, initialTone = adaptive, presets, fixedKind, initialEditor, initialProviders = {}, onProviderChange = () => {}, onError = () => {} } = {}) {
   root.innerHTML = [
     '<div class="online-picker">',
     '<label>类型<select aria-label="类型" data-online="kind"></select></label>',

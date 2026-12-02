@@ -1,3 +1,4 @@
+import {acgItems} from './acg.js';
 import {catalog as providerCatalog,tryProviders} from './providers.js';
 import { chinaDate, normalizeCalendar, buildChinaHolidayItem } from './china-holidays.js';
 const endpoints = {
@@ -17,6 +18,7 @@ const endpoints = {
 };
 
 export const kinds = {
+  acg: { name: '二次元图片', placeholder: '随机抽取，或输入竖屏、横屏', action: '抽取图片' },
   music: { name: '音乐封面', placeholder: '歌名、歌手或专辑' },
   movie: { name: '电影海报', placeholder: '简体、繁体或英文片名' },
   series: { name: '电视剧海报', placeholder: '例如 繁花、漫长的季节、Sherlock' },
@@ -620,10 +622,11 @@ async function selectedItems(kind,query,preferred,random) {
   if(!providerCatalog[kind])return random?randomLegacy(kind):findLegacy(kind,query);
   query=clean(query||'').slice(0,100);
   if(kind==='holidays' && query && !/^(中国|中国内地|中国大陆|内地|大陆|cn|china)$/i.test(query))return holidays(query);
-  if(!random&&!query&&!['holidays'].includes(kind))throw Error('请输入搜索内容');
+  if(!random&&!query&&!['holidays','acg'].includes(kind))throw Error('请输入搜索内容');
   const pick=list=>list[randomIndex(list.length)];
   const term=random?pick(kind==='music'?fallbackTracks:kind==='movie'?fallbackFilms:kind==='series'?seriesTitles:kind==='manga'?mangaTitles:verbs):query;
   const load=async provider=>{
+    if(kind==='acg')return acgItems(provider,query,address=>fetchJSON(address,64*1024,6500));
     if(provider==='wmdb')return wmdbPosters(term,kind);
     if(kind==='music')return provider==='netease'?neteaseSongs(term):random?chart('music','hk',6500):appleSongs(term);
     if(kind==='movie') {

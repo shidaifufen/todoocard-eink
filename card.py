@@ -890,7 +890,7 @@ class CardService:
 
         W, H = CARD_W, CARD_H
         out = output or self.cards_dir / f"{kind}.png"
-        tone = image_tone.settings(self.cfg.get("image_tone"))
+        tone = image_tone.settings(self.cfg.get("image_tone", {"adaptive": True}))
 
         def artwork(height):
             with Image.open(photo_path) as src:
@@ -1540,7 +1540,7 @@ class CardService:
         """按模板出图，返回 (路径, 展示名)。"""
         if kind in online_scene.CATEGORIES:
             saved = self.cards_dir / f"{kind}.png"
-            scene = online_scene.draw(kind,(self.cfg.get("api_preferences") or {}).get(kind.removeprefix("online_"),"auto"),tone=image_tone.settings(self.cfg.get("image_tone")) if "image_tone" in self.cfg else None)
+            scene = online_scene.draw(kind,(self.cfg.get("api_preferences") or {}).get(kind.removeprefix("online_"),"auto"),tone=image_tone.settings(self.cfg.get("image_tone", {"adaptive": True})) if "image_tone" in self.cfg else None)
             self._image_tone_applied = scene.info.get("tone_applied")
             scene.save(saved)
             return saved, TEMPLATES[kind]
@@ -1641,7 +1641,7 @@ class CardService:
             else:
                 # 没生成过就只画本地海报，绝不因为"点开预览"就偷偷烧一次生成
                 image, err = None, None
-            ctx["ai"] = {"prompt": prompt, "image": image, "tone": image_tone.settings(self.cfg.get("image_tone"))}
+            ctx["ai"] = {"prompt": prompt, "image": image, "tone": image_tone.settings(self.cfg.get("image_tone", {"adaptive": True}))}
             img = R.render_ai(ctx)
         else:
             raise RuntimeError(f"未知模板: {kind}")
@@ -2236,7 +2236,7 @@ class CardService:
             "ai_last": self._ai_last or {},
             "templates": TEMPLATES,
             "api_preferences": self.cfg.get("api_preferences") or {},
-            "image_tone": image_tone.settings(self.cfg.get("image_tone")),
+            "image_tone": image_tone.settings(self.cfg.get("image_tone", {"adaptive": True})),
             "image_tone_applied": getattr(self, "_image_tone_applied", None),
             "countdowns": self.cfg.get("countdowns") or [],
             "quote": self.daily_quote(),

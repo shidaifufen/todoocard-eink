@@ -25,51 +25,53 @@ def settings(value):
 
 
 def adaptive_settings(image):
-    """Same bounded histogram policy as adaptive-tone.js (no model/service)."""
-    source = image.convert("RGBA")
-    histogram, bins = [0] * 256, [0] * 512
-    stride = max(1, math.ceil(math.sqrt(source.width * source.height / 16384)))
-    count = chroma = colorful = white = black = 0
-    pixels = source.load()
-    for y in range(0, source.height, stride):
-        for x in range(0, source.width, stride):
-            r, g, b, a = pixels[x, y]
-            if a < 128:
-                continue
-            high, low = max(r, g, b), min(r, g, b)
-            spread = high - low
-            histogram[math.floor(.299*r + .587*g + .114*b + .5)] += 1
-            bins[(r >> 5)*64 + (g >> 5)*8 + (b >> 5)] += 1
-            count += 1; chroma += spread; colorful += spread > 35
-            white += low >= 236; black += high <= 24
-    if not count:
-        return {**NEUTRAL, "adaptive": True}
+    """Adaptive v2: classify artwork and protect highlights/shadows using current pixels."""
+    source=image.convert('RGBA');hist=[0]*256;bins=[0]*512;samples=[]
+    stride=max(1,math.ceil(math.sqrt(source.width*source.height/16384)))
+    chroma=colorful=white=black=dark=pastel=0;pixels=source.load()
+    for y in range(0,source.height,stride):
+        for x in range(0,source.width,stride):
+            r,g,b,a=pixels[x,y]
+            if a<128:continue
+            hi,lo=max(r,g,b),min(r,g,b);spread=hi-lo;luma=.299*r+.587*g+.114*b
+            samples.append((r,g,b,luma,spread));hist[math.floor(luma+.5)]+=1;bins[(r>>5)*64+(g>>5)*8+(b>>5)]+=1
+            chroma+=spread;colorful+=spread>35;white+=lo>=236;black+=hi<=24;dark+=luma<55
+            pastel+=luma>165 and 18<=spread<100
+    count=len(samples)
+    if not count:return {**NEUTRAL,'adaptive':True}
     def percentile(ratio):
-        n = 0
-        for i, frequency in enumerate(histogram):
-            n += frequency
-            if n >= max(1, count * ratio):
-                return i
+        n=0
+        for i,frequency in enumerate(hist):
+            n+=frequency
+            if n>=max(1,count*ratio):return i
         return 255
-    def clamp(v, low, high):
-        return max(low, min(high, v))
-    def rounded(v):
-        return math.floor(v + .5)
-    p05, median, p95 = (percentile(v) for v in (.05, .5, .95))
-    flat = sum(sorted(bins, reverse=True)[:6])/count
-    graphic = flat > .83 and (white + black)/count > .45
-    grayscale = colorful/count < .025 and chroma/count < 12
-    span = p95 - p05
-    contrast = 108 if graphic else 102 if span < 15 else rounded(clamp(220/max(span, 1)*100, 104, 126))
-    brightness = 101 if graphic else rounded(clamp(100 + (132-median)*.095, 98, 113))
-    gain = contrast/100
-    if p95 > 220:
-        brightness = min(brightness, math.floor(100 + (252-(p95*gain+128*(1-gain)))/2.55))
-    brightness = clamp(brightness, 98, 113)
-    shadows = 0 if graphic or median > 170 or span < 15 else rounded(clamp((120-median)*.65+(8 if p05 < 30 else 0), 0, 52))
-    return dict(brightness=brightness, contrast=contrast,
-                saturation=100 if grayscale else rounded(clamp(110+(70-chroma/count)*.28, 106, 132)),
-                shadows=shadows, snap=65 if graphic else 24 if grayscale else 16 if span < 45 else 28, adaptive=True)
+    def clamp(v,lo,hi):return max(lo,min(hi,v))
+    def rnd(v):return math.floor(v+.5)
+    p05,median,p95=(percentile(v)for v in (.05,.5,.95));span=p95-p05;mean=chroma/count
+    flat=sum(sorted(bins,reverse=True)[:6])/count
+    graphic=flat>.83 and (white+black)/count>.45;gray=colorful/count<.025 and mean<12
+    pale=not gray and not graphic and (pastel/count>.5 or median>175 and mean<75)
+    illustration=not gray and not graphic and not pale and flat>.50 and colorful/count>.15 and median>=85 and dark/count<=.42
+    low_light=not graphic and not pale and not illustration and (median<85 or dark/count>.42)
+    if graphic:brightness,contrast,saturation,shadows,snap=100,112,(100 if gray else 135),0,72
+    elif gray:brightness,contrast,saturation,shadows,snap=(104 if median<85 else 100),rnd(clamp(220/max(span,1)*100,108,126)),100,(30 if median<85 else 0),30
+    elif pale:brightness,contrast,saturation,shadows,snap=94,128,152,0,24
+    elif illustration:brightness,contrast,saturation,shadows,snap=100,126,148,(16 if median<95 else 0),52
+    elif low_light:brightness,contrast,saturation,shadows,snap=107,112,142,rnd(clamp((100-median)*.5+22,24,48)),26
+    else:brightness,contrast,saturation,shadows,snap=(99 if median>170 else 102),rnd(clamp(225/max(span,1)*100,116,128)),142,(16 if p05<35 else 0),36
+    if not gray:saturation=rnd(clamp(saturation+(55-mean)*.15,112,170 if pale else 156))
+    if not graphic and p95>235:brightness=min(brightness,100)
+    for _ in range(3):
+        highlights=shadows_lost=0;gain=contrast/100;offset=128*(1-gain)+(brightness-100)*2.55
+        for r,g,b,luma,spread in samples:
+            c=[clamp((luma+(v-luma)*saturation/100)*gain+offset,0,255)for v in (r,g,b)]
+            v=(.299*c[0]+.587*c[1]+.114*c[2])/255;lift=shadows*2.55*v*(1-v)**3
+            highlights+=spread>18 and luma<240 and min(c)+lift>245
+            shadows_lost+=luma>65 and max(c)+lift<14
+        if highlights/count>.025:brightness=max(90,brightness-2)
+        if shadows_lost/count>.04:contrast=max(108,contrast-5)
+        if highlights/count<=.025 and shadows_lost/count<=.04:break
+    return dict(brightness=brightness,contrast=contrast,saturation=saturation,shadows=shadows,snap=snap,adaptive=True)
 
 
 def tune(image, options):

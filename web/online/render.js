@@ -148,6 +148,8 @@ function music(g, item, img, verses, tone, style, { theme = BLACK, ink = 'auto',
   return { bounds, fits, appliedTone };
 }
 
+function illustration(g,img,tone) { return artwork(g,img,0,0,W,H,tone); }
+
 function movie(g, item, img, tone) {
   const {appliedTone}=artwork(g,img,0,0,W,H,tone);
   const mask = g.createLinearGradient(0,590,0,H);
@@ -287,6 +289,7 @@ export function paint(canvas, kind, item, artwork, verses = [], tone = vivid, st
   rect(g, 0, 0, W, H, WHITE);
   let imageBounds, appliedTone, fits = true;
   if (kind === 'music') ({ bounds: imageBounds, fits, appliedTone } = music(g, item, artwork, verses, tone, style, typography));
+  else if (kind === 'acg') ({bounds:imageBounds,appliedTone}=illustration(g,artwork,tone));
   else if (kind === 'movie' || kind === 'series' || kind === 'manga') ({bounds:imageBounds,appliedTone}=movie(g, item, artwork, tone));
   else if (kind === 'english') phraseCard(g, item, typography?.phraseLayout);
   else if (item.rows) information(g, kind, item);

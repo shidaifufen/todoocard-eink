@@ -1,4 +1,5 @@
 const {tryProviders}=require('./providers');
+const {acgImageURL}=require('./acg');
 const {globalWeather}=require('./global-weather');
 const https = require('node:https');
 const dns = require('node:dns');
@@ -82,6 +83,7 @@ function mediaAddress(address) {
   return url.href;
 }
 function imageHost({hostname,pathname}) {
+  if(acgImageURL("https://"+hostname+pathname)==="https://"+hostname+pathname)return true;
   return (/^is\d+-ssl\.mzstatic\.com$/.test(hostname)&&pathname.startsWith('/image/')) ||
     (hostname==='upload.wikimedia.org'&&pathname.startsWith('/wikipedia/')) ||
     (['www.bing.com','cn.bing.com','th.bing.com'].includes(hostname)&&/^\/th\/?$/.test(pathname)) ||
