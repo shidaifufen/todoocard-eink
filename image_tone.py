@@ -17,6 +17,8 @@ def settings(value):
     if isinstance(value, dict):
         if value.get("adaptive") is True:
             result["adaptive"] = True
+        if value.get("protectDetails") is True:
+            result["protectDetails"] = True
         for key, (low, high) in LIMITS.items():
             number = value.get(key)
             if isinstance(number, int):
@@ -71,7 +73,7 @@ def adaptive_settings(image):
         if highlights/count>.025:brightness=max(90,brightness-2)
         if shadows_lost/count>.04:contrast=max(108,contrast-5)
         if highlights/count<=.025 and shadows_lost/count<=.04:break
-    return dict(brightness=brightness,contrast=contrast,saturation=saturation,shadows=shadows,snap=snap,adaptive=True)
+    return dict(brightness=brightness,contrast=contrast,saturation=saturation,shadows=shadows,snap=snap,adaptive=True,protectDetails=True)
 
 
 def tune(image, options):
@@ -116,7 +118,24 @@ def tune(image, options):
                 pixel, best_distance = ink, distance
         return pixel
 
-    result.putdata([finish_pixel(pixel) for pixel in result.getdata()])
+    if options.get("protectDetails") and snap:
+        # First finish shadows without snapping, then inspect that immutable image.
+        saved_snap=snap
+        snap=0
+        pixels=[finish_pixel(pixel) for pixel in result.getdata()]
+        output=[];width,height=result.size
+        for index,pixel in enumerate(pixels):
+            x=index%width;edge=0
+            for neighbor in (index-1 if x else -1,index+1 if x<width-1 else -1,index-width if index>=width else -1,index+width if index+width<len(pixels) else -1):
+                if neighbor>=0:edge=max(edge,max(abs(pixel[c]-pixels[neighbor][c]) for c in range(3)))
+            snap=saved_snap*max(.25,1-max(0,edge-12)/100)
+            limit=3*(snap*1.1)**2
+            # Shadow lift has already been applied.
+            saved_shadows=shadows;shadows=0
+            output.append(finish_pixel(pixel));shadows=saved_shadows
+        result.putdata(output)
+    else:
+        result.putdata([finish_pixel(pixel) for pixel in result.getdata()])
     return result
 
 

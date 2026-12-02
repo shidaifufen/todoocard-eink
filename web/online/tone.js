@@ -73,6 +73,15 @@ export function analyzeCover(artwork) {
   ] };
 }
 
+function detailStrength(pixels,width,index,strength) {
+  const pixel=index/4,x=pixel%width;let edge=0;
+  for(const neighbor of [x>0?index-4:-1,x<width-1?index+4:-1,index>=width*4?index-width*4:-1,index+width*4<pixels.length?index+width*4:-1]) {
+    if(neighbor<0)continue;
+    for(let c=0;c<3;c++)edge=Math.max(edge,Math.abs(pixels[index+c]-pixels[neighbor+c]));
+  }
+  return strength*Math.max(.25,1-Math.max(0,edge-12)/100);
+}
+
 export function tuneImage(context, x, y, width, height, settings) {
   const image = context.getImageData(x,y,width,height);
   const applied = settings.adaptive ? adaptiveTone(image) : settings;
@@ -122,16 +131,18 @@ export function tuneImage(context, x, y, width, height, settings) {
       }
     }
   }
+  const detail=applied.protectDetails?pixels.slice():null;
   for (let i=0; snap && i<pixels.length; i+=4) {
     const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
+    const strength=detail?detailStrength(detail,width,i,snap):snap;
     const chroma = Math.max(r,g,b)-Math.min(r,g,b);
     let ink;
-    if (snap && chroma < snap * .45) {
+    if (snap && chroma < strength * .45) {
       const luma = .299*r + .587*g + .114*b;
-      if (luma <= snap * .8) ink = palette[0];
-      if (luma >= 255 - snap * .8) ink = palette[1];
+      if (luma <= strength * .8) ink = palette[0];
+      if (luma >= 255 - strength * .8) ink = palette[1];
     }
-    if (snap && !ink) ink = nearest(r,g,b,3 * (snap * 1.1)**2);
+    if (snap && !ink) ink = nearest(r,g,b,3 * (strength * 1.1)**2);
     pixels[i] = ink?.[0] ?? r; pixels[i+1] = ink?.[1] ?? g; pixels[i+2] = ink?.[2] ?? b;
   }
   context.putImageData(image,x,y);

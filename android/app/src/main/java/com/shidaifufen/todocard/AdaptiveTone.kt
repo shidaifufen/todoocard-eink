@@ -54,6 +54,6 @@ internal object AdaptiveTone {
             if(highlights.toDouble()/count<=.025&&shadowsLost.toDouble()/count<=.04)break
         }
         return PhotoEdit.Params(brightness=brightness/100f,contrast=contrast/100f,saturation=saturation/100f,
-            shadows=shadows/100f,snapThreshold=policy[4])
+            shadows=shadows/100f,snapThreshold=policy[4],protectDetails=true)
     }
 }

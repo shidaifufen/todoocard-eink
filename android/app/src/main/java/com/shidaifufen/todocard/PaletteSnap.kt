@@ -15,11 +15,22 @@ object PaletteSnap {
         snap(bitmap, limit)
     }
 
-    internal fun applySceneTone(bitmap: Bitmap, strength: Int, height: Int) {
+    internal fun applySceneTone(bitmap: Bitmap, strength: Int, height: Int, protectDetails: Boolean = false) {
         if (strength <= 0) return
         val width = bitmap.width
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+        val original = if (protectDetails) pixels.copyOf() else null
+        fun localStrength(index: Int): Float {
+            val source = original ?: return strength.toFloat()
+            val x=index%width; var edge=0
+            for (neighbor in intArrayOf(if(x>0)index-1 else -1,if(x<width-1)index+1 else -1,
+                if(index>=width)index-width else -1,if(index+width<source.size)index+width else -1)) {
+                if(neighbor<0)continue
+                for(shift in intArrayOf(16,8,0))edge=maxOf(edge,kotlin.math.abs((source[index] shr shift and 255)-(source[neighbor] shr shift and 255)))
+            }
+            return strength*maxOf(.25f,1f-maxOf(0,edge-12)/100f)
+        }
         val radius = strength * 1.1f
         val limit = 3f * radius * radius
         for (index in pixels.indices) {
@@ -29,12 +40,13 @@ object PaletteSnap {
             val g = Color.green(color)
             val b = Color.blue(color)
             val luma = .299f * r + .587f * g + .114f * b
+            val activeStrength=localStrength(index)
             pixels[index] = when {
-                maxOf(r, g, b) - minOf(r, g, b) < strength * .45f && luma <= strength * .8f -> Color.BLACK
-                maxOf(r, g, b) - minOf(r, g, b) < strength * .45f && luma >= 255 - strength * .8f -> Color.WHITE
+                maxOf(r, g, b) - minOf(r, g, b) < activeStrength * .45f && luma <= activeStrength * .8f -> Color.BLACK
+                maxOf(r, g, b) - minOf(r, g, b) < activeStrength * .45f && luma >= 255 - activeStrength * .8f -> Color.WHITE
                 else -> {
                     var best = color
-                    var distance = limit
+                    var distance = if(original==null)limit else 3f*(activeStrength*1.1f)*(activeStrength*1.1f)
                     for (ink in palette) {
                         val dr = r - Color.red(ink)
                         val dg = g - Color.green(ink)

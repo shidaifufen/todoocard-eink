@@ -44,10 +44,11 @@ object PhotoEdit {
         val shadows: Float = 0f,
         val brightness: Float? = null, // Online scene brightness as a multiplier of the 0–255 range.
         val adaptive: Boolean = false,
+        val protectDetails: Boolean = false,
     ) {
         val isDefault get() = !adaptive && zoom == 1f && dx == 0f && dy == 0f && hue == 0f &&
                 saturation == 1f && exposure == 0f && contrast == 1f && snapThreshold == 0 &&
-                !fit && gamma == 1f && sharpness == 0f && shadows == 0f && (brightness == null || brightness == 1f)
+                !protectDetails && !fit && gamma == 1f && sharpness == 0f && shadows == 0f && (brightness == null || brightness == 1f)
 
         fun vivid() = copy(hue = 0f, saturation = 1.3f, exposure = 0f, contrast = 1.2f,
             snapThreshold = 40, gamma = 1f, sharpness = 0f, shadows = 0f, brightness = 1.07f)
@@ -119,7 +120,7 @@ object PhotoEdit {
         drawInto(c, src, p, band)
         finishArtwork(out, Render.H - band, p)
         if (p.brightness == null) PaletteSnap.apply(out, p.snapThreshold)
-        else PaletteSnap.applySceneTone(out, p.snapThreshold, Render.H - band)
+        else PaletteSnap.applySceneTone(out, p.snapThreshold, Render.H - band, p.protectDetails)
         return out
     }
 

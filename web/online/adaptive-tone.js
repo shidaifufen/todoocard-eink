@@ -47,5 +47,5 @@ export function adaptiveTone({data,width,height}) {
     if(lostShadows/count>.04)contrast=Math.max(108,contrast-5);
     if(lostHighlights/count<=.025&&lostShadows/count<=.04)break;
   }
-  return {brightness,contrast,saturation,shadows,snap,adaptive:true,reason};
+  return {brightness,contrast,saturation,shadows,snap,adaptive:true,protectDetails:true,reason};
 }

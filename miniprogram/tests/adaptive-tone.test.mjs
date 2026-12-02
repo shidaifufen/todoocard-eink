@@ -76,6 +76,17 @@ test('A white paper background stays neutral and current user-selected fixed pre
   const manual={brightness:101,contrast:108,saturation:117,shadows:0,snap:12};assert.equal(apply(original,manual).applied,manual);
 });
 
+test('Detail-aware snapping cleans flat fields but preserves color transitions without directional streaks',()=>{
+  const source=image(12,8,(x)=>x<6?[220,32,28]:[20,45,219]);
+  const tone={brightness:100,contrast:100,saturation:100,shadows:0,snap:60,protectDetails:true};
+  const output=apply(source,tone).output.data;
+  const pixel=(x,y)=>[...output.slice((y*12+x)*4,(y*12+x)*4+3)];
+  assert.deepEqual(pixel(2,4),[255,0,0]);
+  assert.deepEqual(pixel(5,4),[220,32,28]);
+  assert.deepEqual(pixel(6,4),[20,45,219]);
+  assert.deepEqual(pixel(5,1),pixel(5,6));
+});
+
 test('Photo and online defaults independently select adaptive for scheduled and newly opened images',()=>{
   const state={photoAdaptive:true,sceneAdaptive:false,photoPreset:'natural',scenePreset:'vivid',presets:{}};
   assert.ok(imageTone(state).adaptive);assert.equal(imageTone(state,true).brightness,107);

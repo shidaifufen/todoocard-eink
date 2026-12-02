@@ -19,7 +19,7 @@ class AdaptiveTests(unittest.TestCase):
                     rgb=(15+x,12+y,9+(x+y)%20) if kind=='dark' else (220+x,218+y,216+(x+y)%32) if kind=='bright' else (x*8,)*3 if kind=='gray' else ((250,)*3 if x<28 and y<20 else (12,)*3) if kind=='graphic' else (x*8,y*10,(x+y)%32*8)
                     pixels.append((*rgb,0 if kind=='transparent' else 255))
             source=Image.new('RGBA',(width,height));source.putdata(pixels)
-            result=image_tone.adaptive_settings(source);result.pop('adaptive')
+            result=image_tone.adaptive_settings(source);result.pop('adaptive');result.pop('protectDetails',None)
             self.assertEqual(row['expected'],result,kind)
     def test_config_and_worker_keep_mode_without_tinting_the_whole_card(self):
         self.assertTrue(image_tone.settings({'adaptive':True})['adaptive'])

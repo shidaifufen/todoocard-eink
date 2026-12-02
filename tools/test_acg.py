@@ -4,7 +4,15 @@ from io import BytesIO
 from PIL import Image
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import acg_art,online_scene
+import image_tone
 class ACGTests(unittest.TestCase):
+    def test_detail_snapping_keeps_edges_and_flat_background(self):
+        source=Image.new('RGB',(12,8))
+        source.putdata([(220,32,28)if x<6 else(20,45,219)for y in range(8)for x in range(12)])
+        result=image_tone.tune(source,dict(brightness=100,contrast=100,saturation=100,shadows=0,snap=60,protectDetails=True))
+        self.assertEqual(result.getpixel((2,4)),(255,0,0))
+        self.assertEqual(result.getpixel((5,4)),(220,32,28))
+        self.assertEqual(result.getpixel((6,4)),(20,45,219))
     def test_scheduler_uses_new_category_and_preserves_selected_tone(self):
         buffer=BytesIO();Image.new('RGB',(400,600),(160,190,220)).save(buffer,format='PNG')
         seen=[]
