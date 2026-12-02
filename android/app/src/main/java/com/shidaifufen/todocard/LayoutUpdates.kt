@@ -33,6 +33,13 @@ internal object LayoutUpdates {
             if(target.liveData) !CardLayoutVersions.sameStructure(template,target.template) else !CardLayoutVersions.same(template,target.template)
         }
     }.getOrNull()
+    fun notice(ctx: Context,kind: String): String {
+        val target=if(kind.startsWith("cloud:")) {
+            val board=CloudBoards.load(ctx).firstOrNull{it.planKey==kind}?:return ""
+            target(ctx,board.kind,board)
+        } else if(kind in LayoutPack.kinds) target(ctx,kind) else return ""
+        return if(candidate(ctx,target)!=null) "版式更新待确认，使用已确认版式" else ""
+    }
     fun offer(ctx: Context,target: CardLayoutTarget,pack: LayoutPack.Pack) {
         val single=CardLayoutVersions.subset(pack,setOf(target.kind))
         check(prefs(ctx).edit().putString(target.key,JSONObject().put("origin",target.origin).put("pack",single.json).toString()).commit()) { "更新提示保存失败" }

@@ -75,8 +75,6 @@ internal object CloudBoards {
             onNotice("云端刷新失败，发送上次保存的看板")
             cached(ctx, board)
         }
-        if(LayoutUpdates.candidate(ctx,LayoutUpdates.target(ctx,board.kind,board))!=null)
-            onNotice("这张看板有版式更新待确认，已保留当前版式")
         val card = CardSources.scheduledCard(ctx, active.kind, onNotice, template = active.template)
         return withContext(Dispatchers.Default) { Render.render(card.copy(kind = active.kind), active.template) }
     }
@@ -138,7 +136,12 @@ internal object CloudBoards {
         return boards.toList() to added.first()
     }
 
-    fun historyFor(ctx: Context,id: String) = CardLayoutVersions.history(prefs(ctx),id)
+    fun historyFor(ctx: Context,id: String): List<CardLayoutVersions.Revision> {
+        val current=load(ctx).firstOrNull{it.id==id}?.template
+        return CardLayoutVersions.history(prefs(ctx),id).filter { entry->
+            current==null || !CardLayoutVersions.same(entry.pack.templates.values.single(),current)
+        }.distinctBy{CardLayoutVersions.version(it.pack.templates.values.single())}
+    }
     fun replace(boards: List<Board>,id: String,pack: LayoutPack.Pack): List<Board> = boards.map {
         if(it.id==id) { require(pack.templates.keys==setOf(it.kind));it.copy(pack=pack) } else it
     }

@@ -230,7 +230,9 @@ object LayoutStore {
         val own=CardLayoutVersions.history(prefs(ctx),kind)
         val legacy=history(ctx).mapNotNull { (at,pack)->pack.templates[kind]?.let {
             CardLayoutVersions.Revision(at,CardLayoutVersions.pack(kind,it),origin(ctx,kind)) } }
-        return (own+legacy).distinctBy { CardLayoutVersions.version(it.pack.templates.getValue(kind)) }.take(24)
+        val current=CardLayoutVersions.version(activePack(ctx,kind).templates.getValue(kind))
+        return (own+legacy).filter { CardLayoutVersions.version(it.pack.templates.getValue(kind))!=current }
+            .distinctBy { CardLayoutVersions.version(it.pack.templates.getValue(kind)) }.take(24)
     }
     internal fun restoreCard(ctx: Context,kind: String,revision: CardLayoutVersions.Revision) {
         require(revision.pack.templates.keys==setOf(kind))

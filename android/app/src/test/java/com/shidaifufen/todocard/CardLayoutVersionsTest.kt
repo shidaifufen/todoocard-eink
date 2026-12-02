@@ -29,9 +29,11 @@ class CardLayoutVersionsTest {
         val first=pack("weather" to "天气A","poem" to "诗词A","quote" to "一句A")
         LayoutStore.apply(ctx,first,origins=first.templates.keys.associateWith{"https://github.com/example/repo/blob/main/a.json"})
         val poemBefore=current("poem");val quoteBefore=current("quote")
+        val quoteHistoryBefore=LayoutStore.historyFor(ctx,"quote").map{CardLayoutVersions.version(it.pack.templates.values.single())}
         val second=pack("weather" to "天气B","poem" to "诗词B")
         LayoutStore.apply(ctx,CardLayoutVersions.subset(second,setOf("weather")),origins=mapOf("weather" to "https://github.com/example/repo/blob/main/b.json"))
         assertEquals(poemBefore,current("poem"));assertEquals(quoteBefore,current("quote"))
+        assertEquals(quoteHistoryBefore,LayoutStore.historyFor(ctx,"quote").map{CardLayoutVersions.version(it.pack.templates.values.single())})
         assertTrue(LayoutStore.origin(ctx,"poem").endsWith("a.json"));assertTrue(LayoutStore.origin(ctx,"weather").endsWith("b.json"))
         val prior=LayoutStore.historyFor(ctx,"weather").first { CardLayoutVersions.same(it.pack.templates.getValue("weather"),first.templates.getValue("weather")) }
         LayoutStore.restoreCard(ctx,"weather",prior)
