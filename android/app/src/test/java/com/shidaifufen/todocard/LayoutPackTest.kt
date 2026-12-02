@@ -184,7 +184,16 @@ class LayoutPackTest {
     @Test fun publishedExamplesAndBundledDefaultsStayCompatible() {
         val dir = java.io.File("../../layouts")
         val defaults = dir.resolve("default.json").readText()
-        assertEquals(LayoutPack.parse(ctx.assets.open("layouts/default.json").bufferedReader().use { it.readText() }), LayoutPack.parse(defaults))
+        val bundled = LayoutPack.parse(ctx.assets.open("layouts/default.json").bufferedReader().use { it.readText() })
+        val published = LayoutPack.parse(defaults)
+        // Cloud layouts intentionally advance between APK releases. Validate compatibility and
+        // renderability, rather than forcing the remote JSON to equal an older bundled snapshot.
+        assertEquals(bundled.templates.keys, published.templates.keys)
+        for ((kind, template) in published.templates) {
+            val image = LayoutRender.render(Render.Card(kind = kind, weatherCity = "深圳", weatherTemp = "26"), template)
+            assertEquals(Render.W, image.width); assertEquals(Render.H, image.height)
+            image.recycle()
+        }
         for (name in listOf("weather-blue.json", "quote-weather.json", "daily-brief.json", "focus-list.json",
             "verse-almanac.json", "weather-field.json", "weather-tiles.json", "weather-blocks.json")) {
             val pack = LayoutPack.parse(dir.resolve(name).readText())

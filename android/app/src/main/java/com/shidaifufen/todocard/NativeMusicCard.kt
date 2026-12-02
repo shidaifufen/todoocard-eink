@@ -104,7 +104,7 @@ internal object NativeMusicCard {
         try {
             val cover=MusicCover.analyze(original)
             val cropped=MusicCover.cropped(original,cover)
-            val tone=try { PhotoEdit.resolveAdaptive(cropped,PlanStore.photoPreset(PlanStore.defaultOnlinePhotoPreset),264) }
+            val tone=try { PhotoEdit.resolveAdaptive(cropped,onlineTone(PlanStore.photoPreset(PlanStore.defaultOnlinePhotoPreset)),264) }
                 finally { cropped.recycle() }
             val theme=cover.color to cover.hex
             val editor=JSONObject().put("version",1).put("kind","music").put("font","140").put("item",item)
@@ -116,6 +116,10 @@ internal object NativeMusicCard {
             return render(original,item.getString("title"),item.getString("by"),tone,theme.first,item.getString("source"))
         }finally{original.recycle()}
     }
+
+    // sceneUrl sends brightness=100 for legacy fixed presets with no explicit brightness.
+    // Use that same luminance/contrast path in the background instead of Android's legacy matrix.
+    internal fun onlineTone(input: PhotoEdit.Params) = input.copy(brightness = input.brightness ?: 1f)
 
     internal fun dominant(bitmap: Bitmap): Pair<Int, String> = MusicCover.analyze(bitmap).let { it.color to it.hex }
 
