@@ -25,7 +25,9 @@
           "text": "每日诗词",
           "textSize": 36,
           "color": "white",
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -35,7 +37,9 @@
           "height": 30,
           "text": "{{date}}  ·  {{week}}",
           "textSize": 19,
-          "color": "white"
+          "color": "white",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -46,7 +50,9 @@
           "text": "{{poemTitle}}",
           "textSize": 41,
           "bold": true,
-          "color": "blue"
+          "color": "blue",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -56,7 +62,9 @@
           "height": 50,
           "text": "{{poemBy}}",
           "textSize": 22,
-          "showIf": "poemBy"
+          "showIf": "poemBy",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "rect",
@@ -75,7 +83,9 @@
           "text": "{{poemText}}",
           "textSize": 31,
           "bold": true,
-          "lineHeight": 1.52
+          "lineHeight": 1.52,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "rect",
@@ -94,7 +104,9 @@
           "text": "诗词赏析",
           "textSize": 23,
           "bold": true,
-          "showIf": "poemNote"
+          "showIf": "poemNote",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -105,7 +117,9 @@
           "text": "{{poemNote}}",
           "textSize": 20,
           "lineHeight": 1.45,
-          "showIf": "poemNote"
+          "showIf": "poemNote",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         }
       ]
     },
@@ -209,5 +223,8 @@
         }
       ]
     }
-  }
+  },
+  "requires": [
+    "text-v2"
+  ]
 }

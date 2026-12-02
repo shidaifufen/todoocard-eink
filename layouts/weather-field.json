@@ -25,7 +25,9 @@
           "text": "{{weatherCity}}",
           "textSize": 36,
           "color": "white",
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -35,7 +37,9 @@
           "height": 30,
           "text": "出门天气  ·  {{date}}",
           "textSize": 19,
-          "color": "white"
+          "color": "white",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -46,7 +50,9 @@
           "text": "{{weatherTemp}}°",
           "textSize": 88,
           "color": "blue",
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "weatherIcon",
@@ -63,7 +69,9 @@
           "height": 42,
           "text": "{{weatherText}}   {{weatherLow}}～{{weatherHigh}}°",
           "textSize": 28,
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "rect",
@@ -80,7 +88,9 @@
           "width": 468,
           "height": 36,
           "text": "体感 {{weatherFeels}}°    湿度 {{weatherHumidity}}%",
-          "textSize": 23
+          "textSize": 23,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "weatherHours",
@@ -106,7 +116,9 @@
           "height": 38,
           "text": "未来三天",
           "textSize": 26,
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "forecastBars",
@@ -132,7 +144,9 @@
           "height": 34,
           "text": "日出 {{weatherSunrise}}     日落 {{weatherSunset}}",
           "textSize": 21,
-          "color": "white"
+          "color": "white",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -142,9 +156,14 @@
           "height": 29,
           "text": "空气 AQI {{weatherAqi}}   ·   {{weatherUpdated}}",
           "textSize": 16,
-          "color": "white"
+          "color": "white",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         }
       ]
     }
-  }
+  },
+  "requires": [
+    "text-v2"
+  ]
 }

@@ -166,7 +166,9 @@
           "text": "{{weatherCity}}",
           "textSize": 36,
           "color": "white",
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -176,7 +178,9 @@
           "height": 30,
           "text": "出门天气  ·  {{date}}",
           "textSize": 19,
-          "color": "white"
+          "color": "white",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -187,7 +191,9 @@
           "text": "{{weatherTemp}}°",
           "textSize": 88,
           "color": "blue",
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "weatherIcon",
@@ -204,7 +210,9 @@
           "height": 42,
           "text": "{{weatherText}}   {{weatherLow}}～{{weatherHigh}}°",
           "textSize": 28,
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "rect",
@@ -221,7 +229,9 @@
           "width": 468,
           "height": 36,
           "text": "体感 {{weatherFeels}}°    湿度 {{weatherHumidity}}%",
-          "textSize": 23
+          "textSize": 23,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "weatherHours",
@@ -247,7 +257,9 @@
           "height": 38,
           "text": "未来三天",
           "textSize": 26,
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "forecastBars",
@@ -273,7 +285,9 @@
           "height": 34,
           "text": "日出 {{weatherSunrise}}     日落 {{weatherSunset}}",
           "textSize": 21,
-          "color": "white"
+          "color": "white",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -283,7 +297,9 @@
           "height": 29,
           "text": "空气 AQI {{weatherAqi}}   ·   {{weatherUpdated}}",
           "textSize": 16,
-          "color": "white"
+          "color": "white",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         }
       ]
     },
@@ -638,7 +654,9 @@
           "text": "每日诗词",
           "textSize": 36,
           "color": "white",
-          "bold": true
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -648,7 +666,9 @@
           "height": 30,
           "text": "{{date}}  ·  {{week}}",
           "textSize": 19,
-          "color": "white"
+          "color": "white",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -659,7 +679,9 @@
           "text": "{{poemTitle}}",
           "textSize": 41,
           "bold": true,
-          "color": "blue"
+          "color": "blue",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -669,7 +691,9 @@
           "height": 50,
           "text": "{{poemBy}}",
           "textSize": 22,
-          "showIf": "poemBy"
+          "showIf": "poemBy",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "rect",
@@ -688,7 +712,9 @@
           "text": "{{poemText}}",
           "textSize": 31,
           "bold": true,
-          "lineHeight": 1.52
+          "lineHeight": 1.52,
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "rect",
@@ -707,7 +733,9 @@
           "text": "诗词赏析",
           "textSize": 23,
           "bold": true,
-          "showIf": "poemNote"
+          "showIf": "poemNote",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         },
         {
           "type": "text",
@@ -718,7 +746,9 @@
           "text": "{{poemNote}}",
           "textSize": 20,
           "lineHeight": 1.45,
-          "showIf": "poemNote"
+          "showIf": "poemNote",
+          "minTextSize": 18,
+          "overflow": "ellipsis"
         }
       ]
     },
@@ -1168,5 +1198,8 @@
         }
       ]
     }
-  }
+  },
+  "requires": [
+    "text-v2"
+  ]
 }

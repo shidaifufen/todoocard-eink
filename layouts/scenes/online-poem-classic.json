@@ -112,7 +112,7 @@
           "overflow": "ellipsis",
           "fontFamily": "sans",
           "lineHeight": 1.28,
-          "minTextSize": 14,
+          "minTextSize": 18,
           "showIf": "poemNote",
           "adjustments": {
             "y": {
