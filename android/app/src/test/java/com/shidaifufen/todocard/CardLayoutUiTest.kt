@@ -23,7 +23,21 @@ import android.graphics.Bitmap
 class CardLayoutUiTest {
     @get:Rule val compose=createEmptyComposeRule()
     private var host:ActivityController<ComponentActivity>?=null
-    @After fun close(){host?.close()}
+    @Before fun reset() {
+        val ctx=RuntimeEnvironment.getApplication()
+        for(name in listOf("layout_packs_v1","card_layout_updates_v1","layout_links_v1"))ctx.getSharedPreferences(name,0).edit().clear().commit()
+        ctx.getSharedPreferences("layout_links_v1",0).edit().putBoolean("autoCheck",false).commit()
+        PlanStore.init(ctx);LayoutStore.reload(ctx)
+    }
+    @After fun close(){
+        // These tests create their Activity themselves, so dispose its separate
+        // Dialog composition before the empty Compose rule tears down its clock.
+        host?.get()?.let { activity->compose.runOnUiThread{activity.setContent{}} }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        host?.close()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
     @Test fun batchPreviewSelectsOnlyOneCardAndOffersBeforeAfter() {
         val ctx=RuntimeEnvironment.getApplication()
         PlanStore.init(ctx);LayoutStore.init(ctx)
@@ -97,6 +111,7 @@ class CardLayoutUiTest {
         compose.onNodeWithText("仅回退这张卡片").performClick()
         compose.waitUntil(5000){CardLayoutVersions.same(LayoutStore.activePack(ctx,"poem").templates.getValue("poem"),original)}
         assertTrue(CardLayoutVersions.same(weather,LayoutStore.activePack(ctx,"weather").templates.getValue("weather")))
+        compose.waitUntil(5000) { compose.onAllNodesWithText("仅回退这张卡片").fetchSemanticsNodes().isEmpty() }
     }
 
 }

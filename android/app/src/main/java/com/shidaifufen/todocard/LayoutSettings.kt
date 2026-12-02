@@ -254,7 +254,7 @@ internal fun LayoutPreview(
             }
         }
     }
-    LaunchedEffect(edited, kind, history,selected,showCurrent) {
+    LaunchedEffect(edited, kind, history,showCurrent) {
         ready = false; error = ""
         val result = withContext(Dispatchers.Default) {
             runCatching {
