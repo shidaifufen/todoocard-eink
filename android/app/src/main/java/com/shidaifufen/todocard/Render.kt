@@ -362,9 +362,28 @@ object Render {
             val lastPoemBaseline = startY + (displayLines.size - 1).coerceAtLeast(0) * lineHeight
             val noteTop = (lastPoemBaseline + elementStep(52f)).coerceIn(360f, 560f)
             rule(noteTop)
-            drawText("译注 · 赏析", M, noteTop + 34f, paint(20f, RED, bold = true))
-            wrap(this, card.poemNote, paint(18f), W - M * 2).take(5).forEachIndexed { index, line ->
-                drawText(line, M, noteTop + 62f + index * lineStep(23f).coerceAtMost(27f), paint(18f))
+            val headingPaint = paint(20f, RED, bold = true)
+            val notePaint = paint(18f)
+            drawText("译注 · 赏析", M, noteTop + 34f, headingPaint)
+            val firstBaseline = maxOf(noteTop + 62f,
+                noteTop + 34f + headingPaint.descent() + 6f - notePaint.ascent())
+            val noteStep = maxOf(lineStep(23f).coerceAtMost(27f),
+                notePaint.descent() - notePaint.ascent() + 2f)
+            // Use the actual space above the footer; large text must reserve its glyph height too.
+            val noteBottom = H - 40f + paint(20f).ascent() - 16f
+            val maxNoteLines = (kotlin.math.floor(
+                ((noteBottom - firstBaseline - notePaint.descent()) / noteStep).toDouble()).toInt() + 1)
+                .coerceAtLeast(0)
+            val noteLines = card.poemNote.lineSequence().flatMap { paragraph ->
+                if (paragraph.isEmpty()) sequenceOf("")
+                else wrap(this, paragraph, notePaint, W - M * 2).asSequence()
+            }.toList()
+            val displayNote = noteLines.take(maxNoteLines).toMutableList()
+            if (noteLines.size > maxNoteLines && displayNote.isNotEmpty()) {
+                displayNote[displayNote.lastIndex] = fitLine(displayNote.last() + "…", notePaint, W - M * 2)
+            }
+            displayNote.forEachIndexed { index, line ->
+                drawText(line, M, firstBaseline + index * noteStep, notePaint)
             }
         }
         foot()
