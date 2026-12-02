@@ -126,3 +126,21 @@ test('A manual slider exits adaptive and historical re-edit freezes the applied 
   });
   assert.equal(result.tone.brightness,108);assert.equal(result.tone.adaptive,false);assert.equal(result.photo.path,'original');
 });
+
+
+test('Panel vibrance keeps grayscale, white and deep shadows stable while separating pastel channels',async()=>{
+  const fixtures=JSON.parse(await readFile(new URL('../../android/app/src/test/resources/panel-vibrance.json',import.meta.url),'utf8'));
+  const tone={brightness:100,contrast:100,saturation:100,shadows:0,snap:0,panelVibrance:true};
+  const browser=await import('../../web/online/tone.js');
+  for(const row of fixtures) {
+    const source=image(1,1,()=>row.rgb),result=apply(source,tone).output.data;
+    assert.deepEqual([...result.slice(0,3)],row.expected);
+    const view={...source,data:source.data.slice()};browser.tuneImage({getImageData:()=>view,putImageData(){}},0,0,1,1,tone);
+    assert.deepEqual([...view.data.slice(0,3)],row.expected);
+    assert.equal(Math.max(...row.expected),Math.max(...row.rgb));
+    assert.ok(Math.max(...row.expected)-Math.min(...row.expected)>=Math.max(...row.rgb)-Math.min(...row.rgb));
+  }
+  const pastel=image(32,32,x=>x<16?[208,172,213]:[176,211,223]);
+  assert.equal(adaptiveTone(pastel).panelVibrance,true);
+  assert.equal(adaptiveTone(image(32,32,x=>[x*7,x*7,x*7])).panelVibrance,false);
+});

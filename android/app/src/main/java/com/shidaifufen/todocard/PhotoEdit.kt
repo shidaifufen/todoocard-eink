@@ -45,10 +45,11 @@ object PhotoEdit {
         val brightness: Float? = null, // Online scene brightness as a multiplier of the 0–255 range.
         val adaptive: Boolean = false,
         val protectDetails: Boolean = false,
+        val panelVibrance: Boolean = false,
     ) {
         val isDefault get() = !adaptive && zoom == 1f && dx == 0f && dy == 0f && hue == 0f &&
                 saturation == 1f && exposure == 0f && contrast == 1f && snapThreshold == 0 &&
-                !protectDetails && !fit && gamma == 1f && sharpness == 0f && shadows == 0f && (brightness == null || brightness == 1f)
+                !panelVibrance && !protectDetails && !fit && gamma == 1f && sharpness == 0f && shadows == 0f && (brightness == null || brightness == 1f)
 
         fun vivid() = copy(hue = 0f, saturation = 1.3f, exposure = 0f, contrast = 1.2f,
             snapThreshold = 40, gamma = 1f, sharpness = 0f, shadows = 0f, brightness = 1.07f)
@@ -136,7 +137,7 @@ object PhotoEdit {
     }
 
     private fun finishArtwork(bitmap: Bitmap, height: Int, p: Params) {
-        if (p.gamma == 1f && p.sharpness == 0f && p.shadows == 0f) return
+        if (p.gamma == 1f && p.sharpness == 0f && p.shadows == 0f && !p.panelVibrance) return
         val width = bitmap.width
         val pixels = IntArray(width * height)
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
@@ -149,8 +150,14 @@ object PhotoEdit {
             val luminance = (.299f * r + .587f * g + .114f * b) / 255f
             val remaining = 1f - luminance
             val lift = (255f * p.shadows * luminance * remaining * remaining * remaining).roundToInt()
-            pixels[i] = android.graphics.Color.rgb((r + lift).coerceAtMost(255),
-                (g + lift).coerceAtMost(255), (b + lift).coerceAtMost(255))
+            val channels = intArrayOf((r + lift).coerceAtMost(255), (g + lift).coerceAtMost(255), (b + lift).coerceAtMost(255))
+            if (p.panelVibrance) {
+                val high = channels.max(); val spread = high - channels.min()
+                val luma = .299 * channels[0] + .587 * channels[1] + .114 * channels[2]
+                val factor = 1 + .45 * minOf(1.0, spread / 24.0) * ((224 - spread) / 128.0).coerceIn(0.0, 1.0) * ((luma - 55) / 100).coerceIn(0.0, 1.0)
+                for (channel in 0..2) channels[channel] = (high - (high - channels[channel]) * factor).roundToInt().coerceIn(0,255)
+            }
+            pixels[i] = android.graphics.Color.rgb(channels[0], channels[1], channels[2])
         }
         if (p.sharpness == 0f) {
             bitmap.setPixels(pixels, 0, width, 0, 0, width, height)

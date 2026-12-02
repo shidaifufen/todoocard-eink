@@ -210,7 +210,7 @@ private fun sceneUrl(ctx: Context, scheduled: Boolean = false, category: String?
                 .put("contrast", tone.contrast * 100f).put("saturation", tone.saturation * 100f)
                 .put("shadows", tone.shadows * 100f).put("snap", tone.snapThreshold)
                 .put("hue", tone.hue).put("exposure", tone.exposure)
-                .put("gamma", tone.gamma).put("sharpness", tone.sharpness).put("adaptive",tone.adaptive).put("protectDetails",tone.protectDetails))
+                .put("gamma", tone.gamma).put("sharpness", tone.sharpness).put("adaptive",tone.adaptive).put("protectDetails",tone.protectDetails).put("panelVibrance",tone.panelVibrance))
         }
     }
     return android.net.Uri.parse("$LOCAL/online/index.html").buildUpon()

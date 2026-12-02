@@ -241,6 +241,7 @@ object PlanStore {
                 shadows = data.optDouble("shadows", 0.0).toFloat().coerceIn(0f, 1f),
                 adaptive = data.optBoolean("adaptive"),
                 protectDetails = data.optBoolean("protectDetails"),
+                panelVibrance = data.optBoolean("panelVibrance"),
                 brightness = data.optDouble("brightness").takeIf { it.isFinite() }?.toFloat()?.coerceIn(.65f, 1.45f),
             )
         }.getOrDefault(fallback)
@@ -255,7 +256,7 @@ object PlanStore {
                 .put("exposure", value.exposure).put("contrast", value.contrast)
                 .put("snapThreshold", value.snapThreshold)
                 .put("fit", value.fit).put("gamma", value.gamma).put("sharpness", value.sharpness)
-                .put("shadows", value.shadows).put("adaptive",value.adaptive).put("protectDetails",value.protectDetails)
+                .put("shadows", value.shadows).put("adaptive",value.adaptive).put("protectDetails",value.protectDetails).put("panelVibrance",value.panelVibrance)
             value.brightness?.let { data.put("brightness", it) }
         return data.toString()
     }

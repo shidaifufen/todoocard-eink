@@ -111,7 +111,7 @@ internal object NativeMusicCard {
                 .put("artwork","data:image/jpeg;base64,"+Base64.encodeToString(bytes,Base64.NO_WRAP))
                 .put("verses",org.json.JSONArray()).put("anchor",-1).put("end",-1).put("style","cover").put("theme",theme.second).put("ink","auto").put("query",item.getString("title"))
                 .put("tone",JSONObject().put("brightness",(tone.brightness?:1f)*100).put("contrast",tone.contrast*100).put("saturation",tone.saturation*100)
-                    .put("shadows",tone.shadows*100).put("snap",tone.snapThreshold).put("protectDetails",tone.protectDetails).put("hue",tone.hue).put("exposure",tone.exposure).put("gamma",tone.gamma).put("sharpness",tone.sharpness))
+                    .put("shadows",tone.shadows*100).put("snap",tone.snapThreshold).put("protectDetails",tone.protectDetails).put("panelVibrance",tone.panelVibrance).put("hue",tone.hue).put("exposure",tone.exposure).put("gamma",tone.gamma).put("sharpness",tone.sharpness))
             HistoryDrafts.cacheOnline(ctx,"music",editor.toString())
             return render(original,item.getString("title"),item.getString("by"),tone,theme.first,item.getString("source"))
         }finally{original.recycle()}

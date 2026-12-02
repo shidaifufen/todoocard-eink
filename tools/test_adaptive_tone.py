@@ -19,7 +19,7 @@ class AdaptiveTests(unittest.TestCase):
                     rgb=(15+x,12+y,9+(x+y)%20) if kind=='dark' else (220+x,218+y,216+(x+y)%32) if kind=='bright' else (x*8,)*3 if kind=='gray' else ((250,)*3 if x<28 and y<20 else (12,)*3) if kind=='graphic' else (x*8,y*10,(x+y)%32*8)
                     pixels.append((*rgb,0 if kind=='transparent' else 255))
             source=Image.new('RGBA',(width,height));source.putdata(pixels)
-            result=image_tone.adaptive_settings(source);result.pop('adaptive');result.pop('protectDetails',None)
+            result=image_tone.adaptive_settings(source);result.pop('adaptive');result.pop('protectDetails',None);result.pop('panelVibrance',None)
             self.assertEqual(row['expected'],result,kind)
     def test_config_and_worker_keep_mode_without_tinting_the_whole_card(self):
         self.assertTrue(image_tone.settings({'adaptive':True})['adaptive'])
@@ -30,6 +30,16 @@ class AdaptiveTests(unittest.TestCase):
         with patch.object(online_scene,'draw_provider',side_effect=lambda kind,p:captured.append(online_scene._art_tone.get()) or source):
             online_scene.draw('online_music',tone={'adaptive':True})
         self.assertEqual([{'adaptive':True}],captured)
+
+class PanelVibranceTests(unittest.TestCase):
+    def test_pixels_match_browser_and_frozen_parameters_survive_reload(self):
+        rows=json.loads(Path('android/app/src/test/resources/panel-vibrance.json').read_text())
+        tone={**image_tone.NEUTRAL,'panelVibrance':True}
+        self.assertTrue(image_tone.settings(tone)['panelVibrance'])
+        for row in rows:
+            image=Image.new('RGB',(1,1),tuple(row['rgb']))
+            output=image_tone.tune(image,tone).getpixel((0,0))
+            self.assertTrue(all(abs(a-b)<=1 for a,b in zip(output,row['expected'])),(row,output))
 
 class ModuleDeliveryTests(unittest.IsolatedAsyncioTestCase):
     async def test_every_online_module_is_served_and_allowed_in_android(self):

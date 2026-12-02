@@ -120,6 +120,16 @@ export function tuneImage(context, x, y, width, height, settings) {
     }
     pixels[i] = r; pixels[i+1] = g; pixels[i+2] = b;
   }
+  // Panel-oriented vibrance: preserve the peak channel; suppress extra black/white
+  // mixture in mid/high colored tones without altering neutral gray or deep shadows.
+  if (applied.panelVibrance) for (let i=0;i<pixels.length;i+=4) {
+    const r=pixels[i],g=pixels[i+1],b=pixels[i+2],high=Math.max(r,g,b),spread=high-Math.min(r,g,b);
+    const luma=.299*r+.587*g+.114*b;
+    const factor=1+.45*Math.min(1,spread/24)*Math.max(0,Math.min(1,(224-spread)/128))*Math.max(0,Math.min(1,(luma-55)/100));
+    pixels[i]=clamp(high-(high-r)*factor);
+    pixels[i+1]=clamp(high-(high-g)*factor);
+    pixels[i+2]=clamp(high-(high-b)*factor);
+  }
   if (sharpness && width > 2 && height > 2) {
     const original = pixels.slice(), stride = width * 4;
     for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {

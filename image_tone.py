@@ -19,6 +19,8 @@ def settings(value):
             result["adaptive"] = True
         if value.get("protectDetails") is True:
             result["protectDetails"] = True
+        if value.get("panelVibrance") is True:
+            result["panelVibrance"] = True
         for key, (low, high) in LIMITS.items():
             number = value.get(key)
             if isinstance(number, int):
@@ -73,7 +75,7 @@ def adaptive_settings(image):
         if highlights/count>.025:brightness=max(90,brightness-2)
         if shadows_lost/count>.04:contrast=max(108,contrast-5)
         if highlights/count<=.025 and shadows_lost/count<=.04:break
-    return dict(brightness=brightness,contrast=contrast,saturation=saturation,shadows=shadows,snap=snap,adaptive=True,protectDetails=True)
+    return dict(brightness=brightness,contrast=contrast,saturation=saturation,shadows=shadows,snap=snap,adaptive=True,protectDetails=True,panelVibrance=not gray and not graphic)
 
 
 def tune(image, options):
@@ -92,7 +94,8 @@ def tune(image, options):
     result = image.convert("RGB", matrix)
     snap = options["snap"]
     shadows = options.get("shadows", 0)
-    if not snap and not shadows:
+    panel_vibrance = options.get("panelVibrance", False)
+    if not snap and not shadows and not panel_vibrance:
         return result
     limit = 3 * (snap * 1.1) ** 2
 
@@ -104,6 +107,11 @@ def tune(image, options):
             lift = shadows * 2.55 * luminance * (1 - luminance) ** 3
             pixel = r, g, b = tuple(min(255, round(channel + lift)) for channel in pixel)
             luma += lift
+        if panel_vibrance:
+            high, spread = max(pixel), max(pixel) - min(pixel)
+            factor = 1 + .45 * min(1, spread / 24) * max(0, min(1, (224 - spread) / 128)) * max(0, min(1, (luma - 55) / 100))
+            pixel = r, g, b = tuple(max(0, min(255, round(high - (high - c) * factor))) for c in pixel)
+            luma = .299*r + .587*g + .114*b
         if not snap:
             return pixel
         if max(pixel) - min(pixel) < snap * .45:
@@ -132,7 +140,8 @@ def tune(image, options):
             limit=3*(snap*1.1)**2
             # Shadow lift has already been applied.
             saved_shadows=shadows;shadows=0
-            output.append(finish_pixel(pixel));shadows=saved_shadows
+            saved_vibrance=panel_vibrance;panel_vibrance=False
+            output.append(finish_pixel(pixel));shadows=saved_shadows;panel_vibrance=saved_vibrance
         result.putdata(output)
     else:
         result.putdata([finish_pixel(pixel) for pixel in result.getdata()])
