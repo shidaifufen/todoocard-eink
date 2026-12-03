@@ -8,10 +8,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.json.JSONObject
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[34])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CardLayoutVersionsTest {
     private val ctx get()=RuntimeEnvironment.getApplication()
     @Before fun setup() {
@@ -129,6 +131,55 @@ class CardLayoutVersionsTest {
         CloudBoards.save(ctx,initial)
         CloudBoards.save(ctx,CloudBoards.replace(initial,id,pack("poem" to "next remote version")))
         assertEquals(source,CloudBoards.historyFor(ctx,id).first().sourceVersion)
+    }
+
+    @Test fun unchangedScheduleRendersUpdatedAndRolledBackNativeLayout() = runBlocking {
+        fun colour(value: String) = LayoutPack.parse("""{"schemaVersion":1,"templates":{"quote":{"nodes":[{"type":"rect","fill":"$value"}]}}}""")
+        ContentOptions.setOnline(ctx, "quote", false)
+        val plan = PlanStore.Fixed("08:00", "quote")
+        PlanStore.saveFixed(ctx, listOf(plan))
+        suspend fun pixel(): Int = CardSources.scheduledBitmap(ctx, PlanStore.fixed(ctx).single().template).let {
+            try { it.getPixel(260, 440) } finally { it.recycle() }
+        }
+        LayoutStore.apply(ctx, colour("red"))
+        assertEquals(android.graphics.Color.RED, pixel())
+        LayoutStore.apply(ctx, colour("blue"))
+        assertEquals(android.graphics.Color.BLUE, pixel())
+        val old = LayoutStore.historyFor(ctx, "quote").first { it.pack.templates.getValue("quote").json.contains("red") }
+        LayoutStore.restoreCard(ctx, "quote", old)
+        assertEquals(android.graphics.Color.RED, pixel())
+        assertEquals(plan, PlanStore.fixed(ctx).single())
+    }
+
+    @Test fun scheduledCloudKeepsItsIdAndDoesNotReuseTextFromABeforeUpdateCache() = runBlocking {
+        val origin="https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-schedule-test.json"
+        val (boards, id) = CloudBoards.add(emptyList(), pack("custom" to "version one"), origin)
+        CloudBoards.save(ctx, boards)
+        val before = boards.single()
+        val key = before.planKey
+        val plan = PlanStore.Fixed("08:00", key)
+        PlanStore.saveFixed(ctx, listOf(plan))
+        suspend fun scheduled(fetch: (String) -> LayoutPack.Pack): JSONObject {
+            var draft: JSONObject? = null
+            val bitmap = CloudBoards.scheduledBitmap(ctx, PlanStore.fixed(ctx).single().template, {}, { draft = it }, fetch)
+            bitmap.recycle()
+            return checkNotNull(draft)
+        }
+        val fresh = scheduled { pack("custom" to "live old cache") }
+        assertTrue(fresh.getString("pack").contains("live old cache"))
+        val next = pack("custom" to "confirmed version two")
+        val updated = before.copy(pack = next, sourceVersion = CardLayoutVersions.version(next.templates.getValue("custom")))
+        CloudBoards.save(ctx, listOf(updated))
+        val offline = scheduled { error("offline") }
+        assertTrue(offline.getString("pack").contains("confirmed version two"))
+        assertEquals(id, offline.getString("boardId"))
+        val old = CloudBoards.historyFor(ctx, id).first()
+        CloudBoards.save(ctx, listOf(updated.copy(pack = old.pack, sourceVersion = old.sourceVersion, pinned = true)))
+        val rolledBack = scheduled { next }
+        assertTrue(rolledBack.getString("pack").contains("version one"))
+        assertEquals(id, rolledBack.getString("boardId"))
+        assertEquals(plan, PlanStore.fixed(ctx).single())
+        assertNotNull(LayoutUpdates.candidate(ctx, LayoutUpdates.target(ctx, "custom", CloudBoards.load(ctx).single())))
     }
 
 }

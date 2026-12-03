@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun CardLayoutButton(target: CardLayoutTarget,busy: Boolean=false,
     history: ()->List<CardLayoutVersions.Revision>,
-    onApply: suspend (LayoutPack.Pack,String,Map<String,String>)->Unit) {
+    onApply: suspend (LayoutPack.Pack, String, Map<String,String>, Boolean) -> Unit) {
     val ctx=LocalContext.current;val scope=rememberCoroutineScope()
     val revision by LayoutUpdates.revision.collectAsState()
     val candidate=remember(revision,target){LayoutUpdates.candidate(ctx,target)}
@@ -86,7 +86,7 @@ internal fun CardLayoutButton(target: CardLayoutTarget,busy: Boolean=false,
         LayoutPreview(item.pack,onDismiss={if(!saving)preview=null},onApply={pack->
             saving=true;message=""
             scope.launch {try {
-                onApply(pack,item.origin,mapOf(target.kind to item.sourceVersion.ifBlank{CardLayoutVersions.version(item.pack.templates.getValue(target.kind))}))
+                onApply(pack,item.origin,mapOf(target.kind to item.sourceVersion.ifBlank{CardLayoutVersions.version(item.pack.templates.getValue(target.kind))}), rollback)
                 preview=null;open=false
             }catch(cancelled: CancellationException){throw cancelled}
             catch(error: Exception){message=error.message?:"保存失败"}
@@ -103,8 +103,8 @@ internal fun NativeCardLayoutButton(kind: String,board: CloudBoards.Board?,board
     val ctx=LocalContext.current
     val revision by LayoutStore.revision.collectAsState()
     val target=remember(kind,board,revision){LayoutUpdates.target(ctx,kind,board)}
-    CardLayoutButton(target,busy,history={if(board==null)LayoutStore.historyFor(ctx,kind) else CloudBoards.historyFor(ctx,board.id)}) { pack,origin,versions->
+    CardLayoutButton(target,busy,history={if(board==null)LayoutStore.historyFor(ctx,kind) else CloudBoards.historyFor(ctx,board.id)}) { pack,origin,versions,rollback->
         if(board==null)withContext(Dispatchers.IO){LayoutStore.apply(ctx,pack,origins=mapOf(kind to origin),sourceVersions=versions)}
-        else onSaveBoards(CloudBoards.replace(boards,board.id,pack).map{if(it.id==board.id)it.copy(origin=origin,sourceVersion=versions[kind].orEmpty())else it})
+        else onSaveBoards(CloudBoards.replace(boards,board.id,pack).map{if(it.id==board.id)it.copy(origin=origin,sourceVersion=versions[kind].orEmpty(), pinned=rollback)else it})
     }
 }

@@ -15,9 +15,10 @@ function sendCard() {
 }
 const picker = mountOnline(root, canvas, {
   showPrompt: false,
-  remember: !scheduled,
+  remember: !scheduled && !initialEditor,
   fixedKind: options.get('category') || undefined,
   initialEditor,
+  loadRecent: category => JSON.parse(window.TodooScene.recent?.(category) || '[]'),
   initialProviders:JSON.parse(options.get('providers')||'{}'),
   onProviderChange:(kind,id)=>window.TodooScene.provider?.(kind,id),
   presets: presets?.length ? presets : undefined,

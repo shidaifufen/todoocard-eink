@@ -17,6 +17,7 @@ internal object CloudBoards {
         val pack: LayoutPack.Pack,
         val origin: String,
         val sourceVersion: String = "",
+        val pinned: Boolean = false,
     ) {
         val template get() = pack.templates.getValue(kind)
         val title get() = pack.name
@@ -36,51 +37,72 @@ internal object CloudBoards {
         return board.copy(pack = pack)
     }
 
-    fun cached(ctx: Context, board: Board): Board {
-        if (!board.autoUpdates) return board
+    private fun approvedVersion(board: Board) = CardLayoutVersions.version(board.template)
+    private fun canRefreshText(board: Board) = !board.pinned &&
+        (board.sourceVersion.isBlank() || board.sourceVersion == approvedVersion(board))
+    private fun sameApproval(a: Board, b: Board) =
+        a.origin == b.origin && a.sourceVersion == b.sourceVersion && a.pinned == b.pinned &&
+            CardLayoutVersions.same(a.template, b.template)
+
+    @Synchronized fun cached(ctx: Context, board: Board): Board {
+        if (!board.autoUpdates || !canRefreshText(board)) return board
         return runCatching {
-            val raw = cachedFile(ctx, board).openRead().use(LayoutDownload::read)
-            withPack(board, LayoutPack.parse(raw)).takeIf { CardLayoutVersions.sameStructure(board.template,it.template) } ?: board
+            val entry = cachedFile(ctx, board).openRead().bufferedReader().use { JSONObject(it.readText()) }
+            if (entry.optString("approved") != approvedVersion(board) || entry.optString("origin") != board.origin)
+                return board
+            val pack = LayoutPack.parse(entry.getString("pack"))
+            withPack(board, pack).takeIf { CardLayoutVersions.sameStructure(board.template, it.template) } ?: board
         }.getOrDefault(board)
     }
 
-    suspend fun latest(ctx: Context, board: Board,fetch: (String)->LayoutPack.Pack = LayoutDownload::fetch): Board = withContext(Dispatchers.IO) {
-        if (!board.autoUpdates) return@withContext board
-        val updated = withPack(board, CancellableFetch.run { fetch(board.origin) })
-        val current=load(ctx).firstOrNull{it.id==board.id}
-        if(current!=null && (current.origin!=board.origin || current.sourceVersion!=board.sourceVersion ||
-                !CardLayoutVersions.sameStructure(current.template,board.template))) return@withContext cached(ctx,current)
-        if(!CardLayoutVersions.sameStructure(board.template,updated.template)) {
-            LayoutUpdates.offer(ctx,LayoutUpdates.target(ctx,board.kind,board),updated.pack)
-            return@withContext cached(ctx,board)
-        }
-        val file = cachedFile(ctx, board)
-        synchronized(this@CloudBoards) {
-            val out = file.startWrite()
-            try {
-                out.write(updated.pack.json.toByteArray(Charsets.UTF_8))
-                file.finishWrite(out)
-            } catch (error: Exception) {
-                file.failWrite(out)
-                throw error
+    suspend fun latest(ctx: Context, board: Board, fetch: (String) -> LayoutPack.Pack = LayoutDownload::fetch): Board =
+        withContext(Dispatchers.IO) {
+            if (!board.autoUpdates) return@withContext board
+            val updated = withPack(board, CancellableFetch.run { fetch(board.origin) })
+            synchronized(this@CloudBoards) {
+                val current = load(ctx).firstOrNull { it.id == board.id } ?: return@synchronized board
+                if (!sameApproval(current, board)) return@synchronized cached(ctx, current)
+                if (!CardLayoutVersions.sameStructure(current.template, updated.template) || !canRefreshText(current)) {
+                    LayoutUpdates.offer(ctx, LayoutUpdates.target(ctx, current.kind, current), updated.pack)
+                    return@synchronized cached(ctx, current)
+                }
+                val disk = cachedFile(ctx, current)
+                val entry = JSONObject().put("approved", approvedVersion(current))
+                    .put("origin", current.origin).put("pack", updated.pack.json)
+                val out = disk.startWrite()
+                try {
+                    out.write(entry.toString().toByteArray(Charsets.UTF_8))
+                    disk.finishWrite(out)
+                } catch (error: Exception) {
+                    disk.failWrite(out)
+                    throw error
+                }
+                updated
             }
         }
-        updated
-    }
 
-    suspend fun scheduledBitmap(ctx: Context, key: String, onNotice: (String) -> Unit): android.graphics.Bitmap {
-        val board = withContext(Dispatchers.IO) { load(ctx).firstOrNull { it.planKey == key } }
+    suspend fun scheduledBitmap(ctx: Context, key: String, onNotice: (String) -> Unit,
+                                onEditSource: (JSONObject) -> Unit,
+                                fetch: (String) -> LayoutPack.Pack = LayoutDownload::fetch): android.graphics.Bitmap {
+        fun approved() = load(ctx).firstOrNull { it.planKey == key }
             ?: error("计划中的云端看板已移除，请重新选择")
+        val board = withContext(Dispatchers.IO) { approved() }
         val active = try {
-            latest(ctx, board)
+            latest(ctx, board, fetch)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            onNotice("云端刷新失败，发送上次保存的看板")
-            cached(ctx, board)
+            onNotice("云端刷新失败，发送已确认版式")
+            withContext(Dispatchers.IO) { cached(ctx, approved()) }
         }
         val card = CardSources.scheduledCard(ctx, active.kind, onNotice, template = active.template)
-        return withContext(Dispatchers.Default) { Render.render(card.copy(kind = active.kind), active.template) }
+        return withContext(Dispatchers.IO) {
+            val current = approved()
+            val chosen = if (sameApproval(board, current)) active else cached(ctx, current)
+            Render.render(card.copy(kind = chosen.kind), chosen.template).also {
+                onEditSource(HistoryDrafts.native(chosen.kind, card, chosen))
+            }
+        }
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("cloud_boards", Context.MODE_PRIVATE)
@@ -114,7 +136,8 @@ internal object CloudBoards {
                 val pack = LayoutPack.parse(raw)
                 val kind = entry.getString("kind")
                 require(kind in pack.templates)
-                Board(entry.getString("id"), kind, pack, entry.optString("origin"),entry.optString("sourceVersion"))
+                Board(entry.getString("id"), kind, pack, entry.optString("origin"),
+                    entry.optString("sourceVersion"), entry.optBoolean("pinned"))
             }.getOrNull()
         }
     }
@@ -150,11 +173,11 @@ internal object CloudBoards {
         if(it.id==id) { require(pack.templates.keys==setOf(it.kind));it.copy(pack=pack) } else it
     }
 
-    fun save(ctx: Context, boards: List<Board>) {
+    @Synchronized fun save(ctx: Context, boards: List<Board>) {
         val json = JSONArray()
         for (board in boards) {
             json.put(JSONObject().put("id", board.id).put("kind", board.kind)
-                .put("pack", board.pack.json).put("origin", board.origin).put("sourceVersion",board.sourceVersion))
+                .put("pack", board.pack.json).put("origin", board.origin).put("sourceVersion", board.sourceVersion).put("pinned", board.pinned))
         }
         val p=prefs(ctx);val editor=p.edit().putString("boards",json.toString())
         val previous=load(ctx).associateBy { it.id }
@@ -163,5 +186,11 @@ internal object CloudBoards {
             CardLayoutVersions.record(p,editor,board.id,before.pack,board.pack,before.origin,board.origin,board.sourceVersion.takeIf{it.isNotBlank()})
         }
         check(editor.commit()) { "看板保存失败" }
+        for (old in previous.values) {
+            val next = boards.firstOrNull { it.id == old.id }
+            if (old.autoUpdates && (next == null || !sameApproval(old, next))) {
+                cachedFile(ctx, old).delete()
+            }
+        }
     }
 }

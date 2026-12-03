@@ -162,8 +162,8 @@ internal fun CloudBoardManager(
                                 }
                             }
                             CardLayoutButton(LayoutUpdates.target(ctx,board.kind,board),working,
-                                history={CloudBoards.historyFor(ctx,board.id)}) { pack,origin,versions->
-                                onSave(CloudBoards.replace(boards,board.id,pack).map{if(it.id==board.id)it.copy(origin=origin,sourceVersion=versions[board.kind].orEmpty())else it})
+                                history={CloudBoards.historyFor(ctx,board.id)}) { pack,origin,versions,rollback->
+                                onSave(CloudBoards.replace(boards,board.id,pack).map{if(it.id==board.id)it.copy(origin=origin,sourceVersion=versions[board.kind].orEmpty(), pinned=rollback)else it})
                             }
                             HorizontalDivider()
                         }

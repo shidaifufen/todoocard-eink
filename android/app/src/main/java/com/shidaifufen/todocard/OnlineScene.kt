@@ -47,6 +47,29 @@ internal object OnlineCard {
         file(ctx, category).openRead().use { BitmapFactory.decodeStream(it) }
     } catch (_: java.io.FileNotFoundException) { null }
 
+    @Synchronized
+    fun readWithSource(ctx: Context, category: String?): Pair<Bitmap, JSONObject?>? {
+        val bitmap = read(ctx, category) ?: return null
+        val stamp = fingerprint(ctx, category)
+        val draft = HistoryDrafts.cachedOnline(ctx, category)?.takeIf {
+            stamp.isNotBlank() && it.optString("stamp") == stamp
+        }
+        return bitmap to draft
+    }
+
+    private fun fingerprint(ctx: Context, category: String?): String =
+        file(ctx, category).baseFile.let { if (it.isFile) "${it.lastModified()}:${it.length()}" else "" }
+
+    @Synchronized
+    fun saveWithSource(ctx: Context, bitmap: Bitmap, category: String, raw: String, current: Boolean = false) {
+        save(ctx, bitmap, category)
+        runCatching { HistoryDrafts.cacheOnline(ctx, category, raw, fingerprint(ctx, category)) }
+        if (current) {
+            save(ctx, bitmap)
+            runCatching { HistoryDrafts.cacheOnline(ctx, category, raw, fingerprint(ctx, null), current = true) }
+        }
+    }
+
     fun decode(raw: String): Bitmap {
         require(raw.length <= 3 * 1024 * 1024) { "卡片文件过大" }
         val bytes = Base64.decode(raw.substringAfter('|'), Base64.DEFAULT)
@@ -124,6 +147,7 @@ internal class OnlineBridge(
     private val onError: (String) -> Unit,
     private val editor: String = "null",
     private val onProvider: (String,String)->Unit = {_,_->},
+    private val recentMedia: (String) -> String = { "[]" },
 ) {
     @JavascriptInterface
     fun card(category: String, png: String, itemId: String, source: String) {
@@ -132,6 +156,8 @@ internal class OnlineBridge(
     }
     @JavascriptInterface
     fun initialEditor(): String = editor
+    @JavascriptInterface
+    fun recent(category: String): String = recentMedia(category)
     @JavascriptInterface
     fun provider(key: String, id: String) { onProvider(key,id) }
     @JavascriptInterface
@@ -160,7 +186,11 @@ private fun onlineWebView(
     settings.domStorageEnabled = true
     settings.allowFileAccess = false
     settings.allowContentAccess = false
-    addJavascriptInterface(OnlineBridge({category,png,id,source->ApiSources.rememberEditor(ctx,category,source);onCard(category,png,id,source)}, onHeight, onLyrics, onError, editor) {key,id->ApiSources.select(ctx,key,id)}, "TodooScene")
+    addJavascriptInterface(OnlineBridge({ category, png, id, source ->
+        ApiSources.rememberEditor(ctx, category, source)
+        onCard(category, png, id, source)
+    }, onHeight, onLyrics, onError, editor, { key, id -> ApiSources.select(ctx, key, id) },
+        { category -> RecentMedia.json(ctx, category) }), "TodooScene")
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest) = true
 
@@ -327,32 +357,41 @@ internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String
     }
 }
 
+internal data class OnlineDraw(val bitmap: Bitmap, val id: String, val editor: String)
+
 internal suspend fun randomOnlineCard(ctx: Context, category: String, requireFresh: Boolean,
-                                      onNotice: (String) -> Unit): Bitmap {
+                                      onNotice: (String) -> Unit, onEditSource: (JSONObject) -> Unit): Bitmap {
     require(OnlinePlanCategories.any { it.first == "online_$category" })
-    val bitmap = try {
+    val draw = try {
         val excluded = if (requireFresh) WidgetShuffle.lastItem(ctx, category) else ""
-        val (bitmap, itemId) = withContext(Dispatchers.Default) {
+        withContext(Dispatchers.Default) {
             withTimeout(35_000) {
                 if (category == "music") NativeMusicCard.random(ctx, excluded)
                 else fetchRandomOnlineCard(ctx, category, excluded)
             }
         }
-        if (requireFresh) WidgetShuffle.rememberItem(ctx, category, itemId)
-        bitmap
     } catch (error: Exception) {
         if (error is CancellationException && error !is TimeoutCancellationException || requireFresh) throw error
-        val cached = withContext(Dispatchers.IO) { OnlineCard.read(ctx, category) } ?: throw error
-        onNotice("在线更新失败，使用上次缓存：${error.message.orEmpty().take(100)}")
-        return cached
+        return withContext(Dispatchers.IO) {
+            val (cached, draft) = OnlineCard.readWithSource(ctx, category) ?: throw error
+            onNotice("在线更新失败，使用上次缓存：${error.message.orEmpty().take(100)}")
+            draft?.let(onEditSource)
+            cached
+        }
     }
-    try { withContext(Dispatchers.IO) { OnlineCard.save(ctx, bitmap, category) } }
-    catch (error: CancellationException) { bitmap.recycle(); throw error }
+    try {
+        withContext(Dispatchers.IO) {
+            runCatching { HistoryDrafts.online(category, draw.editor) }.getOrNull()?.let(onEditSource)
+            RecentMedia.rememberEditor(ctx, category, draw.editor)
+            if (requireFresh) WidgetShuffle.rememberItem(ctx, category, draw.id)
+            OnlineCard.saveWithSource(ctx, draw.bitmap, category, draw.editor)
+        }
+    } catch (error: CancellationException) { draw.bitmap.recycle(); throw error }
     catch (_: Exception) { onNotice("卡片已生成，缓存写入失败") }
-    return bitmap
+    return draw.bitmap
 }
 
-private suspend fun fetchRandomOnlineCard(ctx: Context, category: String, excluded: String): Pair<Bitmap, String> {
+private suspend fun fetchRandomOnlineCard(ctx: Context, category: String, excluded: String): OnlineDraw {
     val handler = android.os.Handler(android.os.Looper.getMainLooper())
     val browser = java.util.concurrent.atomic.AtomicReference<WebView?>(null)
     val raw = try {
@@ -388,7 +427,6 @@ private suspend fun fetchRandomOnlineCard(ctx: Context, category: String, exclud
         throw IllegalStateException("在线卡片获取超时（35秒），已结束本次请求", error)
     } finally { handler.post { browser.getAndSet(null)?.closeScene() } }
     return withContext(Dispatchers.Default) {
-        runCatching { HistoryDrafts.cacheOnline(ctx, category, raw.third) }
-        OnlineCard.decode(raw.first) to raw.second
+        OnlineDraw(OnlineCard.decode(raw.first), raw.second, raw.third)
     }
 }

@@ -127,6 +127,52 @@ class HistoryAndStorageTest {
         assertTrue(runCatching { HistoryDrafts.online("music", JSONObject(editor.toString()).put("artwork", "").toString()) }.isFailure)
     }
 
+    @Test fun aScheduledOriginalSurvivesItsTemporaryImportAndIsCleanedWithTheHistory() {
+        val temp = File(ctx.filesDir, "photos/rotation.jpg").apply {
+            parentFile!!.mkdirs()
+            writeBytes(byteArrayOf(21, 42, 63))
+        }
+        PhotoCard.saveLocationNote(temp.path, "合肥")
+        val tone = PhotoEdit.Params(zoom = 1.4f, snapThreshold = 70)
+        val ref = HistoryDrafts.save(ctx, HistoryDrafts.photo(temp.path, PhotoCard.Fields(), tone, retainOriginal = true))
+        assertTrue(temp.delete())
+        val source = HistoryDrafts.read(ctx, ref)!!
+        val original = HistoryDrafts.originalPhoto(ctx, source)!!
+        assertArrayEquals(byteArrayOf(21, 42, 63), original.readBytes())
+        assertEquals("合肥", PhotoCard.locationNote(original.path))
+        assertEquals(tone, PlanStore.decodePhotoEdit(source.getString("tone")))
+        PlanStore.addHistory(ctx, PlanStore.Hist(123, "photo", true, 1, "轮播", editSource = ref))
+        PlanStore.removeHistory(ctx, null)
+        assertFalse(original.exists())
+        assertFalse(File(original.path + ".location").exists())
+    }
+
+    @Test fun onlineHistoryUsesTheEditorPairedWithTheExactCachedCard() {
+        val bitmap = Bitmap.createBitmap(Render.W, Render.H, Bitmap.Config.ARGB_8888)
+        val editor = JSONObject().put("version", 1).put("kind", "movie")
+            .put("item", JSONObject().put("id", "movie:one").put("title", "第一张"))
+        try {
+            OnlineCard.saveWithSource(ctx, bitmap, "movie", editor.toString())
+            val (image, draft) = OnlineCard.readWithSource(ctx, "movie")!!
+            image.recycle()
+            assertEquals("movie:one", draft!!.getJSONObject("editor").getJSONObject("item").getString("id"))
+            val oldDraft = checkNotNull(HistoryDrafts.online("movie", JSONObject(editor.toString())
+                .put("item", JSONObject().put("id", "movie:other")).toString()))
+            File(ctx.filesDir, "online-source-movie.json").writeText(oldDraft.toString())
+            val (oldImage, wrongSource) = OnlineCard.readWithSource(ctx, "movie")!!
+            oldImage.recycle()
+            assertNull(wrongSource)
+        } finally { bitmap.recycle() }
+    }
+
+    @Test fun nativeAndWebviewMusicUseTheSameRecentIdentity() {
+        val editor = JSONObject().put("item", JSONObject().put("title", "Ａ Test！").put("by", "Artist B / Artist A")
+            .put("historyKeys", org.json.JSONArray(listOf("music:atest:artista/artistb"))))
+        RecentMedia.rememberEditor(ctx, "music", editor.toString())
+        assertTrue(RecentMedia.musicKey("A test", "Artist A / Artist B") in RecentMedia.excluded(ctx, "music"))
+        assertTrue(RecentMedia.excluded(ctx, "movie").isEmpty())
+    }
+
     @Test fun exifDeviceCodesResolveToProductNamesAndUnknownModelsRemainReadable() {
         CameraModelNames.initialize(ctx)
         assertEquals("", CameraModelNames.display("", ""))

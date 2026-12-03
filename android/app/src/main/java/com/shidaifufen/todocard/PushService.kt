@@ -71,12 +71,20 @@ class PushService : Service() {
         val wake = getSystemService(android.os.PowerManager::class.java)
             .newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "todocard:push")
         state.value = State(true, message)
+        fun retainSource(draft: org.json.JSONObject) {
+            val retained = runCatching { HistoryDrafts.save(this, draft) }.getOrDefault("")
+            if (retained.isNotBlank()) historyEditSource = retained
+        }
         try {
             wake.acquire(10 * 60_000L)
             val source = when {
                 widget || candidates.distinct().size > 1 -> {
                     val choices = if (widget) WidgetShuffle.candidates(this@PushService) else candidates
                     val picked = RandomCardRefresh.choose(choices, onFailure = { failedKind, ms, why ->
+                        if (historyEditSource.isNotBlank()) {
+                            HistoryDrafts.delete(this@PushService, historyEditSource)
+                            historyEditSource = ""
+                        }
                         val prefix = if (scheduledAt > 0) "计划随机候选" else "小组件随机候选"
                         PlanStore.addHistory(this@PushService, PlanStore.Hist(System.currentTimeMillis(), failedKind, false,
                             (ms / 1000).toInt(), "$prefix · 获取失败：$why · ${ms / 1000}秒 · 尝试其他已选卡片"))
@@ -84,7 +92,8 @@ class PushService : Service() {
                         kind = category
                         report("正在刷新 · ${templateName(category)}", 0, true)
                         val warnings = mutableListOf<String>()
-                        val image = CardSources.scheduledBitmap(this@PushService, category, requireFresh = widget) { warnings += it }
+                        val image = CardSources.scheduledBitmap(this@PushService, category, requireFresh = widget,
+                            onEditSource = { if (warnings.isEmpty()) retainSource(it) }) { warnings += it }
                         if (warnings.isNotEmpty()) {
                             image.recycle()
                             error(warnings.joinToString(" · "))
@@ -97,7 +106,7 @@ class PushService : Service() {
                 }
                 path == null -> {
                     report(if (kind.startsWith("online_")) "正在获取在线卡片…" else "正在准备卡片…", 0, true)
-                    CardSources.scheduledBitmap(this, kind) { notice = it }
+                    CardSources.scheduledBitmap(this, kind, onEditSource = ::retainSource) { notice = it }
                 }
                 else -> {
                     report("正在准备卡片…", 0, true)
@@ -105,12 +114,6 @@ class PushService : Service() {
                 }
             }
             notice=listOf(notice,ApiSources.notice(this,kind),LayoutUpdates.notice(this,kind)).filter(String::isNotBlank).distinct().joinToString(" · ")
-            if (historyEditSource.isBlank() && kind.startsWith("online_")) {
-                historyEditSource = withContext(Dispatchers.IO) {
-                    runCatching { HistoryDrafts.cachedOnline(this@PushService, kind.removePrefix("online_"))
-                        ?.let { HistoryDrafts.save(this@PushService, it) }.orEmpty() }.getOrDefault("")
-                }
-            }
             val payload = withContext(Dispatchers.Default) {
                 try {
                     snapshot = withContext(Dispatchers.IO) {

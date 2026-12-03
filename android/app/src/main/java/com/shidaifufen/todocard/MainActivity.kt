@@ -122,15 +122,16 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
     var boardId by rememberSaveable { mutableStateOf(initialBoard?.id) }
     val installedBoard = boards.find { it.id == boardId && it.kind == kind }
     var refreshedBoard by remember(installedBoard) { mutableStateOf<CloudBoards.Board?>(null) }
-    val selectedBoard = refreshedBoard ?: installedBoard
+    var historyBoard by remember { mutableStateOf<CloudBoards.Board?>(null) }
+    var historyTemplate by remember { mutableStateOf<LayoutPack.Template?>(null) }
+    val selectedBoard = historyBoard ?: refreshedBoard ?: installedBoard
     var cloudRefresh by remember(installedBoard) { mutableIntStateOf(0) }
     var cloudRefreshing by remember(installedBoard) { mutableStateOf(false) }
     val tabState = rememberSaveableStateHolder()
     LaunchedEffect(Unit) { SchedulerWorker.clearLegacyWork(ctx) }
     var onlineSaving by remember { mutableStateOf(false) }
-    var onlineOrigin by remember { mutableStateOf<org.json.JSONObject?>(null) }
     var onlineHistoryEditor by remember { mutableStateOf<String?>(null) }
-    var historyEditing by rememberSaveable { mutableStateOf(false) }
+    var historyEditing by remember { mutableStateOf(false) }
     var historyEditRequest by remember { mutableIntStateOf(0) }
     val onlineSaveMutex = remember { kotlinx.coroutines.sync.Mutex() }
     var onlineSequence by remember { mutableIntStateOf(0) }
@@ -166,6 +167,8 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
     var onlineOverride by remember(kind, boardId) { mutableStateOf<Boolean?>(null) }
     val onlineDefault = remember(kind, sourceRevision) { ContentOptions.online(ctx, kind) }
     val onlineContent = if (historyEditing) false else onlineOverride ?: onlineDefault
+    fun renderCard(value: Render.Card, board: CloudBoards.Board?, template: LayoutPack.Template?, historical: Boolean) =
+        Render.render(if (historical) value else value.copy(history = HistoryToday.cached(ctx)), board?.template ?: template)
     var scanning by remember { mutableStateOf(false) }
     var scanTimedOut by remember { mutableStateOf(false) }
     var showAlbums by remember { mutableStateOf(false) }
@@ -258,9 +261,9 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
             refreshing = false
         }
     }
-    LaunchedEffect(installedBoard, tab, cloudRefresh) {
+    LaunchedEffect(installedBoard, tab, cloudRefresh, historyEditing) {
         val board = installedBoard ?: return@LaunchedEffect
-        if (tab != 0 || !board.autoUpdates) return@LaunchedEffect
+        if (tab != 0 || !board.autoUpdates || historyEditing) return@LaunchedEffect
         cloudRefreshing = true
         try {
             refreshedBoard = withContext(Dispatchers.IO) { CloudBoards.cached(ctx, board) }
@@ -274,7 +277,7 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
             cloudRefreshing = false
         }
     }
-    LaunchedEffect(kind, selectedBoard, contentDay, sourceRevision, layoutRevision) {
+    LaunchedEffect(kind, selectedBoard, contentDay, sourceRevision, layoutRevision, historyEditing) {
         while (refreshing) kotlinx.coroutines.delay(100)
         if (onlineContent && kind in LayoutPack.kinds &&
             !refreshing && CardSources.stale(ctx, kind, selectedBoard?.template)) refreshCard(false)
@@ -286,11 +289,12 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                 if (kind in listOf("photo", "bing", "ai")) {
                     if (!photoReady) null else PhotoCard.render(photoPath, fields, edit, sixColors = true)
                 } else if (kind == "online") OnlineCard.read(ctx, onlineCategory)
-                else Render.render(card.copy(kind = kind, history = HistoryToday.cached(ctx)), selectedBoard?.template)
+                else renderCard(card.copy(kind = kind), selectedBoard, historyTemplate, historyEditing)
             }.getOrNull()
         }
     }
-    LaunchedEffect(edit) {
+    LaunchedEffect(edit, historyEditing) {
+        if (historyEditing) return@LaunchedEffect
         kotlinx.coroutines.delay(300)
         PlanStore.photoEdit = edit
     }
@@ -307,6 +311,9 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
             val path = withContext(Dispatchers.IO) { PhotoCard.importToFiles(ctx, uri) }
             if (path == null) { status = "照片读取失败，请重新选择"; return@launch }
             photoPath = path
+            historyEditing = false
+            historyBoard = null
+            historyTemplate = null
             imageKind = "photo"
             PlanStore.lastPhoto = path
             fields = defaultFields
@@ -335,6 +342,9 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
             imported.forEach { path -> PlanStore.addAlbum(ctx, Uri.fromFile(java.io.File(path)).toString()) }
             val first = imported.first()
             photoPath = first
+            historyEditing = false
+            historyBoard = null
+            historyTemplate = null
             imageKind = "photo"
             PlanStore.lastPhoto = first
             fields = defaultFields
@@ -545,10 +555,13 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
     fun doSend() {
         if (busy) return
         val sentKind = kind
-        val sentCard = card.copy(kind = kind)
+        val historical = historyEditing
+        val sentCard = card.copy(kind = kind, history = if (historical) card.history else HistoryToday.cached(ctx))
         val sentBoard = selectedBoard
+        val sentTemplate = historyTemplate ?: sentKind.takeIf { it in LayoutPack.kinds }?.let {
+            LayoutStore.activePack(ctx, it).templates.getValue(it)
+        }
         val sentCategory = onlineCategory
-        val sentOnlineOrigin = onlineOrigin
         val sentPath = photoPath
         val sentFields = fields
         val sentEdit = edit
@@ -556,14 +569,17 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
         scope.launch {
             try {
                 status = "正在准备卡片…"
+                var capturedOnline: org.json.JSONObject? = null
                 val file = withContext(Dispatchers.IO) {
                     val bmp = if (sentKind in listOf("photo", "bing", "ai")) {
                         check(java.io.File(sentPath).isFile) { "请先选择照片" }
                         if (sentKind == "photo") PhotoCard.resolvePlace(ctx, sentPath, sentFields)
                         PhotoCard.render(sentPath, sentFields, sentEdit)
                     } else if (sentKind == "online") {
-                        checkNotNull(OnlineCard.read(ctx, sentCategory)) { "请先生成在线卡片" }
-                    } else Render.render(sentCard.copy(history = HistoryToday.cached(ctx)), sentBoard?.template)
+                        val (image, draft) = checkNotNull(OnlineCard.readWithSource(ctx, sentCategory)) { "请先生成在线卡片" }
+                        capturedOnline = draft
+                        image
+                    } else Render.render(sentCard, sentBoard?.template ?: sentTemplate)
                     val output = java.io.File.createTempFile("push_", ".png", ctx.cacheDir)
                     try {
                         output.outputStream().use {
@@ -577,11 +593,10 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                 val editSource = withContext(Dispatchers.IO) {
                     runCatching {
                         val source = when {
-                            sentKind in listOf("photo", "bing", "ai") -> HistoryDrafts.photo(sentPath, sentFields, sentEdit)
-                            sentKind == "online" -> sentOnlineOrigin
-                            sentKind in LayoutPack.kinds -> HistoryDrafts.native(sentKind, sentCard).apply {
-                                sentBoard?.let { put("pack", it.pack.json) }
-                            }
+                            sentKind in listOf("photo", "bing", "ai") -> HistoryDrafts.photo(sentPath, sentFields, sentEdit, sentKind)
+                            sentKind == "online" -> capturedOnline
+                            sentKind in LayoutPack.kinds -> HistoryDrafts.native(sentKind, sentCard, sentBoard,
+                                template = sentTemplate.takeIf { sentBoard == null })
                             else -> null
                         }
                         source?.let { HistoryDrafts.save(ctx, it) }.orEmpty()
@@ -639,64 +654,75 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
         scope.launch {
             try {
                 val source = withContext(Dispatchers.IO) { HistoryDrafts.read(ctx, item.editSource) }
-                val nativeKind = source?.optString("kind")
-                val pack = source?.optString("pack")?.takeIf(String::isNotBlank)?.let {
-                    runCatching { LayoutPack.parse(it) }.getOrNull()
+                val currentBoard = boards.firstOrNull {
+                    it.id == source?.optString("boardId") || it.planKey == item.template ||
+                        (source?.has("pack") == true && it.title == item.template && it.kind == source.optString("kind"))
                 }
+                val nativeKind = source?.optString("kind") ?: currentBoard?.kind ?: item.template
                 if (nativeKind == "online" && source != null) {
                     val category = source.getString("category")
                     val editor = source.getJSONObject("editor").toString()
                     require(CardSidebarStore.scenes.any { it.first == category })
-                    onlineOrigin = source
                     onlineHistoryEditor = editor
                     kind = "online"
                     onlineCategory = category
                     boardId = null
+                    historyBoard = null
+                    historyTemplate = null
                     preview = null
                     tab = 0
-                    historyEditing = false
-                    status = "已引用当次原封面、歌词与调色参数，正在恢复在线编辑器"
-                } else if (nativeKind in LayoutPack.kinds && source != null) {
                     historyEditing = true
-                    card = PlanStore.decodeCard(source.getString("card"))
-                    onlineCategory = null
-                    kind = nativeKind!!
-                    boardId = null
-                    if (pack != null) {
-                        val clone = org.json.JSONObject(pack.json).put("name", pack.name + " · 历史副本")
-                        val added = CloudBoards.add(boards, LayoutPack.parse(clone.toString()), "")
-                        withContext(Dispatchers.IO) { CloudBoards.save(ctx, added.first) }
-                        boards = added.first
-                        boardId = added.second
+                    status = "已恢复当次原素材与编辑参数"
+                } else if (nativeKind in LayoutPack.kinds) {
+                    val pack = source?.optString("pack")?.takeIf(String::isNotBlank)?.let(LayoutPack::parse)
+                    val template = source?.optString("template")?.takeIf(String::isNotBlank)?.let {
+                        val document = org.json.JSONObject().put("schemaVersion", 1)
+                            .put("templates", org.json.JSONObject().put(nativeKind, org.json.JSONObject(it)))
+                        LayoutPack.parse(document.toString()).templates.getValue(nativeKind)
                     }
+                    val restored = if (source?.has("card") == true) HistoryDrafts.card(source)
+                        else PlanStore.card(ctx).copy(history = HistoryToday.cached(ctx))
+                    historyEditing = true
+                    card = restored
+                    onlineCategory = null
+                    onlineHistoryEditor = null
+                    kind = nativeKind
+                    boardId = currentBoard?.id
+                    historyBoard = pack?.let {
+                        CloudBoards.Board(currentBoard?.id ?: source?.optString("boardId").orEmpty().ifBlank { "history" },
+                            nativeKind, it, "")
+                    } ?: currentBoard?.copy(origin = "")
+                    historyTemplate = template
                     preview = null
                     tab = 0
-                    if (pack == null && kind !in listOf("calendar", "progress")) historyEditRequest++
-                    status = "已恢复发送时的内容与排版，当前使用手动内容"
+                    historyEditRequest++
+                    status = if (source?.has("card") == true) "已打开原卡片并载入当次内容"
+                        else "已打开原卡片，此记录未保存当次编辑内容"
                 } else {
-                    val original = source?.optString("path")?.let { java.io.File(it) }?.takeIf {
-                        it.isFile && it.canonicalPath.startsWith(ctx.filesDir.canonicalPath + java.io.File.separator) &&
-                            it.length() == source.optLong("size") && it.lastModified() == source.optLong("modified")
-                    }
+                    val original = source?.let { withContext(Dispatchers.IO) { HistoryDrafts.originalPhoto(ctx, it) } }
                     val selected = original ?: withContext(Dispatchers.IO) { HistoryCards.file(ctx, item.snapshot) }
                         ?: error("历史图片已不可用")
                     val imported = original?.absolutePath ?: withContext(Dispatchers.IO) {
                         PhotoCard.importToFiles(ctx, Uri.fromFile(selected))
                     } ?: error("无法载入历史图片")
+                    historyEditing = true
+                    historyBoard = null
+                    historyTemplate = null
                     photoPath = imported
-                    imageKind = "photo"
-                    PlanStore.lastPhoto = imported
-                    fields = if (original != null) HistoryDrafts.fields(source!!) else
+                    imageKind = (source?.optString("imageKind")?.takeIf { it in listOf("photo", "bing", "ai") }
+                        ?: item.template.takeIf { it in listOf("bing", "ai") } ?: "photo")
+                        .takeIf { original != null } ?: "photo"
+                    fields = if (original != null) HistoryDrafts.fields(checkNotNull(source)) else
                         PhotoCard.Fields(false, false, false, false, false, false, resolveOnline = false)
-                    edit = if (original != null) PlanStore.decodePhotoEdit(source!!.optString("tone")) else PhotoEdit.Params(fit = true)
-                    kind = "photo"
+                    edit = if (original != null) PlanStore.decodePhotoEdit(source?.optString("tone").orEmpty()) else PhotoEdit.Params(fit = true)
+                    kind = imageKind
                     onlineCategory = null
+                    onlineHistoryEditor = null
                     boardId = null
                     preview = null
-                    historyEditing = false
                     tab = 2
-                    status = if (original != null) "已恢复原照片与调色参数，可编辑后推送" else
-                        "已将当次卡面作为图片打开，可裁切、调色后推送"
+                    status = if (original != null) "已打开原图片并恢复裁切、调色与信息条"
+                        else "此记录未保留可用原素材，已打开当次卡面"
                 }
             } catch (error: Exception) { status = "历史编辑失败：${error.message}" }
         }
@@ -782,6 +808,9 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                         pairedName.ifEmpty { pairedAddress }, found, device?.device?.address,
                         boards = boards, selectedBoard = selectedBoard, onlineCategory = onlineCategory.takeIf { kind == "online" && selectedBoard == null },
                         contentEditRequest = historyEditRequest,
+                        onHistoryBoard = if (historyEditing) { pack ->
+                            selectedBoard?.let { historyBoard = it.copy(pack = pack, origin = "") }
+                        } else null,
                         onSaveBoards = { next ->
                             withContext(Dispatchers.IO) { CloudBoards.save(ctx, next) }
                             if (next.none { it.id == boardId }) {
@@ -791,8 +820,10 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                             boards = next
                         },
                         onBoard = { board ->
+                            if (historyEditing) card = PlanStore.card(ctx).copy(history = HistoryToday.cached(ctx))
+                            historyBoard = null
+                            historyTemplate = null
                             historyEditing = false
-                            onlineOrigin = null
                             onlineHistoryEditor = null
                             if (boardId != board.id) {
                                 preview = null
@@ -803,8 +834,10 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                             boardId = board.id
                         },
                         onKind = { key ->
+                            if (historyEditing) card = PlanStore.card(ctx).copy(history = HistoryToday.cached(ctx))
+                            historyBoard = null
+                            historyTemplate = null
                             historyEditing = false
-                            onlineOrigin = null
                             onlineHistoryEditor = null
                             val category = CardSidebarStore.category(key)
                             val next = if (category != null) "online" else key
@@ -822,7 +855,8 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                                 edit = if (next == "photo") PlanStore.photoEdit.withTone(PlanStore.defaultPhotoTone) else PlanStore.defaultPhotoTone
                             }
                         }, onCard = {
-                            card = it; PlanStore.saveCard(ctx, PlanStore.defaultLayout(ctx, it))
+                            card = it
+                            if (!historyEditing) PlanStore.saveCard(ctx, PlanStore.defaultLayout(ctx, it))
                             if (kind in listOf("quote", "poem")) {
                                 onlineOverride = false
                                 status = "已应用手动内容，可随时切回联网更新"
@@ -854,19 +888,15 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                                                 val image = OnlineCard.decode(raw)
                                                 try {
                                                     withContext(Dispatchers.IO) {
-                                                        OnlineCard.save(ctx, image)
                                                         try {
-                                                            OnlineCard.save(ctx, image, category)
-                                                            runCatching { HistoryDrafts.cacheOnline(ctx, category, source) }
+                                                            OnlineCard.saveWithSource(ctx, image, category, source, current = true)
+                                                            if (!historyEditing) RecentMedia.rememberEditor(ctx, category, source)
                                                         } catch (error: java.io.IOException) {
                                                             android.util.Log.w("TodooOnline", "Could not save category cache", error)
                                                         }
                                                     }
                                                 } finally { image.recycle() }
                                             } finally { onlineSaveMutex.unlock() }
-                                        }
-                                        if (sequence == onlineSequence) {
-                                            onlineOrigin = runCatching { HistoryDrafts.online(category, source) }.getOrNull()
                                         }
                                         onlineRevision++
                                     } catch (error: kotlinx.coroutines.CancellationException) {
@@ -884,9 +914,10 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                         photoPath = photoPath, photoEdit = edit, onPhotoEdit = { edit = it },
 
                         onSourceMode = { online ->
-                            historyEditing = false
-                            onlineOverride = online
-                            if (online) refreshCard() else status = "已选择手动内容，可编辑后推送"
+                            if (!historyEditing) {
+                                onlineOverride = online
+                                if (online) refreshCard() else status = "已选择手动内容，可编辑后推送"
+                            }
                         })
                     1 -> CarouselScreen(carouselPhotos, selectedCarousel, busy,
                         onAddPhotos = ::addCarouselPhotos,
@@ -911,9 +942,14 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                         onFields = { fields = it },
                         onLocationSaved = { photoLocationRevision++ },
                         onEdit = { edit = it }, onUse = {
-                            PlanStore.photoEdit = edit
+                            if (!historyEditing) {
+                                PlanStore.photoEdit = edit
+                                if (imageKind == "photo") PlanStore.lastPhoto = photoPath
+                            }
                             boardId = null
-                            kind = imageKind; onlineCategory = null; if (imageKind == "photo") PlanStore.lastPhoto = photoPath; tab = 0
+                            kind = imageKind
+                            onlineCategory = null
+                            tab = 0
                         })
                     3 -> PlanScreen(ctx, boards = boards, onReplay = ::replayHistory, onEdit = ::editHistory)
                     else -> SettingsScreen(pairedName, pairedAddress, defaultFields, found,

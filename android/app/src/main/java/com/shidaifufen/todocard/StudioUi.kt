@@ -92,6 +92,7 @@ internal fun StudioScreen(
     selectedBoard: CloudBoards.Board?,
     onlineCategory: String?,
     contentEditRequest: Int,
+    onHistoryBoard: ((LayoutPack.Pack) -> Unit)? = null,
     onSaveBoards: suspend (List<CloudBoards.Board>) -> Unit,
     onBoard: (CloudBoards.Board) -> Unit,
     onKind: (String) -> Unit,
@@ -121,10 +122,17 @@ internal fun StudioScreen(
     var layoutOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var handledEditRequest by rememberSaveable { mutableIntStateOf(0) }
-    LaunchedEffect(contentEditRequest) {
-        if (contentEditRequest > handledEditRequest) { editing = true; handledEditRequest = contentEditRequest }
-    }
+
     var editingBoard by remember { mutableStateOf(false) }
+    LaunchedEffect(contentEditRequest) {
+        if (contentEditRequest == 0) handledEditRequest = 0
+        if (contentEditRequest > handledEditRequest) {
+            handledEditRequest = contentEditRequest
+            if (selectedBoard != null) editingBoard = true
+            else if (kind in listOf("progress", "calendar")) layoutOpen = true
+            else editing = true
+        }
+    }
     var savingBoard by remember { mutableStateOf(false) }
     var boardSaveError by remember { mutableStateOf("") }
     var generating by remember { mutableStateOf(false) }
@@ -250,7 +258,7 @@ internal fun StudioScreen(
                     Text(if (isImage) "编辑照片" else "编辑内容")
                 }
             }
-            if(!isImage && kind!="online") NativeCardLayoutButton(kind,selectedBoard,boards,busy,onSaveBoards)
+            if(!isImage && kind!="online" && onHistoryBoard == null) NativeCardLayoutButton(kind,selectedBoard,boards,busy,onSaveBoards)
             if (selectedBoard != null) TextButton(enabled = !busy, onClick = {
                 boardSaveError = ""
                 editingBoard = true
@@ -317,7 +325,8 @@ internal fun StudioScreen(
             boardSaveError = ""
             scope.launch {
                 try {
-                    onSaveBoards(boards.map { if (it.id == selectedBoard.id) it.copy(pack = pack) else it })
+                    if (onHistoryBoard != null) onHistoryBoard(pack)
+                    else onSaveBoards(boards.map { if (it.id == selectedBoard.id) it.copy(pack = pack) else it })
                     editingBoard = false
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled

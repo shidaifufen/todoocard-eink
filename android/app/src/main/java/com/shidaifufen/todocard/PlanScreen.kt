@@ -110,7 +110,7 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
         }) {
             if (hist.isEmpty()) Text("还没有发送记录", fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text("点击记录查看图片，可再次编辑或重新推送。仅存卡面的旧记录将作为图片编辑。", fontSize = 11.sp, color = StudioMuted)
+            Text("点击记录可再次编辑或重新推送。", fontSize = 11.sp, color = StudioMuted)
             hist.takeLast(if (allHistory) 200 else 10).reversed().forEach { h ->
                 Column {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -157,7 +157,7 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
             },
             dismissButton = {
                 Row {
-                    TextButton(enabled = image != null && !pushState.running,
+                    TextButton(enabled = (image != null || item.editSource.isNotBlank()) && !pushState.running,
                         onClick = { selected = null; onEdit(item) }) { Text("再次编辑") }
                     TextButton(onClick = { selected = null }) { Text("关闭") }
                 }

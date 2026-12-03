@@ -12,8 +12,24 @@ internal object HistoryDrafts {
     private fun file(ctx: Context, id: String): File? =
         id.takeIf { it.matches(Regex("[a-f0-9-]{36}")) }?.let { File(directory(ctx), "$it.json") }
 
-    fun native(kind: String, card: Render.Card): JSONObject = JSONObject().put("version", 1)
-        .put("kind", kind).put("card", PlanStore.encodeCard(card))
+    fun native(kind: String, card: Render.Card, board: CloudBoards.Board? = null,
+               template: LayoutPack.Template? = null): JSONObject = JSONObject().put("version", 1)
+        .put("kind", kind).put("card", PlanStore.encodeCard(card)).apply {
+            board?.let { put("boardId", it.id); put("pack", it.pack.json) }
+            template?.let { put("template", it.json) }
+            card.history?.let { event ->
+                put("event", JSONObject().put("year", event.year).put("title", event.title)
+                    .put("description", event.description).put("source", event.source)
+                    .put("day", event.day.toString()))
+            }
+        }
+
+    fun card(data: JSONObject): Render.Card = PlanStore.decodeCard(data.getString("card")).copy(
+        history = data.optJSONObject("event")?.let {
+            HistoryToday.Event(it.getInt("year"), it.getString("title"), it.getString("description"),
+                it.getString("source"), java.time.LocalDate.parse(it.getString("day")))
+        }
+    )
 
     fun online(category: String, raw: String): JSONObject? {
         require(raw.length <= 2 * 1024 * 1024) { "在线素材过大" }
@@ -27,23 +43,26 @@ internal object HistoryDrafts {
         return JSONObject().put("version", 1).put("kind", "online").put("category", category).put("editor", editor)
     }
 
-    fun cacheOnline(ctx: Context, category: String, raw: String) {
-        val data = online(category, raw) ?: return
-        val target = AtomicFile(File(ctx.filesDir, "online-source-$category.json"))
+    fun cacheOnline(ctx: Context, category: String, raw: String, stamp: String = "", current: Boolean = false) {
+        val data = online(category, raw)?.put("stamp", stamp) ?: return
+        val slot = if (current) "current" else category
+        val target = AtomicFile(File(ctx.filesDir, "online-source-$slot.json"))
         val out = target.startWrite()
         try { out.write(data.toString().toByteArray(Charsets.UTF_8)); target.finishWrite(out) }
         catch (error: Exception) { target.failWrite(out); throw error }
     }
 
-    fun cachedOnline(ctx: Context, category: String): JSONObject? = runCatching {
-        require(CardSidebarStore.scenes.any { it.first == category })
-        val file = File(ctx.filesDir, "online-source-$category.json")
+    fun cachedOnline(ctx: Context, category: String?): JSONObject? = runCatching {
+        require(category == null || CardSidebarStore.scenes.any { it.first == category })
+        val file = File(ctx.filesDir, "online-source-${category ?: "current"}.json")
         require(file.length() in 1..3 * 1024 * 1024)
-        JSONObject(file.readText()).takeIf { it.optString("category") == category }
+        JSONObject(file.readText()).takeIf { category == null || it.optString("category") == category }
     }.getOrNull()
 
-    fun photo(path: String, fields: PhotoCard.Fields, tone: PhotoEdit.Params): JSONObject =
-        JSONObject().put("version", 1).put("kind", "photo").put("path", path)
+    fun photo(path: String, fields: PhotoCard.Fields, tone: PhotoEdit.Params, kind: String = "photo",
+              retainOriginal: Boolean = false): JSONObject =
+        JSONObject().put("version", 1).put("kind", "photo").put("imageKind", kind).put("path", path)
+            .put("retainOriginal", retainOriginal || kind != "photo")
             .put("modified", File(path).lastModified()).put("size", File(path).length())
             .put("tone", PlanStore.encodePhotoEdit(tone)).put("fields", JSONObject()
                 .put("date", fields.date).put("time", fields.time).put("camera", fields.camera)
@@ -57,15 +76,42 @@ internal object HistoryDrafts {
             p.optDouble("textScale", .85).toFloat().coerceIn(.8f, 1.5f), p.optBoolean("resolveOnline"))
     }
 
+    fun originalPhoto(ctx: Context, data: JSONObject): File? = runCatching {
+        if (data.optString("kind") != "photo") return null
+        File(data.getString("path")).canonicalFile.takeIf {
+            it.isFile && it.toPath().startsWith(ctx.filesDir.canonicalFile.toPath()) &&
+                it.length() == data.optLong("size") && it.lastModified() == data.optLong("modified")
+        }
+    }.getOrNull()
+
     fun save(ctx: Context, data: JSONObject): String {
-        val bytes = data.toString().toByteArray(Charsets.UTF_8)
-        require(bytes.size <= 3 * 1024 * 1024) { "编辑数据过大" }
         val id = UUID.randomUUID().toString()
         val target = AtomicFile(checkNotNull(file(ctx, id)))
-        val out = target.startWrite()
-        try { out.write(bytes); target.finishWrite(out) }
-        catch (error: Exception) { target.failWrite(out); throw error }
-        return id
+        try {
+            val durable = if (data.optString("kind") == "photo") {
+                val original = checkNotNull(originalPhoto(ctx, data)) { "原图已不可用" }
+                if (!data.optBoolean("retainOriginal") && original.parentFile == File(ctx.filesDir, "photos").canonicalFile) data
+                else {
+                    val copy = File(directory(ctx), "$id.original")
+                    original.copyTo(copy)
+                    for (suffix in listOf(".place", ".location")) {
+                        val metadata = File(original.path + suffix)
+                        if (metadata.isFile) metadata.copyTo(File(copy.path + suffix))
+                    }
+                    JSONObject(data.toString()).put("path", copy.path)
+                        .put("size", copy.length()).put("modified", copy.lastModified())
+                }
+            } else data
+            val bytes = durable.toString().toByteArray(Charsets.UTF_8)
+            require(bytes.size <= 3 * 1024 * 1024) { "编辑数据过大" }
+            val out = target.startWrite()
+            try { out.write(bytes); target.finishWrite(out) }
+            catch (error: Exception) { target.failWrite(out); throw error }
+            return id
+        } catch (error: Exception) {
+            delete(ctx, id)
+            throw error
+        }
     }
 
     fun read(ctx: Context, id: String): JSONObject? = runCatching {
@@ -76,13 +122,15 @@ internal object HistoryDrafts {
 
     fun prune(ctx: Context, retained: Set<String>) {
         val cutoff = System.currentTimeMillis() - 86400000
-        directory(ctx).listFiles()?.filter { it.nameWithoutExtension !in retained && it.lastModified() < cutoff }
+        directory(ctx).listFiles()?.filter { it.name.substringBefore('.') !in retained && it.lastModified() < cutoff }
             ?.forEach { it.delete() }
     }
 
     internal fun delete(ctx: Context, id: String): Long {
         val target=file(ctx,id)?:return 0
-        return listOf(target,File(target.path+".bak"),File(target.path+".new")).sumOf { f ->
+        return listOf(target, File(target.path + ".bak"), File(target.path + ".new"),
+            File(directory(ctx), "$id.original"), File(directory(ctx), "$id.original.place"),
+            File(directory(ctx), "$id.original.location")).sumOf { f ->
             val bytes=f.length()
             if(f.isFile && f.delete()) bytes else 0L
         }

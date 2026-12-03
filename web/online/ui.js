@@ -1,11 +1,11 @@
 import {adaptive} from './adaptive-tone.js';
 import {optionsFor,usageText} from './providers.js';
-import { findItems, kinds, loadArt, loadPhraseLayout, randomItems, songLyrics } from './sources.js';
+import { findItems, kinds, loadArt, loadPhraseLayout, mediaKeys, randomItems, recentRank, rememberMedia, songLyrics } from './sources.js';
 import { analyzeCover, mountTone, neutral, panelColors, vivid } from './tone.js';
 import { paint, paintPrompt } from './render.js';
 
 export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {}, showPrompt = true, openLyrics,
-  remember = false, initialTone = adaptive, presets, fixedKind, initialEditor, initialProviders = {}, onProviderChange = () => {}, onError = () => {} } = {}) {
+  remember = false, initialTone = adaptive, presets, fixedKind, initialEditor, initialProviders = {}, onProviderChange = () => {}, onError = () => {}, loadRecent } = {}) {
   root.innerHTML = [
     '<div class="online-picker">',
     '<label>类型<select aria-label="类型" data-online="kind"></select></label>',
@@ -35,6 +35,24 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
   let phraseLayout;
   let operation = 0, lyricOperation = 0;
   const seen = new Set();
+  const lastTerm = {};
+  const recentKey = 'todocard-recent-media-v1';
+  const recentRows = category => {
+    try {
+      const rows = loadRecent ? loadRecent(category) : JSON.parse(localStorage.getItem(recentKey) || '{}')[category];
+      return Array.isArray(rows) ? rows.filter(Array.isArray) : [];
+    } catch { return []; }
+  };
+  function recordSelection(hit) {
+    if (loadRecent) return; // The Android bridge shares this state with its background renderer.
+    const keys = mediaKeys(kind, hit);
+    if (!keys.length) return;
+    try {
+      const all = JSON.parse(localStorage.getItem(recentKey) || '{}');
+      all[kind] = rememberMedia(recentRows(kind), keys);
+      localStorage.setItem(recentKey, JSON.stringify(all));
+    } catch {}
+  }
   const current = () => root.isConnected;
   let ready = false;
   let anchor = -1, end = -1, selectingEnd = false, tone = initialTone, redraw;
@@ -223,7 +241,8 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
   async function select(hit, ticket) {
     const art = await loadArt(hit.artwork, hit.artworkFallback);
     if (!current() || ticket !== operation) return;
-    item = hit;
+    const keys = mediaKeys(kind, hit);
+    item = keys.length ? { ...hit, historyKeys: keys } : hit;
     artwork = art;
     cachedArt = '';
     if (art) {
@@ -245,7 +264,22 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     seen.add(item.id);
     status.textContent = ['已生成卡面',item.requestProvider?.fallback?usageText(item.requestProvider):item.source].filter(Boolean).join(' · ');
     draw();
+    recordSelection(hit);
     if (kind === 'music' && $('style').value !== 'cover') void refreshLyrics();
+  }
+
+  function randomCandidates(category, excluded) {
+    const recent = recentRows(category);
+    const currentKeys = mediaKeys(category, item);
+    return options => randomItems(category, provider(), {
+      previousTerm:lastTerm[category], onTerm:term=>{lastTerm[category]=term;},
+      ...options,
+      ...(category === 'music' || category === 'movie' ? {
+        excludeRecent:hit => hit.id === excluded || hit.id === item?.id ||
+          mediaKeys(category,hit).some(key=>currentKeys.includes(key)) ||
+          (options?.unseen !== false && recentRank(recent,mediaKeys(category,hit)) >= 0),
+      } : {}),
+    });
   }
 
   async function choose(fetchItems, random, excluded, selectFirst = false) {
@@ -253,8 +287,14 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     ++lyricOperation;
     status.textContent = random ? '正在抽取…' : '正在查询…';
     try {
-      const [matches, layout] = await Promise.all([
-        fetchItems(), kind === 'english' ? loadPhraseLayout() : undefined,
+      const media = random && ['music','movie'].includes(kind);
+      const recent = media ? recentRows(kind) : [];
+      let [matches, layout] = await Promise.all([
+        media ? fetchItems({ unseen: true }).catch(first => {
+          if (!current() || ticket !== operation) return [];
+          return fetchItems({ unseen: false }).catch(() => { throw first; });
+        }) : fetchItems(),
+        kind === 'english' ? loadPhraseLayout() : undefined,
       ]);
       if (!current() || ticket !== operation) return;
       phraseLayout = layout;
@@ -268,10 +308,14 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       if (random) {
         const eligible = matches.filter(candidate => candidate.id !== item?.id && candidate.id !== excluded);
         const unseen = eligible.filter(candidate => !seen.has(candidate.id));
-        const candidates = unseen.length ? unseen : eligible;
+        const candidates = media ? [...eligible] : unseen.length ? unseen : eligible;
         if (!candidates.length) throw new Error('暂时没有其他结果，请再抽一次或换个关键词。');
         for (let attempt = 0; attempt < 3 && candidates.length; attempt++) {
-          const index = Math.floor(Math.random() * candidates.length);
+          const ranks = media ? candidates.map(candidate => recentRank(recent,mediaKeys(kind,candidate))) : [];
+          const earliest = ranks.length ? Math.min(...ranks) : -1;
+          const available = ranks.length ? ranks.flatMap((rank,index)=>rank === earliest ? [index] : []) :
+            candidates.map((_,index)=>index);
+          const index = available[Math.floor(Math.random() * available.length)];
           const hit = candidates[index];
           try {
             await select(hit, ticket);
@@ -333,7 +377,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     event.preventDefault();
     void choose(() => findItems(kind, $('query').value,provider()), false, undefined, Boolean(kinds[kind].action));
   };
-  $('random').onclick = () => void choose(() => randomItems(kind,provider()), true);
+  $('random').onclick = () => void choose(randomCandidates(kind), true);
   $('results').onchange = async () => {
     const hit = result[Number($('results').value) - 1];
     if (!hit) return;
@@ -400,6 +444,6 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       $('kind').onchange();
     }
     const direct = Boolean(kinds[category]?.action);
-    return choose(() => randomItems(category,provider()), !direct, excluded, direct);
+    return choose(randomCandidates(category, excluded), !direct, excluded, direct);
   } };
 }

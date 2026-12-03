@@ -22,7 +22,7 @@ internal object LayoutUpdates {
     val revision=change.asStateFlow()
     private fun prefs(ctx: Context)=ctx.getSharedPreferences("card_layout_updates_v1",0)
     fun target(ctx: Context,kind: String,board: CloudBoards.Board?=null): CardLayoutTarget =
-        if(board!=null) CardLayoutTarget("board:${board.id}",kind,board.title,board.pack,board.origin,board.id,board.autoUpdates,board.sourceVersion)
+        if(board!=null) CardLayoutTarget("board:${board.id}",kind,board.title,board.pack,board.origin,board.id,board.autoUpdates && !board.pinned,board.sourceVersion)
         else CardLayoutTarget("native:$kind",kind,templateName(kind),LayoutStore.activePack(ctx,kind),LayoutStore.origin(ctx,kind),sourceVersion=LayoutStore.sourceVersion(ctx,kind))
     fun targets(ctx: Context,boards: List<CloudBoards.Board>) = LayoutPack.kinds.map { target(ctx,it) }+boards.map { target(ctx,it.kind,it) }
     fun candidate(ctx: Context,target: CardLayoutTarget): LayoutPack.Pack? = runCatching {

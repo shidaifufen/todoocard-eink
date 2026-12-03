@@ -134,18 +134,24 @@ object CardSources {
     }
 
     suspend fun scheduledBitmap(ctx: Context, kind: String, requireFresh: Boolean = false,
+                                onEditSource: (org.json.JSONObject) -> Unit = {},
                                 onNotice: (String) -> Unit = {}): Bitmap {
-        if (kind.startsWith("cloud:")) return CloudBoards.scheduledBitmap(ctx, kind, onNotice)
+        if (kind.startsWith("cloud:")) return CloudBoards.scheduledBitmap(ctx, kind, onNotice, onEditSource)
         if (OnlinePlanCategories.any { it.first == kind })
-            return randomOnlineCard(ctx, kind.removePrefix("online_"), requireFresh, onNotice)
+            return randomOnlineCard(ctx, kind.removePrefix("online_"), requireFresh, onNotice, onEditSource)
         if (kind == "online") return withContext(Dispatchers.IO) {
-            checkNotNull(OnlineCard.read(ctx)) { "请先生成在线卡片" }
+            val (bitmap, source) = checkNotNull(OnlineCard.readWithSource(ctx, null)) { "请先生成在线卡片" }
+            source?.let(onEditSource)
+            bitmap
         }
         if (kind == "bing" || kind == "ai") {
             val path = if (kind == "bing") ImageSources.bing(ctx) else ImageSources.cached(ctx, kind)
             check(path.isNotBlank()) { "请先生成一张 AI 图片" }
-            return withContext(Dispatchers.IO) { PhotoCard.render(path, PlanStore.photoFields,
-                PlanStore.defaultPhotoTone) }
+            return withContext(Dispatchers.IO) {
+                val fields = PlanStore.photoFields
+                val tone = PlanStore.defaultPhotoTone
+                PhotoCard.render(path, fields, tone).also { onEditSource(HistoryDrafts.photo(path, fields, tone, kind)) }
+            }
         }
         if (kind == "photo") return withContext(Dispatchers.IO) {
             val excluded = if (requireFresh) WidgetShuffle.lastItem(ctx, kind) else PlanStore.lastDrawnUri
@@ -158,9 +164,11 @@ object CardSources {
             try {
                 val fields = PlanStore.photoFields
                 PhotoCard.resolvePlace(ctx, path, fields)
-                PhotoCard.render(path, fields,
-                    if (uri == null) PlanStore.photoEdit.withTone(PlanStore.defaultPhotoTone) else PlanStore.defaultPhotoTone)
-                    .also { if (requireFresh && uri != null) WidgetShuffle.rememberItem(ctx, kind, uri.toString()) }
+                val tone = if (uri == null) PlanStore.photoEdit.withTone(PlanStore.defaultPhotoTone) else PlanStore.defaultPhotoTone
+                PhotoCard.render(path, fields, tone).also {
+                    onEditSource(HistoryDrafts.photo(path, fields, tone, retainOriginal = uri != null))
+                    if (requireFresh && uri != null) WidgetShuffle.rememberItem(ctx, kind, uri.toString())
+                }
             }
             finally {
                 if (uri != null) {
@@ -173,7 +181,12 @@ object CardSources {
             check(ContentOptions.online(ctx, kind)) { "${templateName(kind)}已设为手动内容" }
             fresh(ctx, kind, PlanStore.card(ctx), force = true)
         } else scheduledCard(ctx, kind, onNotice)
-        return withContext(Dispatchers.Default) { Render.render(card.copy(kind = kind)) }
+        return withContext(Dispatchers.IO) {
+            val template = LayoutStore.activePack(ctx, kind).templates.getValue(kind)
+            Render.render(card.copy(kind = kind), template).also {
+                onEditSource(HistoryDrafts.native(kind, card, template = template))
+            }
+        }
     }
 
     internal suspend fun scheduledCard(ctx: Context, kind: String, onNotice: (String) -> Unit = {},

@@ -103,6 +103,48 @@ const mediaUrl = (path, parameters) => url(new URL('./media/' + path, import.met
 const hasMediaBackend = () => !globalThis.location?.hostname?.endsWith('.github.io');
 const fallbackTracks = ['周杰伦 晴天', '陈奕迅 十年', '孙燕姿 遇见', '周杰伦 青花瓷'];
 const fallbackFilms = ['流浪地球', '星际穿越', '盗梦空间', '哪吒之魔童闹海'];
+const randomArtists = ['周杰伦','陈奕迅','孙燕姿','林俊杰','五月天','张学友','王菲','陶喆',
+  '蔡依林','莫文蔚','梁静茹','许巍','张惠妹','李健','张国荣','林忆莲','陈绮贞','苏打绿',
+  '李宗盛','罗大佑','容祖儿','方大同','邓紫棋','告五人','薛之谦','周深','郑秀文','戴佩妮',
+  'Adele','Coldplay','Taylor Swift','Bruno Mars','宇多田ヒカル','米津玄師'];
+const randomFilms = [...fallbackFilms,'霸王别姬','重庆森林','无间道','胭脂扣','甜蜜蜜','让子弹飞',
+  '一一','饮食男女','卧虎藏龙','功夫','喜剧之王','我不是药神','飞驰人生','独行月球','十二公民',
+  '长安三万里','雄狮少年','深海','千与千寻','你的名字','天空之城','海上钢琴师','三傻大闹宝莱坞',
+  '阿甘正传','楚门的世界','机器人总动员','寻梦环游记','花样年华','末代皇帝','The Grand Budapest Hotel',
+  'Everything Everywhere All at Once','The Matrix','Pulp Fiction','Arrival','Dune','Oppenheimer',
+  'Whiplash','La La Land','Blade Runner','Perfect Days','The Dark Knight','The Lord of the Rings',
+  'The Shawshank Redemption','The Secret Life of Walter Mitty','Before Sunrise','Mad Max Fury Road'];
+
+const mediaText = value => String(value || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'');
+export function mediaKeys(kind,item) {
+  if (!item || !['movie','music'].includes(kind)) return [];
+  const title = mediaText(item.title);
+  if (!title) return [];
+  if (kind === 'music') {
+    const artists = String(item.by || '').normalize('NFKC').split('/').map(mediaText).filter(Boolean).sort().join('/');
+    return ['music:' + title + ':' + artists];
+  }
+  const id = /^tt[0-9]+$/.test(item.imdbId || '') ? item.imdbId : String(item.id || '').match(/(?:^|:)(tt[0-9]+)$/)?.[1];
+  const year = String(item.year || '').match(/^(?:18|19|20)[0-9]{2}/)?.[0] || '';
+  const names = [title, mediaText(item.originalTitle)].filter(Boolean);
+  return [...new Set([...(id ? ['movie:id:' + id] : []),
+    ...names.map(name => 'movie:title:' + name + ':' + year),
+    ...(item.id ? ['movie:provider:' + item.id] : [])])];
+}
+
+export function recentRank(rows, keys) {
+  for (let index = rows.length - 1; index >= 0; index--) {
+    if (rows[index].some(key => keys.includes(key))) return index;
+  }
+  return -1;
+}
+
+export function rememberMedia(rows, keys) {
+  if (!keys.length) return rows;
+  const matching = rows.filter(row => row.some(key => keys.includes(key)));
+  return [...rows.filter(row => !matching.includes(row)), [...new Set([...keys, ...matching.flat()])].slice(0,6)].slice(-80);
+}
+
 const seriesTitles = ['繁花', '漫长的季节', '神探夏洛克', '请回答1988', 'The Crown'];
 const mangaTitles = ['灌篮高手', '海贼王', '葬送的芙莉莲', '鬼灭之刃', '进击的巨人', '火影忍者', '咒术回战'];
 const mangaAliases = new Map([
@@ -170,7 +212,7 @@ async function catalogFilms(query, kind = 'movie') {
     const poster = endpoints.posters + id + '/img';
     const year = clean(movie.releaseInfo).match(/^(?:18|19|20)\d{2}(?=\b)/)?.[0];
     return [{
-      id: kind + ':' + id, title, by: year, year,
+      id: kind + ':' + id, title, originalTitle: movie.originalName, imdbId: id, by: year, year,
       artwork: url(endpoints.posterRelay, { url: poster }), artworkFallback: poster,
       source: 'Cinemeta',
     }];
@@ -600,7 +642,7 @@ async function wmdbPosters(query,kind) {
     if(kind==='manga'?!/动画|動漫|动漫|animation|anime/i.test(item.genre||''):series!==(kind==='series'))return [];
     const artwork=item.poster,title=clean(item.name||row.originalName),id=row.doubanId||row.imdbId;
     if(!title||!id||!/^https:\/\/img\.wmdb\.tv\/movie\/poster\//.test(artwork))return [];
-    return [{id:kind+':wmdb:'+id,title,year:String(row.year||''),by:item.genre||'',
+    return [{id:kind+':wmdb:'+id,title,originalTitle:row.originalName,imdbId:row.imdbId,year:String(row.year||''),by:item.genre||'',
       artwork:hasMediaBackend()?mediaUrl('image',{url:artwork}):url(endpoints.posterRelay,{url:artwork}),artworkFallback:artwork,source:'WMDB 中文影视'}];
   }));
 }
@@ -618,22 +660,26 @@ async function appleFilms(query) {
     return [{id:'movie:apple:'+item.trackId,title:item.trackName,year:item.releaseDate?.slice(0,4),artwork,source:'Apple TV'}];
   });
 }
-async function selectedItems(kind,query,preferred,random) {
+async function selectedItems(kind,query,preferred,random, { previousTerm, onTerm, excludeRecent } = {}) {
   if(!providerCatalog[kind])return random?randomLegacy(kind):findLegacy(kind,query);
   query=clean(query||'').slice(0,100);
   if(kind==='holidays' && query && !/^(中国|中国内地|中国大陆|内地|大陆|cn|china)$/i.test(query))return holidays(query);
   if(!random&&!query&&!['holidays','acg'].includes(kind))throw Error('请输入搜索内容');
   const pick=list=>list[randomIndex(list.length)];
-  const term=random?pick(kind==='music'?fallbackTracks:kind==='movie'?fallbackFilms:kind==='series'?seriesTitles:kind==='manga'?mangaTitles:verbs):query;
+  const pool = kind === 'music' ? randomArtists : kind === 'movie' ? randomFilms :
+    kind === 'series' ? seriesTitles : kind === 'manga' ? mangaTitles : verbs;
+  const term = random ? pick(pool.filter(value => value !== previousTerm)) : query;
+  if (random) onTerm?.(term);
   const load=async provider=>{
     if(kind==='acg')return acgItems(provider,query,address=>fetchJSON(address,64*1024,6500));
     if(provider==='wmdb')return wmdbPosters(term,kind);
-    if(kind==='music')return provider==='netease'?neteaseSongs(term):random?chart('music','hk',6500):appleSongs(term);
+    if(kind==='music')return provider==='netease'?neteaseSongs(term):
+      random ? appleSongs(term).catch(() => []).then(rows => rows.length ? rows : chart('music', 'hk', 6500)) : appleSongs(term);
     if(kind==='movie') {
       if(provider==='douban')return doubanPosters(term,'movie');
       if(provider==='cinemeta')return catalogFilms(term);
       if(provider==='wikipedia')return wikipediaFilms(term,/[\u3400-\u9fff]/.test(term)?'zh':'en');
-      return random?chart('movie','us',6500):appleFilms(term);
+      return random ? appleFilms(term).catch(() => []).then(rows => rows.length ? rows : chart('movie','us',6500)) : appleFilms(term);
     }
     if(kind==='series') {
       if(provider==='douban')return doubanPosters(term,'series');
@@ -651,10 +697,13 @@ async function selectedItems(kind,query,preferred,random) {
     if(kind==='holidays')return mainlandHolidays(provider);
     throw Error('未知接口类别');
   };
-  const automaticFirst=kind==='movie'&&random?'apple':['movie','series'].includes(kind)&&!/[\u3400-\u9fff]/.test(term)?'cinemeta':undefined;
-  const {value,info}=await tryProviders(kind,preferred,load,{automaticFirst});
+  const automaticFirst = kind === 'movie' && random && !hasMediaBackend() ? 'cinemeta' :
+    ['movie','series'].includes(kind) && !/[\u3400-\u9fff]/.test(term) ? 'cinemeta' : undefined;
+  const {value,info}=await tryProviders(kind,preferred,async provider => {
+    const results = await load(provider);
+    return excludeRecent ? results.filter(item => !excludeRecent(item)) : results;
+  },{automaticFirst});
   return value.map(item=>({...item,requestProvider:info}));
 }
 export async function findItems(kind,query,preferred='auto'){return selectedItems(kind,query,preferred,false);}
-export async function randomItems(kind,preferred='auto'){return selectedItems(kind,'',preferred,true);}
-
+export async function randomItems(kind,preferred='auto',options){return selectedItems(kind,'',preferred,true,options);}
