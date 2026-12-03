@@ -330,12 +330,14 @@ internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String
     val surface = MaterialTheme.colorScheme.surfaceVariant.toArgb()
     val accent = MaterialTheme.colorScheme.primary.toArgb()
     val theme = OnlineSceneTheme(dark, foreground, surface, accent)
+    val currentTheme by rememberUpdatedState(theme)
+    val currentEnabled by rememberUpdatedState(enabled)
     var height by remember { mutableIntStateOf(232) }
     var lyrics by remember { mutableStateOf<LyricSelection?>(null) }
     var browser by remember { mutableStateOf<WebView?>(null) }
     var rendererGone by remember { mutableStateOf(false) }
     fun style(view: WebView) {
-        view.evaluateJavascript(theme.script(enabled), null)
+        view.evaluateJavascript(currentTheme.script(currentEnabled), null)
     }
     if (rendererGone) {
         TextButton(onClick = { rendererGone = false }) { Text("重新载入在线场景") }
