@@ -61,8 +61,10 @@ object ContentData {
             if(provider=="jinrishici")parsePoem(getJson("https://v2.jinrishici.com/one.json?t=$nonce"))
             else {
                 val verse=getJson("https://v1.jinrishici.com/all.json?t=$nonce")
-                val line=verse.optString("content").trim();check(line.isNotBlank()){ "今日诗词暂不可用" }
-                Poem(verse.optString("origin","古诗词"),verse.optString("author"),"",listOf(line),"")
+                val title = verse.optString("origin").ifBlank { "古诗词" }
+                val paragraphs = PoemLines.paragraphs(title, listOf(verse.optString("content")))
+                check(paragraphs.isNotEmpty()) { "今日诗词暂不可用" }
+                Poem(title, verse.optString("author"), "", paragraphs.take(80), "")
             }
         }
         if(ctx!=null)ApiSources.fetch(ctx,"poem",load) else ApiSources.ordered(listOf(ApiSources.Choice("jinrishici","今日诗词"),ApiSources.Choice("jinrishici_v1","古诗词备用接口")),"auto",load)
