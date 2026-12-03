@@ -94,7 +94,7 @@ class PushService : Service() {
                         kind = CardSelection.resolve(this@PushService, category)
                         report("正在刷新 · ${templateName(category)}", 0, true)
                         val warnings = mutableListOf<String>()
-                        val image = CardSources.scheduledBitmap(this@PushService, category, requireFresh = widget,
+                        val image = CardSources.scheduledBitmap(this@PushService, kind, requireFresh = widget,
                             onEditSource = { if (warnings.isEmpty()) retainSource(it) }) { warnings += it }
                         if (warnings.isNotEmpty()) {
                             image.recycle()
@@ -103,7 +103,6 @@ class PushService : Service() {
                         image
                     }
                     selectedCategory = picked.kind
-                    kind = CardSelection.resolve(this, picked.kind)
                     if (picked.failures > 0) notice = "已跳过 ${picked.failures} 张获取失败的卡片，详情见发送历史"
                     picked.value
                 }
