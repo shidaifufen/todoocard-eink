@@ -183,16 +183,52 @@ class HistoryAndStorageTest {
         assertEquals("Canon EOS R5  RF24-70mm", CameraModelNames.display("Canon", "Canon EOS R5", "RF24-70mm"))
     }
 
-    @Test fun deletingDownloadedApksRefreshesDataButDoesNotRemoveTheInstalledProgram() {
-        val downloaded=File(ctx.cacheDir,"updates/cached.apk").apply {parentFile!!.mkdirs();writeBytes(ByteArray(2*1024*1024))}
-        val photo=File(ctx.filesDir,"photos/keep-source.jpg").apply {parentFile!!.mkdirs();writeBytes(ByteArray(100))}
-        val before=StorageUsage.snapshot(ctx)
-        StorageUsage.clear(ctx,StorageUsage.Group.UPDATES)
-        val after=StorageUsage.snapshot(ctx)
-        assertFalse(downloaded.exists());assertTrue(photo.exists())
-        assertEquals(0L,after.entries.first { it.group==StorageUsage.Group.UPDATES }.bytes)
-        assertTrue(after.data<=before.data-2*1024*1024)
-        assertEquals(before.installed,after.installed)
+    @Test fun downloadingAndCleaningAnApkChangesTheSameAmountInBreakdownAndTotal() {
+        val before = StorageUsage.snapshot(ctx)
+        val downloaded = File(ctx.cacheDir, "updates/cached.apk").apply {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(2 * 1024 * 1024))
+        }
+        val added = StorageUsage.snapshot(ctx)
+        val apkBytes = downloaded.length()
+        assertEquals(apkBytes, added.entries.single { it.group == StorageUsage.Group.UPDATES }.bytes)
+        assertEquals(apkBytes, added.data - before.data)
+        assertEquals(apkBytes, added.total - before.total)
+
+        assertEquals(apkBytes, StorageUsage.clear(ctx, StorageUsage.Group.UPDATES))
+        val after = StorageUsage.snapshot(ctx)
+        assertFalse(downloaded.exists())
+        assertEquals(before, after)
+    }
+
+    @Test fun retainedMaterialsAndInternalFilesExplainTheDifferenceInTotal() {
+        fun file(root: File, path: String, bytes: Int) = File(root, path).apply {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(bytes))
+        }
+        // Resolve app-specific roots before measuring the baseline.
+        val external = ctx.getExternalFilesDir(null)!!
+        val before = StorageUsage.snapshot(ctx)
+        val photo = file(ctx.filesDir, "photos/original.jpg", 100)
+        val wallpaper = file(ctx.filesDir, "artworks/wallpaper.jpg", 120)
+        val internal = file(ctx.dataDir, "app_webview/vendor-data", 210)
+        val pending = file(ctx.cacheDir, "push_pending.png", 30)
+        val externalData = file(external, "local-data.bin", 50)
+        val source = file(ctx.filesDir, "online-source-current.json.new", 25)
+        val illustration = file(ctx.filesDir, "online-acg.png", 44)
+        val history = file(ctx.filesDir, "sent-edit-sources/one.original", 70)
+        fun bytes(snapshot: StorageUsage.Snapshot, group: StorageUsage.Group) =
+            snapshot.entries.single { it.group == group }.bytes
+        val after = StorageUsage.snapshot(ctx)
+        assertEquals(220L, bytes(after, StorageUsage.Group.MATERIALS) - bytes(before, StorageUsage.Group.MATERIALS))
+        assertEquals(290L, bytes(after, StorageUsage.Group.INTERNAL) - bytes(before, StorageUsage.Group.INTERNAL))
+        assertEquals(69L, bytes(after, StorageUsage.Group.OFFLINE) - bytes(before, StorageUsage.Group.OFFLINE))
+        assertEquals(70L, bytes(after, StorageUsage.Group.HISTORY) - bytes(before, StorageUsage.Group.HISTORY))
+        assertEquals(649L, after.data - before.data)
+        assertTrue(runCatching { StorageUsage.clear(ctx, StorageUsage.Group.MATERIALS) }.isFailure)
+        assertTrue(runCatching { StorageUsage.clear(ctx, StorageUsage.Group.INTERNAL) }.isFailure)
+        StorageUsage.clear(ctx, StorageUsage.Group.TEMP)
+        assertTrue(listOf(photo, wallpaper, internal, pending, externalData, source, illustration, history).all(File::exists))
     }
 
     @Test fun historyCleanupBeforeInstantKeepsBoundaryAndSharedMaterials() {

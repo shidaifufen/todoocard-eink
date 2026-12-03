@@ -17,56 +17,108 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal object StorageUsage {
-    enum class Group(val title: String, val detail: String) {
-        TEMP("临时缓存", "预览、网络图片等临时文件；需要时会重新生成。"),
-        UPDATES("下载的安装包", "已下载的升级包；清理后需要重新下载。"),
-        OFFLINE("离线场景缓存", "已生成的在线场景与云端临时卡面；清理后需联网重新获取。"),
-        HISTORY("发送历史", "清空发送记录、当次图片与编辑源；清理后无法恢复或重新编辑。"),
+    enum class Group(val title: String, val detail: String, val canClear: Boolean = true) {
+        TEMP("临时缓存", "预览、网络图片等临时文件，需要时会重新生成。"),
+        UPDATES("下载的安装包", "已下载的升级包，清理后需要重新下载。"),
+        OFFLINE("离线场景缓存", "已生成的在线场景与云端临时卡面，清理后需联网重新获取。"),
+        HISTORY("发送历史", "发送记录对应的卡面、编辑源和保留的原图。"),
+        MATERIALS("照片和图片素材", "导入的照片副本、拍摄信息、壁纸及生成的图片。", canClear = false),
+        INTERNAL("配置和内部数据", "卡片、计划、网页组件及使用中的临时文件。", canClear = false),
     }
-    data class Entry(val group: Group, val bytes: Long, val count: Int)
-    data class Snapshot(val installed: Long, val data: Long, val entries: List<Entry>)
 
-    private fun walk(file: File): List<File> {
-        if (Files.isSymbolicLink(file.toPath())) return emptyList()
-        return if (file.isDirectory) file.listFiles().orEmpty().flatMap(::walk) else if (file.isFile) listOf(file) else emptyList()
+    data class Entry(val group: Group, val bytes: Long, val count: Int)
+    data class Snapshot(val installed: Long, val entries: List<Entry>) {
+        val data: Long = entries.sumOf { it.bytes }
+        val total: Long = installed + data
     }
-    private fun offline(file: File) = file.name.startsWith("cloud-scene-") || file.name.matches(Regex("online-source-[a-z]+\\.json(\\.bak)?")) || file.name.matches(
-        Regex("online-(card|music|movie|series|manga|english|idiom|rates|holidays|earthquake|television)\\.png(\\.bak)?"))
-    private fun inUseTemporary(file: File) = System.currentTimeMillis() - file.lastModified() < 86400000 &&
-        (file.name.startsWith("push_") || file.name.startsWith("replay_") || file.parentFile?.name == "cam")
-    private fun targets(ctx: Context, group: Group): List<File> = when (group) {
-        Group.TEMP -> (walk(ctx.cacheDir) + ctx.externalCacheDirs.filterNotNull().flatMap(::walk))
-            .filterNot { it.toPath().startsWith(File(ctx.cacheDir, "updates").toPath()) || offline(it) || inUseTemporary(it) }
-        Group.UPDATES -> walk(File(ctx.cacheDir, "updates"))
-        Group.OFFLINE -> walk(ctx.cacheDir).filter(::offline) + ctx.filesDir.listFiles().orEmpty().filter { it.isFile && offline(it) }
-        Group.HISTORY -> walk(File(ctx.filesDir, "sent-cards")) + walk(File(ctx.filesDir, "sent-edit-sources"))
+
+    private data class StoredFile(val file: File, val bytes: Long, val group: Group)
+
+    private fun walk(file: File): Sequence<File> = sequence {
+        if (Files.isSymbolicLink(file.toPath())) return@sequence
+        if (file.isDirectory) {
+            for (child in file.listFiles().orEmpty()) yieldAll(walk(child))
+        } else if (file.isFile) {
+            yield(file)
+        }
     }
+
+    private val offlineName = Regex(
+        "(?:online-source-[a-z]+\\.json|online-(?:card|music|movie|series|manga|acg|english|idiom|rates|holidays|earthquake|television)\\.png)(?:\\.(?:bak|new))?"
+    )
+
+    private fun inventory(ctx: Context): Sequence<StoredFile> {
+        val data = ctx.dataDir.canonicalFile
+        val files = ctx.filesDir.canonicalFile
+        val cache = ctx.cacheDir.canonicalFile
+        val externalCaches = ctx.externalCacheDirs.filterNotNull().map(File::getCanonicalFile)
+        val roots = listOf(data, files, cache, ctx.codeCacheDir.canonicalFile, ctx.noBackupFilesDir.canonicalFile) +
+            externalCaches + ctx.getExternalFilesDirs(null).filterNotNull().map(File::getCanonicalFile)
+        val installed = apkFiles(ctx).toSet()
+        val updates = File(cache, "updates")
+        val historyCards = File(files, "sent-cards").toPath()
+        val historySources = File(files, "sent-edit-sources").toPath()
+        val photos = File(files, "photos").toPath()
+        val artworks = File(files, "artworks").toPath()
+        val cutoff = System.currentTimeMillis() - 86_400_000L
+
+        return roots.distinct().filter { root ->
+            roots.none { it != root && root.toPath().startsWith(it.toPath()) }
+        }.asSequence().flatMap(::walk).filterNot(installed::contains).map { file ->
+            val path = file.toPath()
+            val inCache = path.startsWith(cache.toPath())
+            val group = when {
+                path.startsWith(historyCards) || path.startsWith(historySources) -> Group.HISTORY
+                path.startsWith(photos) || path.startsWith(artworks) -> Group.MATERIALS
+                path.startsWith(updates.toPath()) -> Group.UPDATES
+                inCache && file.name.startsWith("cloud-scene-") ||
+                    file.parentFile == files && offlineName.matches(file.name) -> Group.OFFLINE
+                inCache || externalCaches.any { path.startsWith(it.toPath()) } -> {
+                    val recentTransfer = file.lastModified() > cutoff &&
+                        (file.name.startsWith("push_") || file.name.startsWith("replay_") || file.parentFile?.name == "cam")
+                    if (recentTransfer) Group.INTERNAL else Group.TEMP
+                }
+                else -> Group.INTERNAL
+            }
+            StoredFile(file, file.length(), group)
+        }
+    }
+
+    private fun apkFiles(ctx: Context): List<File> =
+        (listOf(ctx.applicationInfo.sourceDir) + ctx.applicationInfo.splitSourceDirs.orEmpty())
+            .map { File(it).canonicalFile }.distinct()
 
     fun snapshot(ctx: Context): Snapshot {
-        val files = listOf(ctx.filesDir, ctx.cacheDir, ctx.codeCacheDir, ctx.noBackupFilesDir,
-            File(ctx.applicationInfo.dataDir, "shared_prefs"), File(ctx.applicationInfo.dataDir, "databases"),
-            File(ctx.applicationInfo.dataDir, "app_webview")) + ctx.externalCacheDirs.filterNotNull()
-        val installed = (listOf(ctx.applicationInfo.sourceDir) + ctx.applicationInfo.splitSourceDirs.orEmpty())
-            .sumOf { File(it).length() }
-        return Snapshot(installed, files.flatMap(::walk).distinctBy { it.canonicalPath }.sumOf(File::length),
-            Group.entries.map { group -> targets(ctx, group).let { Entry(group, it.sumOf(File::length), it.size) } })
+        val bytes = LongArray(Group.entries.size)
+        val counts = IntArray(Group.entries.size)
+        inventory(ctx).forEach {
+            bytes[it.group.ordinal] += it.bytes
+            counts[it.group.ordinal]++
+        }
+        return Snapshot(apkFiles(ctx).filter(File::isFile).sumOf(File::length),
+            Group.entries.map { Entry(it, bytes[it.ordinal], counts[it.ordinal]) })
     }
 
     fun clear(ctx: Context, group: Group): Long {
+        require(group.canClear) { "此类别仅供查看" }
         check(!PushService.status.value.running) { "请等待当前推送结束后再清理" }
-        val files = targets(ctx, group)
-        val before = files.sumOf(File::length)
-        if (group == Group.HISTORY) {
-            PlanStore.removeHistory(ctx,null)
+        val files = inventory(ctx).filter { it.group == group }.toList()
+        val roots = (listOf(ctx.cacheDir, ctx.filesDir) + ctx.externalCacheDirs.filterNotNull())
+            .map { it.canonicalFile.toPath() }
+        var released = if (group == Group.HISTORY) PlanStore.removeHistory(ctx, null).bytes else 0L
+        var failed = false
+        for ((file, bytes) in files) {
+            if (!file.exists()) continue
+            if (roots.none { file.canonicalFile.toPath().startsWith(it) } || Files.isSymbolicLink(file.toPath())) {
+                failed = true
+            } else if (file.delete()) {
+                released += bytes
+            } else if (file.exists()) {
+                failed = true
+            }
         }
-        val roots = listOf(ctx.cacheDir, ctx.filesDir) + ctx.externalCacheDirs.filterNotNull()
-        var failed = 0
-        for (file in files) {
-            val allowed = roots.any { file.canonicalPath.startsWith(it.canonicalPath + File.separator) }
-            if (!allowed || (!file.delete() && file.exists())) failed++
-        }
-        check(failed == 0) { "部分文件仍在使用，请稍后重试" }
-        return before
+        check(!failed) { "部分文件仍在使用，请稍后重试" }
+        return released
     }
 
     fun size(ctx: Context, bytes: Long): String = Formatter.formatFileSize(ctx, bytes)
@@ -82,19 +134,25 @@ internal fun StorageUsageCard() {
     var message by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf<StorageUsage.Group?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf("") }
     var scanGeneration by remember { mutableIntStateOf(0) }
     var historyDialog by remember { mutableStateOf(false) }
     suspend fun refresh() {
         val generation=++scanGeneration
-        refreshing=true
+        refreshing = true
+        scanError = ""
         try {
-            val latest=withContext(Dispatchers.IO) { StorageUsage.snapshot(ctx) }
-            if(generation==scanGeneration)stats=latest
-        } catch(cancelled: CancellationException) { throw cancelled }
-        catch(error: Exception) { if(generation==scanGeneration)message=error.message?:"统计失败，请重试" }
-        finally { if(generation==scanGeneration)refreshing=false }
+            val latest = withContext(Dispatchers.IO) { StorageUsage.snapshot(ctx) }
+            if (generation == scanGeneration) stats = latest
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (generation == scanGeneration) scanError = "统计失败，请重试"
+        } finally {
+            if (generation == scanGeneration) refreshing = false
+        }
     }
-    LaunchedEffect(Unit) { refresh() }
+    LaunchedEffect(push.running) { if (!push.running) refresh() }
     val lifecycle=androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->
@@ -107,11 +165,10 @@ internal fun StorageUsageCard() {
         TextButton(enabled = !working && !refreshing, onClick = { scope.launch { refresh() } }) { Text(if(refreshing)"统计中" else "刷新") }
     }) {
         stats?.let { data ->
-            Text("应用数据 ${StorageUsage.size(ctx, data.data)} · 已安装应用 ${StorageUsage.size(ctx, data.installed)}",
-                style = MaterialTheme.typography.bodyMedium)
-            Text("已安装应用是当前程序本体；下载的升级包单独列在下方。",
-                style=MaterialTheme.typography.bodySmall,color=StudioMuted)
-            Text("照片原件、相册授权、卡片配置、计划和接口密钥不在清理范围内。",
+            Text("文件合计 ${StorageUsage.size(ctx, data.total)}", style = MaterialTheme.typography.bodyMedium)
+            Text("已安装 APK ${StorageUsage.size(ctx, data.installed)} · 应用数据 ${StorageUsage.size(ctx, data.data)}",
+                style = MaterialTheme.typography.bodySmall, color = StudioMuted)
+            Text("应用数据为下方各项之和，按应用可读取的文件大小统计。",
                 style = MaterialTheme.typography.bodySmall, color = StudioMuted)
             data.entries.forEach { entry ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,13 +177,23 @@ internal fun StorageUsageCard() {
                         Text("${StorageUsage.size(ctx, entry.bytes)} · ${entry.count} 个文件",
                             style = MaterialTheme.typography.bodySmall, color = StudioMuted)
                     }
-                    TextButton(enabled = !working && !refreshing && !push.running &&
-                        (entry.count > 0 || entry.group == StorageUsage.Group.HISTORY && PlanStore.history(ctx).isNotEmpty()),
-                        onClick = { if(entry.group==StorageUsage.Group.HISTORY)historyDialog=true else confirmation = entry.group }) { Text("清理") }
+                    if (entry.group.canClear) {
+                        TextButton(enabled = !working && !refreshing && !push.running &&
+                            (entry.count > 0 || entry.group == StorageUsage.Group.HISTORY && PlanStore.history(ctx).isNotEmpty()),
+                            onClick = {
+                                if (entry.group == StorageUsage.Group.HISTORY) historyDialog = true
+                                else confirmation = entry.group
+                            }) { Text("清理") }
+                    } else {
+                        Text("仅统计", style = MaterialTheme.typography.bodySmall, color = StudioMuted)
+                    }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             }
-        } ?: Text("正在统计存储占用…", color = StudioMuted)
+        } ?: Text(scanError.ifBlank { "正在统计存储占用…" }, color = StudioMuted)
+        if (scanError.isNotBlank() && stats != null) {
+            Text("显示上次统计 · $scanError", style = MaterialTheme.typography.bodySmall, color = StudioMuted)
+        }
         if (working || refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (push.running) Text("推送期间暂停清理", style = MaterialTheme.typography.bodySmall, color = StudioMuted)
         if (message.isNotBlank()) Text(message, style = MaterialTheme.typography.bodySmall)
@@ -146,8 +213,13 @@ internal fun StorageUsageCard() {
                     try {
                         val freed = withContext(Dispatchers.IO) { StorageUsage.clear(ctx, group) }
                         message = "已释放 ${StorageUsage.size(ctx, freed)}"
-                    } catch (error: Exception) { message = error.message ?: "清理失败，请重试" }
-                    finally { refresh(); working = false }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        message = error.message ?: "清理失败，请重试"
+                    } finally {
+                        try { refresh() } finally { working = false }
+                    }
                 }
             }) { Text("清理") } },
             dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } })
