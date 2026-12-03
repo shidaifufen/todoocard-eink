@@ -99,8 +99,9 @@ internal object CloudBoards {
         return withContext(Dispatchers.IO) {
             val current = approved()
             val chosen = if (sameApproval(board, current)) active else cached(ctx, current)
-            Render.render(card.copy(kind = chosen.kind), chosen.template).also {
-                onEditSource(HistoryDrafts.native(chosen.kind, card, chosen))
+            val rendered = CardSelection.layout(ctx, chosen.planKey, card).copy(kind = chosen.kind)
+            Render.render(rendered, chosen.template).also {
+                onEditSource(HistoryDrafts.native(chosen.kind, rendered, chosen))
             }
         }
     }

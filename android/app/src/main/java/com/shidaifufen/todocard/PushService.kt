@@ -59,6 +59,7 @@ class PushService : Service() {
 
     private suspend fun push(path: String?, requestedKind: String, scheduledAt: Long, replay: Boolean, widget: Boolean, editSource: String, candidates: List<String>) {
         var kind = requestedKind
+        var selectedCategory = requestedKind
         var historyEditSource = editSource
         val started = SystemClock.elapsedRealtime()
         Log.i(TAG, "Push started: kind=$kind, scheduledAt=$scheduledAt, widget=$widget")
@@ -77,6 +78,7 @@ class PushService : Service() {
         }
         try {
             wake.acquire(10 * 60_000L)
+            if (path == null && !widget && candidates.distinct().size <= 1) kind = CardSelection.resolve(this, kind)
             val source = when {
                 widget || candidates.distinct().size > 1 -> {
                     val choices = if (widget) WidgetShuffle.candidates(this@PushService) else candidates
@@ -89,7 +91,7 @@ class PushService : Service() {
                         PlanStore.addHistory(this@PushService, PlanStore.Hist(System.currentTimeMillis(), failedKind, false,
                             (ms / 1000).toInt(), "$prefix · 获取失败：$why · ${ms / 1000}秒 · 尝试其他已选卡片"))
                     }) { category ->
-                        kind = category
+                        kind = CardSelection.resolve(this@PushService, category)
                         report("正在刷新 · ${templateName(category)}", 0, true)
                         val warnings = mutableListOf<String>()
                         val image = CardSources.scheduledBitmap(this@PushService, category, requireFresh = widget,
@@ -100,7 +102,8 @@ class PushService : Service() {
                         }
                         image
                     }
-                    kind = picked.kind
+                    selectedCategory = picked.kind
+                    kind = CardSelection.resolve(this, picked.kind)
                     if (picked.failures > 0) notice = "已跳过 ${picked.failures} 张获取失败的卡片，详情见发送历史"
                     picked.value
                 }
@@ -153,7 +156,7 @@ class PushService : Service() {
                     onProgress = { report(if (it == 100) "显影中 · 等待设备确认" else "推送中 · $it%", it) })
             }
             ok = lastLog == "已完成并收到显影确认"
-            if (ok && widget) WidgetShuffle.sent(this, kind)
+            if (ok && widget) WidgetShuffle.sent(this, selectedCategory)
             message = if (ok) "推送成功 · 已收到显影确认" else lastLog.ifBlank { "数据已发送，未收到显影确认" }
         } catch (cancelled: CancellationException) {
             message = "推送已中断"

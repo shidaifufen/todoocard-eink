@@ -34,7 +34,7 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
     PlanStore.init(ctx)
     val boardChoices = boards.map { it.planKey to it.title }
     val boardNames = boardChoices.toMap()
-    fun name(key: String) = boardNames[key] ?: templateName(key)
+    fun name(key: String) = boardNames[key] ?: CardSelection.name(ctx, key)
     var fixed by remember { mutableStateOf(PlanStore.fixed(ctx)) }
     var itvs by remember { mutableStateOf(PlanStore.intervals(ctx)) }
     var hist by remember { mutableStateOf(PlanStore.history(ctx)) }
@@ -277,7 +277,9 @@ private fun TemplatePicker(current: String, boards: List<Pair<String, String>>, 
         Text("内置卡片", fontSize = 12.sp)
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        (TEMPLATES.filter { it.first != "online" || current == "online" } + OnlinePlanCategories).forEach { (key, name) ->
+        (TEMPLATES.filter { it.first != "online" || current == "online" }.map {
+            it.first to CardSelection.name(androidx.compose.ui.platform.LocalContext.current, it.first)
+        } + OnlinePlanCategories).forEach { (key, name) ->
             FilterChip(selected = current == key, onClick = { onPick(key) }, label = { Text(name, fontSize = 12.sp) })
         }
     }
@@ -343,7 +345,9 @@ private fun IntervalEditDialog(initial: PlanStore.Interval, boards: List<Pair<St
                 val missing = initial.templates.filter { key -> key.startsWith("cloud:") && boards.none { it.first == key } }
                 val choices = boards.map { (key, title) -> key to "$title · 云端" } +
                     missing.map { it to "已移除的云端看板" } +
-                    TEMPLATES.filter { it.first != "online" || "online" in initial.templates } + OnlinePlanCategories
+                    TEMPLATES.filter { it.first != "online" || "online" in initial.templates }.map {
+                        it.first to CardSelection.name(androidx.compose.ui.platform.LocalContext.current, it.first)
+                    } + OnlinePlanCategories
                 Column(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
                 choices.forEach { (key, name) ->
                     val checked = key in item.templates

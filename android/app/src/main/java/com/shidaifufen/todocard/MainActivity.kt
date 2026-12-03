@@ -136,7 +136,8 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
     val onlineSaveMutex = remember { kotlinx.coroutines.sync.Mutex() }
     var onlineSequence by remember { mutableIntStateOf(0) }
     var onlineRevision by remember { mutableIntStateOf(0) }
-    var card by remember { mutableStateOf(PlanStore.card(ctx).copy(history = HistoryToday.cached(ctx))) }
+    var card by remember { mutableStateOf(CardSelection.layout(ctx, initialBoard?.planKey ?: kind,
+        PlanStore.card(ctx).copy(history = HistoryToday.cached(ctx)))) }
     var preview by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     var photoPath by rememberSaveable {
         mutableStateOf(if (kind == "bing" || kind == "ai") ImageSources.cached(ctx, kind) else PlanStore.lastPhoto)
@@ -832,6 +833,8 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                             kind = board.kind
                             onlineCategory = null
                             boardId = board.id
+                            CardSelection.select(ctx, board.kind, board)
+                            card = CardSelection.layout(ctx, board.planKey, PlanStore.defaultLayout(ctx, card))
                         },
                         onKind = { key ->
                             if (historyEditing) card = PlanStore.card(ctx).copy(history = HistoryToday.cached(ctx))
@@ -849,6 +852,10 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                             boardId = null
                             onlineCategory = category
                             kind = next
+                            if (next in LayoutPack.kinds) {
+                                CardSelection.select(ctx, next)
+                                card = CardSelection.layout(ctx, next, PlanStore.defaultLayout(ctx, card))
+                            }
                             if (next in listOf("photo", "bing", "ai")) {
                                 photoPath = if (next == "photo") PlanStore.lastPhoto else ImageSources.cached(ctx, next)
                                 imageKind = next
@@ -862,7 +869,10 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                                 status = "已应用手动内容，可随时切回联网更新"
                             }
                         },
-                        onLayout = { card = it },
+                        onLayout = {
+                            card = it
+                            if (!historyEditing) CardSelection.saveLayout(ctx, selectedBoard?.planKey ?: kind, it)
+                        },
                         onPhoto = { tab = 2 },
                         onScan = { requestScan() }, onSelectDevice = ::selectDevice,
                         onSend = ::requestSend,

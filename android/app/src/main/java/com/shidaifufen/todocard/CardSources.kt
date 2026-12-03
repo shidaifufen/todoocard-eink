@@ -136,6 +136,8 @@ object CardSources {
     suspend fun scheduledBitmap(ctx: Context, kind: String, requireFresh: Boolean = false,
                                 onEditSource: (org.json.JSONObject) -> Unit = {},
                                 onNotice: (String) -> Unit = {}): Bitmap {
+        val selected = CardSelection.resolve(ctx, kind)
+        if (selected != kind) return scheduledBitmap(ctx, selected, requireFresh, onEditSource, onNotice)
         if (kind.startsWith("cloud:")) return CloudBoards.scheduledBitmap(ctx, kind, onNotice, onEditSource)
         if (OnlinePlanCategories.any { it.first == kind })
             return randomOnlineCard(ctx, kind.removePrefix("online_"), requireFresh, onNotice, onEditSource)
@@ -183,8 +185,9 @@ object CardSources {
         } else scheduledCard(ctx, kind, onNotice)
         return withContext(Dispatchers.IO) {
             val template = LayoutStore.activePack(ctx, kind).templates.getValue(kind)
-            Render.render(card.copy(kind = kind), template).also {
-                onEditSource(HistoryDrafts.native(kind, card, template = template))
+            val rendered = CardSelection.layout(ctx, kind, card).copy(kind = kind)
+            Render.render(rendered, template).also {
+                onEditSource(HistoryDrafts.native(kind, rendered, template = template))
             }
         }
     }
