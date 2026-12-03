@@ -170,6 +170,20 @@ internal class OnlineBridge(
     fun lyrics(value: String) = onLyrics(value)
 }
 
+internal data class OnlineSceneTheme(val dark: Boolean, val ink: Int, val panel: Int, val accent: Int) {
+    private fun cssColor(value: Int) = "#" + (value and 0xffffff).toString(16).padStart(6, '0')
+
+    fun page(html: String): String {
+        // The native theme must be present before controls can paint, not just after onPageFinished.
+        val style = "<style>:root{color-scheme:${if (dark) "dark" else "light"}}" +
+            ".online-controls{--scene-ink:${cssColor(ink)};--scene-panel:${cssColor(panel)};" +
+            "--scene-accent:${cssColor(accent)}}</style>"
+        return html.replace("</head>", "$style</head>")
+    }
+
+    fun script(enabled: Boolean) = "window.setTheme?.($dark,$ink,$panel,$accent,$enabled)"
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 private fun onlineWebView(
     ctx: Context,
@@ -180,6 +194,7 @@ private fun onlineWebView(
     onError: (String) -> Unit = {},
     onRendererGone: (WebView) -> Unit,
     editor: String = "null",
+    initialTheme: OnlineSceneTheme? = null,
 ): WebView = WebView(ctx).apply {
     setBackgroundColor(android.graphics.Color.TRANSPARENT)
     settings.javaScriptEnabled = true
@@ -206,6 +221,10 @@ private fun onlineWebView(
                     ctx.assets.open(path.removePrefix("/").removeSuffix(".gz")))
             }
             val mime = pages[path] ?: return null
+            if (path == "/online/index.html" && initialTheme != null) {
+                val html = ctx.assets.open(path.removePrefix("/")).bufferedReader().use { it.readText() }
+                return WebResourceResponse(mime, "UTF-8", initialTheme.page(html).byteInputStream())
+            }
             return WebResourceResponse(mime, "UTF-8", ctx.assets.open(path.removePrefix("/")))
         }
 
@@ -310,12 +329,13 @@ internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String
     val foreground = MaterialTheme.colorScheme.onSurface.toArgb()
     val surface = MaterialTheme.colorScheme.surfaceVariant.toArgb()
     val accent = MaterialTheme.colorScheme.primary.toArgb()
+    val theme = OnlineSceneTheme(dark, foreground, surface, accent)
     var height by remember { mutableIntStateOf(232) }
     var lyrics by remember { mutableStateOf<LyricSelection?>(null) }
     var browser by remember { mutableStateOf<WebView?>(null) }
     var rendererGone by remember { mutableStateOf(false) }
     fun style(view: WebView) {
-        view.evaluateJavascript("window.setTheme?.($dark,$foreground,$surface,$accent,$enabled)", null)
+        view.evaluateJavascript(theme.script(enabled), null)
     }
     if (rendererGone) {
         TextButton(onClick = { rendererGone = false }) { Text("重新载入在线场景") }
@@ -332,7 +352,7 @@ internal fun OnlineSceneInline(enabled: Boolean, dark: Boolean, category: String
                             browser = null
                             lyrics = null
                             rendererGone = true
-                        }, editor = editorSource ?: "null")
+                        }, editor = editorSource ?: "null", initialTheme = theme)
                     addView(view, FrameLayout.LayoutParams(-1, -1))
                     browser = view
                     view.loadUrl(sceneUrl(ctx,category = category))
