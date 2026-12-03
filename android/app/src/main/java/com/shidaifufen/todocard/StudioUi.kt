@@ -579,7 +579,7 @@ private fun CardEditorDialog(
                             parts[0].trim() to parts[1].trim() else null
                     }.take(5),
                     poemTitle = poemTitle.trim(), poemBy = poemBy.trim(),
-                    poemLines = poemLines.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(80),
+                    poemLines = poemLines.trim().lines().map(String::trim).take(80),
                     poemNote = poemNote.trim(), customTitle = customTitle.trim(),
                     customLines = customLines.lines().map { it.trim() }.filter { it.isNotEmpty() }.take(8),
                     weatherCity = weatherCity.trim(), weatherText = weatherText.trim(),

@@ -722,7 +722,8 @@
           "y": 612,
           "width": 528,
           "height": 180,
-          "fill": "yellow"
+          "fill": "yellow",
+          "showIf": "poemNote"
         },
         {
           "type": "text",

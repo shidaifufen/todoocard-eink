@@ -344,9 +344,10 @@ object Render {
         var chosenPaint = paint(35f, BLACK, bold = true)
         var wrapped = emptyList<String>()
         var lineHeight = 0f
+        val paragraphs = PoemLines.paragraphs(card.poemTitle, card.poemLines.take(80))
         for (fontSize in 35 downTo 19 step 2) {
             val candidate = paint(fontSize.toFloat(), BLACK, bold = true)
-            val lines = card.poemLines.take(80).flatMap { wrap(this, it, candidate, W - M * 2) }
+            val lines = paragraphs.flatMap { PoemLines.wrap(it, W - M * 2) { text -> candidate.measureText(text) } }
             val height = lineStep(candidate.textSize * 1.48f)
             chosenPaint = candidate
             wrapped = lines

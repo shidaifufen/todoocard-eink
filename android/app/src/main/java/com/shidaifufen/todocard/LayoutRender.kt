@@ -54,7 +54,8 @@ internal object LayoutRender {
             "week" to listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[date.dayOfWeek.value - 1],
             "year" to date.year.toString(), "month" to date.monthValue.toString(), "day" to date.dayOfMonth.toString(),
             "quote" to card.quote, "quoteBy" to card.quoteBy, "poemTitle" to card.poemTitle,
-            "poemBy" to card.poemBy, "poemNote" to card.poemNote, "poemText" to card.poemLines.joinToString("\n"),
+            "poemBy" to card.poemBy, "poemNote" to card.poemNote,
+            "poemText" to PoemLines.paragraphs(card.poemTitle, card.poemLines.take(80)).joinToString("\n"),
             "customTitle" to card.customTitle, "customText" to card.customLines.joinToString("\n"),
             "historyDate" to (card.history?.date() ?: date.toString().takeLast(5).replace('-', '.')),
             "historyTitle" to (card.history?.title ?: "历史上的今天"),
@@ -98,7 +99,7 @@ internal object LayoutRender {
                     bind(content, values)
                 } else {
                     val list = when (n.getString("source")) {
-                        "todos" -> card.todos; "poemLines" -> card.poemLines; "weatherForecast" -> card.weatherForecast
+                        "todos" -> card.todos; "poemLines" -> PoemLines.paragraphs(card.poemTitle, card.poemLines.take(80)); "weatherForecast" -> card.weatherForecast
                         "countdowns" -> card.countdowns.map { (name, date) -> name + "  " + runCatching {
                             ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(date)).toString() + " 天"
                         }.getOrDefault(date) }
@@ -107,7 +108,9 @@ internal object LayoutRender {
                     list.take(80).mapIndexed { i, v -> if (n.optBoolean("numbered")) "${i + 1}. $v" else v }.joinToString("\n")
                         .ifBlank { bind(n.optString("emptyText"), values) }
                 }
-                text(c, value.take(12000), n, w, h, card, verticalInset)
+                val verse = n.optString("source") == "poemLines" || n.optString("text").contains("{{poemText}}")
+                if (verse) drawTextNode(c, value.take(12000), n, w, h, card, verticalInset, true)
+                else text(c, value.take(12000), n, w, h, card, verticalInset)
             }
             "weatherIcon" -> WeatherVisuals.icon(c, card.weatherCode, 0f, 0f, minOf(w, h))
             "weatherHours" -> {
@@ -159,9 +162,14 @@ internal object LayoutRender {
             out + line
         }
     }
-    private fun text(c: Canvas, value: String, n: JSONObject, width: Float, height: Float, card: Render.Card, inset: Float) {
+    // Existing callers and regression tests exercise the ordinary text path.
+    private fun text(c: Canvas, value: String, n: JSONObject, width: Float, height: Float, card: Render.Card, inset: Float) =
+        drawTextNode(c, value, n, width, height, card, inset, false)
+
+    private fun drawTextNode(c: Canvas, value: String, n: JSONObject, width: Float, height: Float,
+                             card: Render.Card, inset: Float, verse: Boolean) {
         if (n.has("baseline") || n.has("overflow") || n.has("verticalAlign") || n.has("minTextSize") || n.has("maxTextSize") || n.has("fontFamily") || n.has("lineGap")) {
-            LayoutCapabilities.text(c, value, n, width, height, card, color(n.optString("color", "black"), card))
+            LayoutCapabilities.text(c, value, n, width, height, card, color(n.optString("color", "black"), card), verse)
             return
         }
         val p = Paint().apply {
@@ -174,9 +182,11 @@ internal object LayoutRender {
         val spacing = n.optDouble("lineHeight", 1.4).toFloat() * card.lineSpacing.coerceIn(.8f, 1.6f)
         fun fits(rows: List<String>) = rows.maxOfOrNull { p.measureText(it) }.let { (it ?: 0f) <= width } &&
             (-p.fontMetrics.top + p.fontMetrics.bottom + (rows.size - 1).coerceAtLeast(0) * maxOf(p.textSize * spacing, p.fontMetrics.bottom - p.fontMetrics.top)) <= height
-        var rows = lines(value, p, width, wrap)
+        fun measureRows() = if (verse && wrap) value.lines().flatMap { PoemLines.wrap(it, width) { text -> p.measureText(text) } }
+            else lines(value, p, width, wrap)
+        var rows = measureRows()
         while (n.optBoolean("shrink", true) && p.textSize > CardTypography.minimum && !fits(rows)) {
-            p.textSize = (p.textSize - 1).coerceAtLeast(CardTypography.minimum); rows = lines(value, p, width, wrap)
+            p.textSize = (p.textSize - 1).coerceAtLeast(CardTypography.minimum); rows = measureRows()
         }
         val step = maxOf(p.textSize * spacing, p.fontMetrics.bottom - p.fontMetrics.top)
         val count = (kotlin.math.floor((height + p.fontMetrics.top - p.fontMetrics.bottom) / step).toInt() + 1).coerceAtLeast(0)

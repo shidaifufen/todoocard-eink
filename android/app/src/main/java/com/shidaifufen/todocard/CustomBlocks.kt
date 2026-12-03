@@ -58,7 +58,8 @@ internal object CustomBlocks {
                 card.weatherTemp.takeIf { it.isNotBlank() }?.plus("°") ?: "刷新天气后显示").joinToString("  ")
             "todos" -> card.todos.mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n").ifBlank { "今天还没有安排" }
             "quote" -> card.quote + "\n— " + card.quoteBy
-            "poem" -> card.poemTitle + " · " + card.poemBy + "\n" + card.poemLines.joinToString("\n")
+            "poem" -> card.poemTitle + " · " + card.poemBy + "\n" +
+                PoemLines.paragraphs(card.poemTitle, card.poemLines.take(80)).joinToString("\n")
             "countdown" -> card.countdowns.joinToString("\n") { (name, date) ->
                 "$name  " + runCatching { ChronoUnit.DAYS.between(now, LocalDate.parse(date)).toString() + " 天" }.getOrDefault(date)
             }.ifBlank { "在倒计时模板中添加纪念日" }
@@ -66,7 +67,9 @@ internal object CustomBlocks {
         }
         val p = textPaint(b.size.coerceIn(14f, 64f) * card.fontScale.coerceIn(.8f, 1.5f), if (b.type in listOf("title", "bigdate")) accent else Color.BLACK,
             b.type in listOf("title", "bigdate"))
-        val rows = lines(value, p).take(30)
+        val rows = (if (b.type == "poem") value.lines().flatMap {
+            PoemLines.wrap(it, 464f) { text -> p.measureText(text) }
+        } else lines(value, p)).take(30)
         val step = p.textSize * 1.4f * card.lineSpacing.coerceIn(.8f, 1.5f)
         val height = fixedHeight ?: when (b.type) { "rule" -> 8; "dots" -> 160
             "image", "qr" -> b.height.coerceIn(80, 360)

@@ -80,7 +80,7 @@ internal object LayoutCapabilities {
             if (n.optString("type") == "forecastBars" && (ranges.keys - setOf("x", "y", "width", "height")).any(n::has)) add("chart-v2")
         }
     }
-    fun text(c: Canvas, value: String, n: JSONObject, width: Float, height: Float, card: Render.Card, ink: Int) {
+    fun text(c: Canvas, value: String, n: JSONObject, width: Float, height: Float, card: Render.Card, ink: Int, verse: Boolean = false) {
         val minimum = CardTypography.size(n.optDouble("minTextSize", 18.0).toFloat())
         val p = Paint().apply {
             color = ink; isAntiAlias = false
@@ -90,7 +90,9 @@ internal object LayoutCapabilities {
                 .coerceIn(minimum, n.optDouble("maxTextSize", 240.0).toFloat().coerceAtLeast(minimum))
         }
         fun rows(): List<String> = value.lines().flatMap { paragraph ->
-            if (!n.optBoolean("wrap", true)) listOf(paragraph) else {
+            if (!n.optBoolean("wrap", true)) listOf(paragraph)
+            else if (verse) PoemLines.wrap(paragraph, width) { p.measureText(it) }
+            else {
                 val out = mutableListOf<String>(); var line = ""
                 paragraph.codePoints().toArray().forEach { cp ->
                     val ch = String(Character.toChars(cp))
@@ -110,7 +112,11 @@ internal object LayoutCapabilities {
         while (mode == "shrink" && p.textSize > minimum && !fits()) {
             p.textSize = (p.textSize - 1).coerceAtLeast(minimum); rows = rows()
         }
-        val step = step()
+        // Once verse reaches its minimum, give line spacing back before omitting a line.
+        val first = if (n.has("baseline")) n.getDouble("baseline").toFloat() else -p.fontMetrics.top
+        val step = if (verse && mode == "shrink" && rows.size > 1 && p.textSize <= minimum && !n.has("lineGap"))
+            minOf(step(), ((height - first - p.fontMetrics.bottom) / (rows.size - 1))
+                .coerceAtLeast(p.fontMetrics.bottom - p.fontMetrics.top)) else step()
         val extent = -p.fontMetrics.top + p.fontMetrics.bottom + (rows.size - 1) * step
         val baseline = if (n.has("baseline")) n.getDouble("baseline").toFloat() else -p.fontMetrics.top + when (n.optString("verticalAlign", "top")) {
             "center" -> (height - extent).coerceAtLeast(0f) / 2; "bottom" -> (height - extent).coerceAtLeast(0f); else -> 0f

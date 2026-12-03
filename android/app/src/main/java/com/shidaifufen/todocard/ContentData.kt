@@ -74,13 +74,12 @@ object ContentData {
         val lines = mutableListOf<String>()
         val content = origin.optJSONArray("content")
         if (content != null) for (i in 0 until content.length()) {
-            content.optString(i).trim().takeIf { it.isNotBlank() }?.let(lines::add)
+            if (!content.isNull(i)) lines += content.optString(i)
         }
-        if (lines.isEmpty()) {
-            origin.optString("content").split("。", "！", "？")
-                .map(String::trim).filter(String::isNotBlank).forEach(lines::add)
-        }
-        check(lines.isNotEmpty()) { "没有拿到诗句" }
+        if (content == null) (origin.opt("content") as? String)?.let(lines::add)
+        val title = origin.optString("title").ifBlank { "今日诗词" }
+        val paragraphs = PoemLines.paragraphs(title, lines)
+        check(paragraphs.isNotEmpty()) { "没有拿到诗句" }
         val translation = origin.optJSONArray("translate")?.let { arr ->
             (0 until arr.length()).map { arr.optString(it).trim() }.filter { it.isNotBlank() }
         }.orEmpty()
@@ -88,7 +87,7 @@ object ContentData {
         val dynasty = origin.optString("dynasty").trim()
         val note = translation.joinToString(" ").takeIf { it.isNotBlank() }
             ?: ""
-        return Poem(origin.optString("title").ifBlank { "今日诗词" }, author, dynasty, lines.take(80), note)
+        return Poem(title, author, dynasty, paragraphs.take(80), note)
     }
 
     suspend fun analysis(ctx: android.content.Context, card: Render.Card): String = withContext(Dispatchers.IO) {
