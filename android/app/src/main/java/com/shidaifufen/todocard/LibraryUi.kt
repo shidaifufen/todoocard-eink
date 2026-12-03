@@ -447,6 +447,7 @@ internal fun SettingsScreen(
     onFields: (PhotoCard.Fields) -> Unit,
     onScanAll: () -> Unit,
     scanTimedOut: Boolean,
+    activePhotoPaths: () -> List<String> = { emptyList() },
 ) {
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
     var aiSettings by remember { mutableStateOf(false) }
@@ -576,7 +577,7 @@ internal fun SettingsScreen(
             else -> {
                 AppUpdateRow()
                 Spacer(Modifier.height(12.dp))
-                StorageUsageCard()
+                StorageUsageCard(activePhotoPaths)
                 Spacer(Modifier.height(12.dp))
                 Text("土豆片", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))

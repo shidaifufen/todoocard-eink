@@ -972,7 +972,8 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                             status = "已解除配对"
                         },
                         onFields = { defaultFields = it; fields = it; PlanStore.photoFields = it },
-                        onScanAll = { requestScan(true) }, scanTimedOut = scanTimedOut)
+                        onScanAll = { requestScan(true) }, scanTimedOut = scanTimedOut,
+                        activePhotoPaths = { listOf(photoPath) + card.customBlocks.map { it.imagePath } })
                 }
                 }
             }

@@ -12,8 +12,8 @@ android {
         applicationId = "com.shidaifufen.todocard"
         minSdk = 26
         targetSdk = 35
-        versionCode = 46
-        versionName = "1.8.33"
+        versionCode = 47
+        versionName = "1.8.34"
     }
     signingConfigs {
         create("stable") {

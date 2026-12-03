@@ -125,7 +125,7 @@ internal object StorageUsage {
 }
 
 @Composable
-internal fun StorageUsageCard() {
+internal fun StorageUsageCard(activePhotoPaths: () -> List<String> = { emptyList() }) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val push by PushService.status.collectAsState()
@@ -137,6 +137,23 @@ internal fun StorageUsageCard() {
     var scanError by remember { mutableStateOf("") }
     var scanGeneration by remember { mutableIntStateOf(0) }
     var historyDialog by remember { mutableStateOf(false) }
+    var photoPreview by remember { mutableStateOf<PhotoMaterialCleanup.Preview?>(null) }
+    val currentPaths by rememberUpdatedState(activePhotoPaths)
+    fun inspectPhotos() {
+        working = true
+        scope.launch {
+            try {
+                val paths = currentPaths()
+                photoPreview = withContext(Dispatchers.IO) { PhotoMaterialCleanup.preview(ctx, paths) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                message = "无法检查图片素材，请重试"
+            } finally {
+                working = false
+            }
+        }
+    }
     suspend fun refresh() {
         val generation=++scanGeneration
         refreshing = true
@@ -177,7 +194,10 @@ internal fun StorageUsageCard() {
                         Text("${StorageUsage.size(ctx, entry.bytes)} · ${entry.count} 个文件",
                             style = MaterialTheme.typography.bodySmall, color = StudioMuted)
                     }
-                    if (entry.group.canClear) {
+                    if (entry.group == StorageUsage.Group.MATERIALS) {
+                        TextButton(enabled = !working && !refreshing && !push.running,
+                            onClick = ::inspectPhotos) { Text("管理") }
+                    } else if (entry.group.canClear) {
                         TextButton(enabled = !working && !refreshing && !push.running &&
                             (entry.count > 0 || entry.group == StorageUsage.Group.HISTORY && PlanStore.history(ctx).isNotEmpty()),
                             onClick = {
@@ -203,6 +223,43 @@ internal fun StorageUsageCard() {
         message="已清理 ${result.removed} 条历史，释放 ${StorageUsage.size(ctx,result.bytes)}"
         scope.launch { refresh() }
     })
+    photoPreview?.let { shown ->
+        AlertDialog(
+            onDismissRequest = { photoPreview = null },
+            title = { Text("管理照片和图片素材") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("导入的照片副本 ${StorageUsage.size(ctx, shown.photos)}")
+                    Text("壁纸和生成图片 ${StorageUsage.size(ctx, shown.artworks)}")
+                    Text(if (shown.candidates.isEmpty()) "目前没有可清理的闲置副本"
+                        else "可释放 ${StorageUsage.size(ctx, shown.reclaimable)} · ${shown.candidates.size} 个文件（含 ${shown.imageCount} 张图片）")
+                    Text("清理 24 小时前且已无引用的应用内副本。当前编辑、轮播、自定义卡片和发送历史使用的素材会保留。",
+                        style = MaterialTheme.typography.bodySmall, color = StudioMuted)
+                }
+            },
+            confirmButton = {
+                if (shown.candidates.isNotEmpty()) TextButton(enabled = !working && !push.running, onClick = {
+                    photoPreview = null
+                    working = true
+                    scope.launch {
+                        try {
+                            val paths = currentPaths()
+                            val result = withContext(Dispatchers.IO) { PhotoMaterialCleanup.clean(ctx, shown, paths) }
+                            message = "已释放 ${StorageUsage.size(ctx, result.bytes)}" +
+                                if (result.skipped + result.failed > 0) " · 保留 ${result.skipped + result.failed} 个文件" else ""
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            message = error.message ?: "清理失败，请重试"
+                        } finally {
+                            try { refresh() } finally { working = false }
+                        }
+                    }
+                }) { Text("清理闲置副本") }
+            },
+            dismissButton = { TextButton(onClick = { photoPreview = null }) { Text("关闭") } },
+        )
+    }
     confirmation?.let { group ->
         AlertDialog(onDismissRequest = { confirmation = null }, title = { Text("清理${group.title}？") },
             text = { Text(group.detail) },

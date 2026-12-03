@@ -231,6 +231,53 @@ class HistoryAndStorageTest {
         assertTrue(listOf(photo, wallpaper, internal, pending, externalData, source, illustration, history).all(File::exists))
     }
 
+    @Test fun photoCleanupOnlyRemovesReviewedUnreferencedLocalCopiesAndTheirSidecars() {
+        val now = System.currentTimeMillis()
+        fun image(path: String, aged: Boolean = true) = File(ctx.filesDir, path).apply {
+            parentFile!!.mkdirs()
+            writeBytes(ByteArray(40))
+            if (aged) assertTrue(setLastModified(now - 172_800_000L))
+        }
+        val unused = image("photos/p_101.jpg")
+        val sidecar = image("photos/p_101.jpg.location")
+        val edited = image("photos/p_102.jpg")
+        val album = image("photos/p_103.jpg")
+        val history = image("photos/p_104.jpg")
+        val custom = image("photos/p_105.jpg")
+        val recent = image("photos/p_106.jpg", aged = false)
+        val revived = image("photos/p_107.jpg")
+        val last = image("photos/p_108.jpg")
+        val wallpaper = image("artworks/bing_109.jpg")
+        val historicalCustom = image("photos/p_110.jpg")
+        val obsoleteArtwork = image("artworks/ai_111.jpg")
+        val outside = image("unrelated/p_101.jpg")
+        PlanStore.lastPhoto = last.path
+        PlanStore.addAlbum(ctx, android.net.Uri.fromFile(album).toString())
+        PlanStore.saveCard(ctx, Render.Card(customBlocks = listOf(Render.CustomBlock(type = "image",
+            enabled = false, imagePath = custom.path))))
+        ctx.getSharedPreferences("image_sources", 0).edit().putString("bing_path", wallpaper.path).commit()
+        val photoDraft = HistoryDrafts.save(ctx, HistoryDrafts.photo(history.path, PhotoCard.Fields(), PhotoEdit.Params()))
+        val customDraft = HistoryDrafts.save(ctx, HistoryDrafts.native("custom", Render.Card(
+            customBlocks = listOf(Render.CustomBlock(type = "image", imagePath = historicalCustom.path)))))
+        PlanStore.addHistory(ctx, PlanStore.Hist(now, "photo", true, 1, "成功", editSource = photoDraft))
+        PlanStore.addHistory(ctx, PlanStore.Hist(now + 1, "custom", true, 1, "成功", editSource = customDraft))
+
+        val shown = PhotoMaterialCleanup.preview(ctx, listOf(edited.path), now)
+        assertEquals(setOf(unused, sidecar, revived, obsoleteArtwork), shown.candidates.map { it.file }.toSet())
+        assertEquals(160L, shown.reclaimable)
+        PlanStore.addAlbum(ctx, android.net.Uri.fromFile(revived).toString())
+        val newlyEligible = image("photos/p_112.jpg")
+        val before = StorageUsage.snapshot(ctx)
+        val result = PhotoMaterialCleanup.clean(ctx, shown, listOf(edited.path), now)
+        assertEquals(PhotoMaterialCleanup.Result(120L, 1, 0), result)
+        assertTrue(listOf(edited, album, history, custom, recent, revived, last, wallpaper,
+            historicalCustom, outside, newlyEligible).all(File::exists))
+        assertFalse(unused.exists())
+        assertFalse(sidecar.exists())
+        assertFalse(obsoleteArtwork.exists())
+        assertEquals(result.bytes, before.data - StorageUsage.snapshot(ctx).data)
+    }
+
     @Test fun historyCleanupBeforeInstantKeepsBoundaryAndSharedMaterials() {
         ctx.getSharedPreferences("plan",0).edit().putString("hist","[]").commit()
         val source=File(ctx.filesDir,"photos/kept-original.jpg").apply {parentFile!!.mkdirs();writeBytes(ByteArray(99))}
