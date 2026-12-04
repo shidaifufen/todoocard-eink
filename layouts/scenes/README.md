@@ -88,7 +88,7 @@
 | 版式文件 | 内容 |
 |---|---|
 | [专注清单](../focus-list.json) | 大字待办和年度进度 |
-| [诗词日历](../verse-almanac.json) | 诗词日签和年度进度 |
+| [诗词日历](../verse-almanac.json) | 诗词日签 |
 
 场景设计参考了阅星晖的清单、日期、阅读、学习和名片等用途，版式和示例文字为土豆片六色屏重新设计。 [Xteink 场景广场](https://www.xteink.cn/app/scene-market)
 

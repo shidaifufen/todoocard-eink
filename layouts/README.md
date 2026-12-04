@@ -66,7 +66,7 @@ Android、Windows、macOS 和纯网页版支持同一套 JSON。Android 从「�
 
 - [专注清单](focus-list.json)为待办保留大字和多行空间。
 
-- [诗词日历](verse-almanac.json)包含诗词日签和年度进度两张卡片。
+- [诗词日历](verse-almanac.json)包含诗词日签卡片。
 
 
 

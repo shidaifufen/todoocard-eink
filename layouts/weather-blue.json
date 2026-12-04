@@ -188,7 +188,7 @@
         {
           "type": "rect",
           "x": 32,
-          "y": 495,
+          "y": 478,
           "width": 464,
           "height": 2,
           "fill": "black"
@@ -196,16 +196,16 @@
         {
           "type": "weatherHours",
           "x": 32,
-          "y": 505,
+          "y": 486,
           "width": 464,
-          "height": 122
+          "height": 164
         },
         {
           "type": "text",
           "x": 32,
-          "y": 631,
+          "y": 653,
           "width": 464,
-          "height": 31,
+          "height": 28,
           "text": "未来三天 · 气温范围",
           "textSize": 21,
           "color": "black",
@@ -214,16 +214,16 @@
         {
           "type": "forecastBars",
           "x": 32,
-          "y": 661,
+          "y": 685,
           "width": 464,
           "height": 79
         },
         {
           "type": "text",
           "x": 32,
-          "y": 744,
+          "y": 767,
           "width": 464,
-          "height": 28,
+          "height": 25,
           "text": "Open-Meteo · {{weatherUpdated}}",
           "textSize": 16,
           "color": "black"
