@@ -25,6 +25,9 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** 每日计划 / 间隔推送 / 时间轴 / 历史 —— 统一视觉：卡片分组 + 标准时间选择器 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -41,6 +44,11 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
     var selected by remember { mutableStateOf<PlanStore.Hist?>(null) }
     var allHistory by remember { mutableStateOf(false) }
     var cleaningHistory by remember { mutableStateOf(false) }
+    var showFavorites by remember { mutableStateOf(false) }
+    var favoriteRevision by remember { mutableIntStateOf(0) }
+    var favoriteBusy by remember { mutableStateOf(false) }
+    var favoriteMessage by remember { mutableStateOf("") }
+    val favoriteScope = rememberCoroutineScope()
     val pushState by PushService.status.collectAsState()
     LaunchedEffect(pushState.running) { hist = PlanStore.history(ctx) }
 
@@ -111,6 +119,7 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
             if (hist.isEmpty()) Text("还没有发送记录", fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text("点击记录可再次编辑或重新推送。", fontSize = 11.sp, color = StudioMuted)
+            TextButton(onClick={showFavorites=true}) { Text("收藏的卡片") }
             hist.takeLast(if (allHistory) 200 else 10).reversed().forEach { h ->
                 Column {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -139,16 +148,37 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
     if(cleaningHistory)HistoryCleanupDialog(onDismiss={cleaningHistory=false},onCleared={
         cleaningHistory=false;hist=PlanStore.history(ctx)
     })
+    if(showFavorites) FavoriteLibrary(ctx,favoriteRevision,onDismiss={showFavorites=false},onSelect={
+        favoriteMessage="";selected=it
+    })
     selected?.let { item ->
         val image = HistoryCards.file(ctx, item.snapshot)
+        val favorite = remember(item,favoriteRevision) { FavoriteCards.find(ctx,item) }
         AlertDialog(onDismissRequest = { selected = null },
             title = { Text("发送的卡片") },
             text = {
                 Column {
                     if (image != null) coil.compose.AsyncImage(model = image, contentDescription = "当次发送的卡片",
-                        modifier = Modifier.fillMaxWidth().aspectRatio(Render.W.toFloat() / Render.H))
+                        modifier = Modifier.fillMaxWidth().height(
+                            (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .42f).coerceAtMost(360.dp)))
                     else Text("图片已不可用")
                     Text(item.msg, fontSize = 12.sp, color = StudioMuted)
+                    TextButton(enabled=image!=null&&!favoriteBusy&&!pushState.running,onClick={
+                        favoriteBusy=true;favoriteMessage=""
+                        favoriteScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    if(favorite==null) FavoriteCards.add(ctx,item,name(item.template))
+                                    else FavoriteCards.remove(ctx,favorite.id)
+                                }
+                                favoriteRevision++
+                                favoriteMessage=if(favorite==null)"已独立保存到收藏" else "已取消收藏"
+                                if(FavoriteCards.isFavorite(item.snapshot)) selected=null
+                            } catch(e: Exception) { favoriteMessage=e.message?:"收藏操作失败" }
+                            finally { favoriteBusy=false }
+                        }
+                    }) { Text(if(favoriteBusy)"正在保存…" else if(favorite!=null)"取消收藏" else "收藏卡片") }
+                    if(favoriteMessage.isNotBlank()) Text(favoriteMessage,style=MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {

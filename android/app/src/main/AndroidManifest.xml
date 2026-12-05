@@ -78,6 +78,9 @@
             android:name=".PushService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+        <activity android:name=".QuickPushActivity" android:exported="true"
+            android:excludeFromRecents="true" android:screenOrientation="portrait"
+            android:theme="@style/QuickPushTheme" />
         <receiver
             android:name=".ShuffleWidget"
             android:exported="false"

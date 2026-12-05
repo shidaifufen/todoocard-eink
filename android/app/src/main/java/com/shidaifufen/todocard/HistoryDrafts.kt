@@ -101,6 +101,20 @@ internal object HistoryDrafts {
                     JSONObject(data.toString()).put("path", copy.path)
                         .put("size", copy.length()).put("modified", copy.lastModified())
                 }
+            } else if (data.has("card")) {
+                val copy=JSONObject(data.toString())
+                val card=JSONObject(copy.getString("card"))
+                card.optJSONArray("customBlocks")?.let { blocks -> repeat(blocks.length()) { i ->
+                    val block=blocks.getJSONObject(i)
+                    val original=block.optString("imagePath").takeIf(String::isNotBlank)?.let(::File)?.canonicalFile
+                    if(original!=null && original.toPath().startsWith(FavoriteCards.directory(ctx).canonicalFile.toPath())) {
+                        check(original.isFile) { "收藏中的原素材已不可用" }
+                        val media=File(directory(ctx),"$id.custom-$i")
+                        original.copyTo(media)
+                        block.put("imagePath",media.path)
+                    }
+                } }
+                copy.put("card",card.toString())
             } else data
             val bytes = durable.toString().toByteArray(Charsets.UTF_8)
             require(bytes.size <= 3 * 1024 * 1024) { "编辑数据过大" }
@@ -115,6 +129,7 @@ internal object HistoryDrafts {
     }
 
     fun read(ctx: Context, id: String): JSONObject? = runCatching {
+        if (FavoriteCards.isFavorite(id)) return FavoriteCards.source(ctx, id)
         val source = file(ctx, id) ?: return null
         require(source.length() in 1..3 * 1024 * 1024)
         JSONObject(source.readText()).takeIf { it.optInt("version") == 1 }
@@ -128,9 +143,11 @@ internal object HistoryDrafts {
 
     internal fun delete(ctx: Context, id: String): Long {
         val target=file(ctx,id)?:return 0
-        return listOf(target, File(target.path + ".bak"), File(target.path + ".new"),
+        return (listOf(target, File(target.path + ".bak"), File(target.path + ".new"),
             File(directory(ctx), "$id.original"), File(directory(ctx), "$id.original.place"),
-            File(directory(ctx), "$id.original.location")).sumOf { f ->
+            File(directory(ctx), "$id.original.location")) + directory(ctx).listFiles().orEmpty().filter {
+                it.name.matches(Regex(Regex.escape(id)+"\\.custom-[0-9]+"))
+            }).sumOf { f ->
             val bytes=f.length()
             if(f.isFile && f.delete()) bytes else 0L
         }

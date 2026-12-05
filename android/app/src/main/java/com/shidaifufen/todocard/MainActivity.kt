@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DesktopShortcuts.sync(this)
         incomingIntent = if (savedInstanceState == null) intent else null
         setContent { App(this, incomingIntent) }
     }
@@ -640,11 +641,14 @@ private fun App(activity: MainActivity, incomingIntent: Intent?) {
                     val original = HistoryCards.file(ctx, item.snapshot) ?: error("历史图片已不可用")
                     val temp = java.io.File.createTempFile("replay_", ".png", ctx.cacheDir)
                     original.copyTo(temp, overwrite = true)
-                    temp
+                    val sourceId = if(FavoriteCards.isFavorite(item.editSource)) {
+                        HistoryDrafts.read(ctx,item.editSource)?.let { HistoryDrafts.save(ctx,it) }.orEmpty()
+                    } else item.editSource
+                    temp to sourceId
                 }
                 ctx.startForegroundService(Intent(ctx, PushService::class.java)
-                    .putExtra("bitmapPath", copy.absolutePath).putExtra("kind", item.template)
-                    .putExtra("replay", true).putExtra("editSource", item.editSource))
+                    .putExtra("bitmapPath", copy.first.absolutePath).putExtra("kind", item.template)
+                    .putExtra("replay", true).putExtra("editSource", copy.second))
                 status = "正在重新推送历史图片"
             } catch (e: Exception) { status = "重新推送失败：${e.message}" }
         }

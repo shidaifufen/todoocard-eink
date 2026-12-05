@@ -611,6 +611,9 @@ private fun WidgetShuffleSettings() {
     SectionCard(title = "桌面随机推送") {
         Text("轻点桌面上的土豆片图标，即可抽一张并推送到已选设备。",
             fontSize = 13.sp, color = StudioMuted)
+        Text("小组件右下角菜单可指定卡片；支持的桌面可长按小组件选择编辑。长按应用图标也可快捷推送，完整清单在「选择卡片推送」中。",
+            fontSize=12.sp,color=StudioMuted)
+        TextButton(onClick={ctx.startActivity(DesktopShortcuts.intent(ctx,menu=true))}) { Text("打开快捷推送菜单") }
         if (manager.isRequestPinAppWidgetSupported) {
             OutlinedButton(onClick = {
                 val provider = android.content.ComponentName(ctx, ShuffleWidget::class.java)

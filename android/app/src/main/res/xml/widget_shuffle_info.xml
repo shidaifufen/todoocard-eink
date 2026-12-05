@@ -8,6 +8,8 @@
     android:previewImage="@drawable/widget_logo"
     android:previewLayout="@layout/widget_shuffle"
     android:resizeMode="none"
+    android:configure="com.shidaifufen.todocard.QuickPushActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen"
     android:description="@string/widget_shuffle_description" />

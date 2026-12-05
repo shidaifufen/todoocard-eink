@@ -158,7 +158,11 @@ class ScheduleReceiver : BroadcastReceiver() {
                 scheduledAt, scheduledAt)
             SchedulerWorker.dispatch(ctx, due, now, SchedulerWorker.canRetry(intent.action))
         }
-        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) SchedulerWorker.clearLegacyWork(ctx)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            SchedulerWorker.clearLegacyWork(ctx)
+            DesktopShortcuts.sync(ctx)
+            ShuffleWidget.refresh(ctx)
+        }
         SchedulerWorker.schedule(ctx, restore = !SchedulerWorker.isDispatch(intent.action))
     }
 }

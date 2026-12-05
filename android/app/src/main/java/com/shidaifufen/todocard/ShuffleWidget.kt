@@ -24,7 +24,8 @@ internal object WidgetShuffle {
             .ifEmpty { defaults }
 
     fun save(ctx: Context, selected: Set<String>) {
-        prefs(ctx).edit().putStringSet("categories", selected).apply()
+        prefs(ctx).edit().putStringSet("categories", selected.toSet()).apply()
+        DesktopShortcuts.sync(ctx)
     }
 
     fun candidates(ctx: Context): List<String> {
@@ -53,8 +54,11 @@ class ShuffleWidget : AppWidgetProvider() {
         if (intent.action == ACTION_SHUFFLE) push(ctx) else super.onReceive(ctx, intent)
     }
 
+    companion object {
+        internal const val ACTION_SHUFFLE = "com.shidaifufen.todocard.WIDGET_SHUFFLE"
+
     @SuppressLint("MissingPermission")
-    private fun push(ctx: Context) {
+    internal fun push(ctx: Context, kind: String? = null) {
         PlanStore.init(ctx)
         val permissions = if (Build.VERSION.SDK_INT >= 31) {
             listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
@@ -68,7 +72,10 @@ class ShuffleWidget : AppWidgetProvider() {
                 R.string.widget_bluetooth_off
             else -> {
                 val started = runCatching {
-                    ctx.startForegroundService(Intent(ctx, PushService::class.java).setAction(ACTION_SHUFFLE))
+                    check(kind==null || DesktopShortcuts.choices(ctx).any { it.first==kind })
+                    ctx.startForegroundService(Intent(ctx, PushService::class.java).apply {
+                        if(kind==null)setAction(ACTION_SHUFFLE) else putExtra("kind",kind)
+                    })
                 }.isSuccess
                 if (started) R.string.widget_push_started else R.string.widget_push_blocked
             }
@@ -76,13 +83,18 @@ class ShuffleWidget : AppWidgetProvider() {
         Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
     }
 
-    companion object {
-        internal const val ACTION_SHUFFLE = "com.shidaifufen.todocard.WIDGET_SHUFFLE"
+        internal fun refresh(ctx: Context) {
+            val manager=AppWidgetManager.getInstance(ctx)
+            val ids=manager.getAppWidgetIds(android.content.ComponentName(ctx,ShuffleWidget::class.java))
+            if(ids.isNotEmpty())manager.updateAppWidget(ids,views(ctx))
+        }
 
         private fun views(ctx: Context) = RemoteViews(ctx.packageName, R.layout.widget_shuffle).apply {
             val intent = Intent(ctx, ShuffleWidget::class.java).setAction(ACTION_SHUFFLE)
             setOnClickPendingIntent(R.id.widget_shuffle_logo,
                 PendingIntent.getBroadcast(ctx, 0, intent, PendingIntent.FLAG_IMMUTABLE))
+            setOnClickPendingIntent(R.id.widget_quick_menu,
+                PendingIntent.getActivity(ctx,1,DesktopShortcuts.intent(ctx,menu=true),PendingIntent.FLAG_IMMUTABLE))
         }
     }
 }

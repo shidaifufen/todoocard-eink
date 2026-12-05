@@ -22,6 +22,7 @@ internal object StorageUsage {
         UPDATES("下载的安装包", "已下载的升级包，清理后需要重新下载。"),
         OFFLINE("离线场景缓存", "已生成的在线场景与云端临时卡面，清理后需联网重新获取。"),
         HISTORY("发送历史", "发送记录对应的卡面、编辑源和保留的原图。"),
+        FAVORITES("收藏的卡片", "独立保存的收藏卡面与原素材。清理会移除全部收藏，不影响发送历史和相册。"),
         MATERIALS("照片和图片素材", "导入的照片副本、拍摄信息、壁纸及生成的图片。", canClear = false),
         INTERNAL("配置和内部数据", "卡片、计划、网页组件及使用中的临时文件。", canClear = false),
     }
@@ -68,6 +69,7 @@ internal object StorageUsage {
             val path = file.toPath()
             val inCache = path.startsWith(cache.toPath())
             val group = when {
+                path.startsWith(FavoriteCards.directory(ctx).toPath()) -> Group.FAVORITES
                 path.startsWith(historyCards) || path.startsWith(historySources) -> Group.HISTORY
                 path.startsWith(photos) || path.startsWith(artworks) -> Group.MATERIALS
                 path.startsWith(updates.toPath()) -> Group.UPDATES
@@ -105,7 +107,11 @@ internal object StorageUsage {
         val files = inventory(ctx).filter { it.group == group }.toList()
         val roots = (listOf(ctx.cacheDir, ctx.filesDir) + ctx.externalCacheDirs.filterNotNull())
             .map { it.canonicalFile.toPath() }
-        var released = if (group == Group.HISTORY) PlanStore.removeHistory(ctx, null).bytes else 0L
+        var released = when(group) {
+            Group.HISTORY -> PlanStore.removeHistory(ctx, null).bytes
+            Group.FAVORITES -> FavoriteCards.clear(ctx)
+            else -> 0L
+        }
         var failed = false
         for ((file, bytes) in files) {
             if (!file.exists()) continue

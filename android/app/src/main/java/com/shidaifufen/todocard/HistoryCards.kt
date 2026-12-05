@@ -9,6 +9,7 @@ import java.security.MessageDigest
 object HistoryCards {
     private fun directory(ctx: Context) = File(ctx.filesDir, "sent-cards").apply { mkdirs() }
     fun file(ctx: Context, name: String): File? {
+        if (FavoriteCards.isFavorite(name)) return FavoriteCards.image(ctx, name)
         if (!name.matches(Regex("[a-f0-9]{64}\\.png"))) return null
         return File(directory(ctx), name).takeIf { it.isFile }
     }
