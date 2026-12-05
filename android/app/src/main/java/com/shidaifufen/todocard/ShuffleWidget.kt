@@ -93,8 +93,6 @@ class ShuffleWidget : AppWidgetProvider() {
             val intent = Intent(ctx, ShuffleWidget::class.java).setAction(ACTION_SHUFFLE)
             setOnClickPendingIntent(R.id.widget_shuffle_logo,
                 PendingIntent.getBroadcast(ctx, 0, intent, PendingIntent.FLAG_IMMUTABLE))
-            setOnClickPendingIntent(R.id.widget_quick_menu,
-                PendingIntent.getActivity(ctx,1,DesktopShortcuts.intent(ctx,menu=true),PendingIntent.FLAG_IMMUTABLE))
         }
     }
 }

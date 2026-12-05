@@ -154,42 +154,23 @@ internal fun PlanScreen(ctx: android.content.Context, boards: List<CloudBoards.B
     selected?.let { item ->
         val image = HistoryCards.file(ctx, item.snapshot)
         val favorite = remember(item,favoriteRevision) { FavoriteCards.find(ctx,item) }
-        AlertDialog(onDismissRequest = { selected = null },
-            title = { Text("发送的卡片") },
-            text = {
-                Column {
-                    if (image != null) coil.compose.AsyncImage(model = image, contentDescription = "当次发送的卡片",
-                        modifier = Modifier.fillMaxWidth().height(
-                            (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * .42f).coerceAtMost(360.dp)))
-                    else Text("图片已不可用")
-                    Text(item.msg, fontSize = 12.sp, color = StudioMuted)
-                    TextButton(enabled=image!=null&&!favoriteBusy&&!pushState.running,onClick={
-                        favoriteBusy=true;favoriteMessage=""
-                        favoriteScope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    if(favorite==null) FavoriteCards.add(ctx,item,name(item.template))
-                                    else FavoriteCards.remove(ctx,favorite.id)
-                                }
-                                favoriteRevision++
-                                favoriteMessage=if(favorite==null)"已独立保存到收藏" else "已取消收藏"
-                                if(FavoriteCards.isFavorite(item.snapshot)) selected=null
-                            } catch(e: Exception) { favoriteMessage=e.message?:"收藏操作失败" }
-                            finally { favoriteBusy=false }
+        SentCardDialog(image=image, message=item.msg, favorite=favorite!=null,
+            favoriteBusy=favoriteBusy, favoriteMessage=favoriteMessage, pushing=pushState.running,
+            canEdit=image!=null||item.editSource.isNotBlank(),
+            onDismiss={selected=null}, onReplay={selected=null;onReplay(item)},
+            onEdit={selected=null;onEdit(item)}, onFavorite={
+                favoriteBusy=true;favoriteMessage=""
+                favoriteScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) {
+                            if(favorite==null) FavoriteCards.add(ctx,item,name(item.template))
+                            else FavoriteCards.remove(ctx,favorite.id)
                         }
-                    }) { Text(if(favoriteBusy)"正在保存…" else if(favorite!=null)"取消收藏" else "收藏卡片") }
-                    if(favoriteMessage.isNotBlank()) Text(favoriteMessage,style=MaterialTheme.typography.bodySmall)
-                }
-            },
-            confirmButton = {
-                TextButton(enabled = image != null && !pushState.running,
-                    onClick = { selected = null; onReplay(item) }) { Text(if (pushState.running) "正在推送…" else "重新推送原图") }
-            },
-            dismissButton = {
-                Row {
-                    TextButton(enabled = (image != null || item.editSource.isNotBlank()) && !pushState.running,
-                        onClick = { selected = null; onEdit(item) }) { Text("再次编辑") }
-                    TextButton(onClick = { selected = null }) { Text("关闭") }
+                        favoriteRevision++
+                        favoriteMessage=if(favorite==null)"已独立保存到收藏" else "已取消收藏"
+                        if(FavoriteCards.isFavorite(item.snapshot)) selected=null
+                    } catch(e: Exception) { favoriteMessage=e.message?:"收藏操作失败" }
+                    finally { favoriteBusy=false }
                 }
             })
     }
