@@ -1,3 +1,4 @@
+# Screen-size-aware launcher/favorites verification.
 name: verify-android-package
 
 on:
