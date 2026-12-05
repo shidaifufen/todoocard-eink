@@ -28,7 +28,7 @@ jobs:
         id: package
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUESTED_RUN: ${{ inputs.run_id || '47540624756' }}
+          REQUESTED_RUN: ${{ inputs.run_id || '47543191138' }}
         run: |
           RUN="$REQUESTED_RUN"
           if [ -z "$RUN" ]; then
@@ -83,7 +83,6 @@ jobs:
             adb logcat -d > package-proof/logcat.txt
             if grep -q 'FATAL EXCEPTION\|PatternSyntaxException' package-proof/logcat.txt; then exit 1; fi
             adb exec-out screencap -p > package-proof/startup.png
-            python3 tools/android-desktop-smoke.py
             python3 tools/android-desktop-smoke.py
       - uses: actions/upload-artifact@v4
         if: always()
