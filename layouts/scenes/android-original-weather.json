@@ -1,0 +1,274 @@
+{
+  "schemaVersion": 1,
+  "name": "安卓原版 · 天气看板 · 跨端测试",
+  "requires": [
+    "text-v2",
+    "chart-v2",
+    "layout-adjustments"
+  ],
+  "templates": {
+    "weather": {
+      "name": "安卓原版 · 天气看板",
+      "sources": [
+        "weather"
+      ],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 37,
+          "width": 13,
+          "height": 13,
+          "fill": "red"
+        },
+        {
+          "type": "text",
+          "x": 55,
+          "y": 29,
+          "width": 285,
+          "height": 45,
+          "text": "天气看板",
+          "textSize": 30,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "text",
+          "x": 342,
+          "y": 36,
+          "width": 154,
+          "height": 35,
+          "text": "{{weatherCity}}",
+          "textSize": 16,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "align": "right",
+          "wrap": false
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 88,
+          "width": 464,
+          "height": 3,
+          "fill": "black"
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 88,
+          "width": 92,
+          "height": 4,
+          "fill": "red"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 100,
+          "width": 310,
+          "height": 123,
+          "text": "{{weatherTemp}}°",
+          "textSize": 112,
+          "color": "red",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "weatherIcon",
+          "x": 385,
+          "y": 120,
+          "width": 105,
+          "height": 105
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 225,
+          "width": 464,
+          "height": 45,
+          "text": "{{weatherText}}",
+          "textSize": 28,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 283,
+          "width": 464,
+          "height": 5,
+          "fill": "yellow"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 311,
+          "width": 145,
+          "height": 32,
+          "text": "最高",
+          "textSize": 20,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 354,
+          "width": 145,
+          "height": 50,
+          "text": "{{weatherHigh}}°",
+          "textSize": 37,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 409,
+          "width": 32,
+          "height": 6,
+          "fill": "red"
+        },
+        {
+          "type": "text",
+          "x": 187,
+          "y": 311,
+          "width": 145,
+          "height": 32,
+          "text": "最低",
+          "textSize": 20,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 187,
+          "y": 354,
+          "width": 145,
+          "height": 50,
+          "text": "{{weatherLow}}°",
+          "textSize": 37,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "rect",
+          "x": 187,
+          "y": 409,
+          "width": 32,
+          "height": 6,
+          "fill": "blue"
+        },
+        {
+          "type": "text",
+          "x": 342,
+          "y": 311,
+          "width": 145,
+          "height": 32,
+          "text": "AQI·美标",
+          "textSize": 20,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 342,
+          "y": 354,
+          "width": 145,
+          "height": 50,
+          "text": "{{weatherAqi}}",
+          "textSize": 37,
+          "color": "green",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "rect",
+          "x": 342,
+          "y": 409,
+          "width": 32,
+          "height": 6,
+          "fill": "green"
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 428,
+          "width": 464,
+          "height": 2,
+          "fill": "black"
+        },
+        {
+          "type": "weatherHours",
+          "x": 32,
+          "y": 445,
+          "width": 464,
+          "height": 136,
+          "color": "blue"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 601,
+          "width": 464,
+          "height": 32,
+          "text": "未来三天 · 气温范围",
+          "textSize": 23,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true
+        },
+        {
+          "type": "forecastBars",
+          "x": 32,
+          "y": 637,
+          "width": 464,
+          "height": 94,
+          "textSize": 18,
+          "minTextSize": 18,
+          "color": "blue",
+          "firstBaseline": 21,
+          "rowGap": 29,
+          "labelFraction": 0.39
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 744,
+          "width": 464,
+          "height": 32,
+          "text": "{{weatherSource}} · {{weatherUpdated}}",
+          "textSize": 16,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "wrap": false
+        }
+      ]
+    }
+  }
+}

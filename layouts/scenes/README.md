@@ -103,3 +103,19 @@
 | [仅恢复原版诗词与天气](../restore-poem-weather.json) | 每日诗词恢复经典白底红线，天气看板恢复安装版本的原内置版式；赏析最小18，超长明确省略 |
 
 “诗词日签”和“出门天气”原链接继续保留各自黑/黄、蓝/黄配色与布局，只补文字最小字号18和溢出提示；不是用新皮肤替换旧卡片。已导入的本地副本需要重新获取原链接、预览并应用才能更新。
+
+## 安卓原版样式跨端测试
+
+![安卓样式七张示例预览，使用虚构测试内容](previews/android-original.png)
+
+以 Android 1.8.39 内置布局和配色为参照，使用跨端 JSON 重建；字体、列表换行与总结进度显示存在适配差异，详见[测试包说明](../README.md#安卓原版样式--跨端测试)。可导入[七张整包](../android-original.json)，也可只选择以下一张。内容读取本地配置和现有数据源；获取、预览后确认才会应用。
+
+| 版式文件 | 内容 |
+|---|---|
+| [安卓原版 · 天气看板](android-original-weather.json) | 红色气温、小时趋势和三天预报 |
+| [安卓原版 · 色块天气](android-original-weather2.json) | 官方满版色块天气 |
+| [安卓原版 · 每日一句](android-original-quote.json) | 红色引号、竖线和实际署名 |
+| [安卓原版 · 今日待办](android-original-todo.json) | 黄色标题与自动换行编号列表 |
+| [安卓原版 · 每日总结](android-original-summary.json) | 日期、天气、待办、年度百分比和句子 |
+| [安卓原版 · 倒计时](android-original-countdown.json) | 读取本地纪念日的可换行列表 |
+| [安卓原版 · 每日诗词](android-original-poem.json) | 经典白底、红线、正文和赏析 |

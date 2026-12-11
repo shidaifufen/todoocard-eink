@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "name": "安卓原版 · 倒计时 · 跨端测试",
+  "requires": [
+    "text-v2",
+    "chart-v2",
+    "layout-adjustments"
+  ],
+  "templates": {
+    "countdown": {
+      "name": "安卓原版 · 倒计时",
+      "sources": [],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 37,
+          "width": 13,
+          "height": 13,
+          "fill": "red"
+        },
+        {
+          "type": "text",
+          "x": 55,
+          "y": 29,
+          "width": 285,
+          "height": 45,
+          "text": "倒计时",
+          "textSize": 30,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "text",
+          "x": 342,
+          "y": 36,
+          "width": 154,
+          "height": 35,
+          "text": "{{date}}",
+          "textSize": 16,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "align": "right",
+          "wrap": false
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 88,
+          "width": 464,
+          "height": 3,
+          "fill": "black"
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 88,
+          "width": 92,
+          "height": 4,
+          "fill": "red"
+        },
+        {
+          "type": "list",
+          "source": "countdowns",
+          "emptyText": "还没有纪念日",
+          "x": 32,
+          "y": 148,
+          "width": 464,
+          "height": 485,
+          "textSize": 28,
+          "minTextSize": 18,
+          "lineHeight": 1.8,
+          "overflow": "shrink",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 340,
+          "y": 730,
+          "width": 156,
+          "height": 34,
+          "text": "土豆片",
+          "textSize": 20,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "align": "right"
+        }
+      ]
+    }
+  }
+}

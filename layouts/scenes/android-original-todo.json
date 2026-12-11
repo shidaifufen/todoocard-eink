@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "name": "安卓原版 · 今日待办 · 跨端测试",
+  "requires": [
+    "text-v2",
+    "chart-v2",
+    "layout-adjustments"
+  ],
+  "templates": {
+    "todo": {
+      "name": "安卓原版 · 今日待办",
+      "sources": [],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 150,
+          "fill": "yellow"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 30,
+          "width": 330,
+          "height": 62,
+          "text": "今日待办",
+          "textSize": 40,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 91,
+          "width": 240,
+          "height": 34,
+          "text": "{{date}}",
+          "textSize": 20,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink"
+        },
+        {
+          "type": "text",
+          "x": 360,
+          "y": 70,
+          "width": 136,
+          "height": 48,
+          "text": "{{todoCount}} 件",
+          "textSize": 30,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "align": "right"
+        },
+        {
+          "type": "list",
+          "source": "todos",
+          "emptyText": "今天还没有安排",
+          "x": 64,
+          "y": 175,
+          "width": 432,
+          "height": 454,
+          "textSize": 24,
+          "minTextSize": 18,
+          "lineHeight": 1.55,
+          "numbered": true,
+          "overflow": "shrink"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 705,
+          "width": 300,
+          "height": 40,
+          "text": "勾掉一件算一件",
+          "textSize": 20,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink"
+        },
+        {
+          "type": "text",
+          "x": 350,
+          "y": 705,
+          "width": 146,
+          "height": 40,
+          "text": "{{time}}",
+          "textSize": 20,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "align": "right"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "name": "安卓原版 · 每日诗词 · 跨端测试",
+  "requires": [
+    "text-v2",
+    "chart-v2",
+    "layout-adjustments"
+  ],
+  "templates": {
+    "poem": {
+      "name": "安卓原版 · 每日诗词",
+      "sources": [
+        "poem"
+      ],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 37,
+          "width": 13,
+          "height": 13,
+          "fill": "red"
+        },
+        {
+          "type": "text",
+          "x": 55,
+          "y": 28,
+          "width": 441,
+          "height": 46,
+          "text": "{{poemTitle}}",
+          "textSize": 30,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "wrap": false
+        },
+        {
+          "type": "text",
+          "x": 55,
+          "y": 76,
+          "width": 441,
+          "height": 32,
+          "text": "{{poemBy}}",
+          "textSize": 18,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "wrap": false
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 110,
+          "width": 464,
+          "height": 2,
+          "fill": "black"
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 110,
+          "width": 90,
+          "height": 4,
+          "fill": "red"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 150,
+          "width": 464,
+          "height": 350,
+          "text": "{{poemText}}",
+          "textSize": 35,
+          "color": "black",
+          "minTextSize": 19,
+          "overflow": "shrink",
+          "bold": true,
+          "lineHeight": 1.48
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 535,
+          "width": 464,
+          "height": 2,
+          "fill": "black",
+          "showIf": "poemNote"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 550,
+          "width": 464,
+          "height": 38,
+          "text": "译注 · 赏析",
+          "textSize": 20,
+          "color": "red",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "bold": true,
+          "showIf": "poemNote"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 592,
+          "width": 464,
+          "height": 120,
+          "text": "{{poemNote}}",
+          "textSize": 18,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "ellipsis",
+          "lineHeight": 1.28,
+          "showIf": "poemNote"
+        },
+        {
+          "type": "text",
+          "x": 340,
+          "y": 730,
+          "width": 156,
+          "height": 34,
+          "text": "土豆片",
+          "textSize": 20,
+          "color": "black",
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "align": "right"
+        }
+      ]
+    }
+  }
+}
