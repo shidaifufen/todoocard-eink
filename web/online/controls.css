@@ -41,3 +41,5 @@
  .online-controls [data-online=status]:not(:empty){animation:scene-reveal 160ms ease-out}
  @keyframes scene-reveal{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 }
+
+.online-controls .tone-reset{float:right;min-height:0;border:0;padding:1px 4px;font-size:11px;line-height:18px;color:var(--dim,#999);background:transparent}

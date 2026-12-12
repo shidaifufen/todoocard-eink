@@ -1,0 +1,242 @@
+[
+  {
+    "name": "汇率速览",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-rates.json",
+    "description": "美元对人民币、港币、欧元和日元，显示参考汇率日期"
+  },
+  {
+    "name": "假日倒数",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-holidays.json",
+    "description": "默认中国内地，完整放假区间、天数、跨年倒数及后续补班日期"
+  },
+  {
+    "name": "香港假日倒数",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-holidays-hk.json",
+    "description": "中国香港公众假期和最近一个假期的倒数，可独立添加"
+  },
+  {
+    "name": "一周地震",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-earthquake.json",
+    "description": "美国地质调查局近一周最新重要地震，显示震级、时间和深度"
+  },
+  {
+    "name": "剧集档案",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-television.json",
+    "description": "每日轮换，包含剧集首播日期、平台、状态、评分及简介"
+  },
+  {
+    "name": "历史一页",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-history-note.json",
+    "description": "按当天日期联网查询历史事件，可切换条目"
+  },
+  {
+    "name": "晨间简报",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-daily-brief.json",
+    "description": "联网天气、每日一句、待办和年度进度"
+  },
+  {
+    "name": "通勤气温",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-commute-forecast.json",
+    "description": "当地气温、小时趋势和未来三天预报"
+  },
+  {
+    "name": "空气与光照",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-air-sun-dashboard.json",
+    "description": "空气质量、日出日落、湿度和三天预报"
+  },
+  {
+    "name": "今天几点天亮",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-day-night.json",
+    "description": "当地日出和日落"
+  },
+  {
+    "name": "出门天气",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-weather-field.json",
+    "description": "小时趋势、三天预报、湿度和日出日落"
+  },
+  {
+    "name": "天气色卡",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-weather-tiles.json",
+    "description": "满版色块、空气质量和穿衣参考"
+  },
+  {
+    "name": "蓝色天气看板",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-weather-blue-weather.json",
+    "description": "蓝底气温、天气图标和预报"
+  },
+  {
+    "name": "色块天气·原版",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-weather-blue-weather2.json",
+    "description": "原有方块排布、无外框满版、等宽分隔线，可调字号与间距；扩展引擎需 Android 1.8.25+"
+  },
+  {
+    "name": "桌面日程",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-desk-agenda.json",
+    "description": "当天日期、待办和当地天气"
+  },
+  {
+    "name": "一句＋天气",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-quote-weather.json",
+    "description": "每日一句与当前天气"
+  },
+  {
+    "name": "极简引文",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-minimal-quote.json",
+    "description": "黑底大字与实际署名"
+  },
+  {
+    "name": "摘录剪报",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-reading-clipping.json",
+    "description": "每日一句正文和出处"
+  },
+  {
+    "name": "歌词海报",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-lyric-poster.json",
+    "description": "海报版式，可填歌词，也可使用每日一句"
+  },
+  {
+    "name": "一封短信",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-letter-note.json",
+    "description": "便笺版式，读取每日一句和署名"
+  },
+  {
+    "name": "每日诗词·经典白底",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-poem-classic.json",
+    "description": "保留原白底红色分隔样式，赏析扩展到页脚上方；现有扩展引擎可直接导入"
+  },
+  {
+    "name": "诗笺",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-poetry-folio.json",
+    "description": "联网诗词、作者和赏析"
+  },
+  {
+    "name": "墨色诗帖",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-ink-poem.json",
+    "description": "联网诗词，采用黄底题签和蓝底正文"
+  },
+  {
+    "name": "诗词日签",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-verse-almanac.json",
+    "description": "结合日期展示每日诗词"
+  },
+  {
+    "name": "联网资料便笺",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-community-note.json",
+    "description": "GitHub 项目名、收藏数及默认备注，云端定时更新；自定义字段编辑使用下方教程的原始配置"
+  },
+  {
+    "name": "习惯清单",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/habit-checklist.json",
+    "description": "今日待办  ·  读取自己的待办，版式可切换编号"
+  },
+  {
+    "name": "期限看板",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/deadline-board.json",
+    "description": "倒计时  ·  项目、考试或交付日的剩余天数"
+  },
+  {
+    "name": "纪念日清单",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/anniversary-list.json",
+    "description": "倒计时  ·  生日、假期和纪念日"
+  },
+  {
+    "name": "桌面月历",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/monthly-desk-calendar.json",
+    "description": "月历  ·  实时月历和当天待办数"
+  },
+  {
+    "name": "年度点阵",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/year-dot-grid.json",
+    "description": "时间进度  ·  全年比例、点阵和今日日期"
+  },
+  {
+    "name": "一周安排",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/weekly-overview.json",
+    "description": "今日待办  ·  适合把一周要事录入待办，再按编号查看"
+  },
+  {
+    "name": "家庭备忘",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/household-memo.json",
+    "description": "今日待办  ·  把采购、家务和提醒集中在一张卡"
+  },
+  {
+    "name": "今天与今年",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/milestone.json",
+    "description": "时间进度  ·  今天日期、全年进度和当天待办"
+  },
+  {
+    "name": "英语短语",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/english-phrase.json",
+    "description": "自定义卡片  ·  自带短语、释义、例句和搭配的示例"
+  },
+  {
+    "name": "成语笔记",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/idiom-notebook.json",
+    "description": "自定义卡片  ·  收录成语读音、释义和例句，可替换词条"
+  },
+  {
+    "name": "开发者笔记",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/developer-note.json",
+    "description": "自定义卡片  ·  包含一条可实用的 Git 技巧，命令与解释可编辑"
+  },
+  {
+    "name": "问题卡",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/question-card.json",
+    "description": "自定义卡片  ·  在桌边展示一个复盘或学习问题"
+  },
+  {
+    "name": "桌面名片",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/profile-card.json",
+    "description": "自定义卡片  ·  姓名、角色和联络方式为可替换示例"
+  },
+  {
+    "name": "专注清单",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/focus-list.json",
+    "description": "大字待办和年度进度"
+  },
+  {
+    "name": "诗词日历",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/verse-almanac.json",
+    "description": "诗词日签"
+  },
+  {
+    "name": "仅恢复原版诗词与天气",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/restore-poem-weather.json",
+    "description": "每日诗词恢复经典白底红线，天气看板恢复安装版本的原内置版式；赏析最小18，超长明确省略"
+  },
+  {
+    "name": "安卓原版 · 天气看板",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-weather.json",
+    "description": "红色气温、小时趋势和三天预报"
+  },
+  {
+    "name": "安卓原版 · 色块天气",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-weather2.json",
+    "description": "官方满版色块天气"
+  },
+  {
+    "name": "安卓原版 · 每日一句",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-quote.json",
+    "description": "红色引号、竖线和实际署名"
+  },
+  {
+    "name": "安卓原版 · 今日待办",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-todo.json",
+    "description": "黄色标题与自动换行编号列表"
+  },
+  {
+    "name": "安卓原版 · 每日总结",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-summary.json",
+    "description": "日期、天气、待办、年度百分比和句子"
+  },
+  {
+    "name": "安卓原版 · 倒计时",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-countdown.json",
+    "description": "读取本地纪念日的可换行列表"
+  },
+  {
+    "name": "安卓原版 · 每日诗词",
+    "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-poem.json",
+    "description": "经典白底、红线、正文和赏析"
+  }
+]

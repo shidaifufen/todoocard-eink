@@ -4,7 +4,7 @@
 
 > macOS 与 Windows 都已验证；网页版（纯浏览器，Web Bluetooth）见 [todoocard-web](https://github.com/shidaifufen/todoocard-web)。
 
-最新版：[Windows 1.0.38](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.38-windows) · [macOS 1.0.38](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.38-macos)。小程序 1.2.7 已上传开发版本，云函数已部署；微信公开发布仍以平台审核结果为准。
+最新版：[Windows 1.0.39](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.39-windows) · [macOS 1.0.39](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.39-macos)。小程序 1.2.7 已上传开发版本，云函数已部署；微信公开发布仍以平台审核结果为准。
 
 ---
 
@@ -58,8 +58,8 @@ Windows、macOS 和纯网页版也可以导入同一份 JSON。在「看板版�
 
 | 平台 | 下载 |
 |---|---|
-| macOS (Apple Silicon) | [macOS 1.0.28](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.28-macos) |
-| Windows (x64) | [Windows 1.0.28](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.28-windows) |
+| macOS (Apple Silicon) | [macOS 1.0.39](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.39-macos) |
+| Windows (x64) | [Windows 1.0.39](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.39-windows) |
 
 1. 解压到任意文件夹（路径别带特殊符号）
 2. macOS 双击 `start-mac.command`（首次右键 → 打开）；Windows 双击 `土豆片卡片工坊.exe`
@@ -68,6 +68,10 @@ Windows、macOS 和纯网页版也可以导入同一份 JSON。在「看板版�
 数据都存在程序旁的 `data/`（`card.json`、照片缓存、日志），删目录即卸载。
 
 ---
+
+## 1.0.39 更新
+
+独立自定义模板与“版式包 × 模板”条目、历史筛选/收藏/原图再编辑、完整照片调色、云端目录与更新预览，以及全模板字号/行距和资讯列表排版修复。升级前退出旧版，将旧 `data/` 复制到新程序同名目录；发布包不包含任何用户配置、照片或密钥。详见 [完整更新与验证](docs/DESKTOP-1.0.39.md)。
 
 ## 能做什么
 
@@ -78,7 +82,7 @@ Windows、macOS 和纯网页版也可以导入同一份 JSON。在「看板版�
 - **每日总结**：日期、天气、待办、本月进度、全年点阵、底部引文
 - **色块天气**：大温度、AQI 色块、三天预报、日出日落、穿衣参考
 - **每日诗词**：诗句 + 自动赏析（可接 DeepSeek，也支持手写）
-- **照片轮播**：EXIF 信息带、GPS 离线反查城市、按拍摄日期显示当天天气
+- **照片轮播**：EXIF 信息带、GPS 离线反查城市、仅显示真实拍摄信息，信息栏字号独立调整
 - **自定义卡片**：积木拼接（标题/日期/天气/待办/引文/点阵/图片/二维码/文本/分割线）
 
 **渲染**
@@ -122,20 +126,11 @@ Windows、macOS 和纯网页版也可以导入同一份 JSON。在「看板版�
 
 ## 照片卡规则
 
-| 情况 | 行为 |
-|---|---|
-| 有 EXIF（时间/机型/参数） | 底部压一条白色信息带：日期、机身镜头、焦段光圈快门 ISO、拍摄当天天气 |
-| 完全没有任何拍摄信息 | **不留信息带，照片铺满整张卡** |
-| 信息带高度 | 跟随字号/行距与行数变化，照片区自动让位 |
-| 没有机身/参数信息 | 信息带收成**一行**：日期在左，时间与拍摄当天天气在右 |
+照片轮播只使用真实 EXIF 拍摄日期、时间、机身/镜头与参数，可分别开关并独立调整信息栏字号。不使用文件日期补拍摄日期，不附加天气；没有可见信息时照片铺满卡面。
 
-信息带的天气是**拍摄当天**的天气，不是今天的：
+“照片编辑”显示完整未调色素材与 528×792 卡面，可调整构图、九项调色及六个预设，保存原文件、参数及成品。历史编辑创建副本；旧记录只保存成品时会明确提示原素材不可恢复。历史重推始终发送当时保存的画面。
 
-- 今天 → 实时天气
-- 近 7 天 → 历史存档，缺数据时用预报接口的 `past_days`
-- 更早 → Open-Meteo 历史存档
-
-轮播规则：发送成功后推进牌堆并解钉（下次换图）；失败保留 pin（重试仍发同一张）；「换一张预览」会消耗当前这张，所以确实会换。
+照片编辑直接输出裁切调色成品，不自动叠加照片轮播信息栏。
 
 ---
 

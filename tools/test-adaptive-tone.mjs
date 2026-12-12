@@ -31,7 +31,8 @@ test('Every mounted tone menu includes automatic controls, reflects resolved sli
     sections['.tone-presets'].children[0].onclick();assert.ok(selected.adaptive);
     reflect({...adaptive,brightness:109,contrast:120,reason:'暗部提亮'},false);
     assert.match(sections['.tone-hint'].textContent,/暗部提亮/);
-    const input=sections['.tone-sliders'].children[0].children[1];assert.equal(input.value,109);
+    const rows=sections['.tone-sliders'].children;assert.equal(rows.length,9);
+    const input=rows[0].children.find(child=>child.type==='range');assert.equal(input.value,109);
     input.value='111';input.oninput();assert.equal(selected.brightness,111);assert.equal(selected.adaptive,false);
   } finally {globalThis.document=before;}
 });

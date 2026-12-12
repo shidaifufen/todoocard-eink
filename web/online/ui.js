@@ -64,6 +64,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
   function updateProviders(){const choices=optionsFor(kind);$('provider').replaceChildren(...choices.map(o=>new Option(o.name,o.id)));$('provider').value=provider();$('provider-row').hidden=$('provider-hint').hidden=choices.length<3;}
   $('provider').onchange=()=>{operation++;preferred[kind]=$('provider').value;cache.providers={...preferred};if(remember)try{localStorage.setItem(cacheKey,JSON.stringify(cache));}catch{}onProviderChange(kind,preferred[kind]);status.textContent='已保存首选接口；刷新时生效，失败后自动尝试备用接口';$('result-row').hidden=true;};
   let cachedArt = '';
+  let externalEditor = false;
   function editorState() {
     if (!item || item.artwork && !cachedArt) return null;
     return { version: 1, kind, font: $('font').value, item, artwork: cachedArt,
@@ -77,7 +78,7 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
   }, presets);
 
   function persist() {
-    if (!remember) return;
+    if (!remember || externalEditor) return;
     cache.providers={...preferred};
     if (!fixedKind) cache.kind = kind;
     cache.font = $('font').value;
@@ -104,9 +105,17 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
     cover = kind === 'music' ? analyzeCover(art) : null;
     if (cover) autoTheme.textContent = `自动取封面主色（${panelColors.find(([, color]) => color === cover.color)[0]}）`;
     $('tone').hidden = !art;
+    let original=root.querySelector('[data-online="original"]');
+    if(!original){
+      original=document.createElement('details');original.dataset.online='original';
+      const summary=document.createElement('summary');summary.textContent='查看未调色原素材';
+      const image=document.createElement('img');image.alt='保存的完整原封面';image.style.cssText='display:block;max-width:100%;max-height:300px;object-fit:contain;margin:8px auto';
+      original.append(summary,image);$('tone').before(original);
+    }
+    original.hidden=!art;if(art)original.querySelector('img').src=cachedArt||art.src;
   }
 
-  async function restore(saved = cache[kind]) {
+  async function restore(saved = cache[kind], strict = false) {
     if (!saved?.item) return;
     const ticket = operation;
     try {
@@ -131,7 +140,10 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
       arrangeLyrics();
       status.textContent = initialEditor ? '已恢复发送时的原素材与编辑参数' : '已恢复上次卡片';
       draw();
-    } catch {}
+    } catch (error) {
+      status.textContent = '恢复编辑数据失败：' + error.message;
+      if (strict) throw error;
+    }
   }
 
   function selectedLyrics() {
@@ -426,7 +438,17 @@ export function mountOnline(root, canvas, { onCard = () => {}, onEmpty = () => {
   $('kind').onchange();
   if (initialEditor?.version === 1) void restore(initialEditor);
   else if (remember) void restore();
-  return { get ready() { return ready; }, applyLyrics(token, start, finish) {
+  return { getEditor: () => editorState(), restoreEditor: async (saved, external = true) => {
+    externalEditor = external;
+    if (saved == null) { $('kind').onchange(); return; }
+    if (saved?.version !== 1 || !Object.hasOwn(kinds, saved.kind || '')) throw Error('在线编辑源无效');
+    ++operation;
+    $('kind').value = saved.kind;
+    $('font').value = saved.font || '140';
+    $('font-value').value = $('font').value === '140' ? '自动' : $('font').value + '%';
+    $('kind').onchange();
+    await restore(saved,true);
+  }, get ready() { return ready; }, applyLyrics(token, start, finish) {
     if (token !== lyricOperation || !item || kind !== 'music' || $('style').value === 'cover') return;
     if (start < 0) anchor = end = -1;
     else if (start < verses.length && finish >= 0 && finish < verses.length) {

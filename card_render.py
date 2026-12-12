@@ -9,6 +9,7 @@
 不靠灰色（没有灰）。
 """
 from __future__ import annotations
+import poem_lines
 
 from datetime import date, datetime
 
@@ -60,7 +61,7 @@ FONTS = {
 }
 
 
-#: 全局字号缩放（1.0~1.35）。只缩放字体，不改边距——用户要的是"字更大"，
+#: 全局字号缩放（0.64~1.86）。只缩放字体，不改边距——用户要的是"字更大"，
 #: 而不是"把整张卡放大"。所有字体都走 font()，所以一个变量就能整体调。
 BASE_FONT = 1.1      # 字号整体基准（比上一版大 10%）
 _SCALE = 1.0
@@ -70,11 +71,9 @@ _LINE = 1.0          # 行内行距系数（由 card.py 按 line_gap 传入）
 def set_scale(v: float):
     global _SCALE
     try:
-        _SCALE = max(0.85, min(1.35, float(v)))
+        _SCALE = max(0.64, min(1.86, float(v)))
     except (TypeError, ValueError):
-        BASE_FONT = 1.1      # 字号整体基准（比上一版大 10%）
-_SCALE = 1.0
-_LINE = 1.0          # 行内行距系数（由 card.py 按 line_gap 传入）
+        _SCALE = 1.0
 
 
 def set_line(v: float):
@@ -91,7 +90,7 @@ def scale() -> float:
 
 def font(kind: str, size: int):
     from PIL import ImageFont
-    size = max(8, int(round(size * BASE_FONT * _SCALE)))
+    size = max(18, int(round(size * BASE_FONT * _SCALE)))
     for path in FONTS.get(kind, FONTS["light"]):
         try:
             from pathlib import Path
@@ -106,7 +105,7 @@ def font_px(kind: str, px: int):
     """按绝对像素建字体（不再乘缩放系数），诗词用它保证"字号真的跟着滑杆走"。"""
     from PIL import ImageFont
     from pathlib import Path as _P
-    px = max(8, int(px))
+    px = max(18, int(px))
     for path in FONTS.get(kind, FONTS["light"]):
         try:
             if _P(path).exists():
@@ -134,46 +133,21 @@ def text_width(d, text, f) -> float:
 
 
 def wrap(d, text, f, max_w: int, word_wrap: bool | None = None) -> list[str]:
-    """按像素宽度切行。纯英文优先按词切（避免 "phot / o" 这种断词）。"""
-    text = str(text)
-    if word_wrap is None:
-        ascii_ratio = sum(1 for ch in text if ord(ch) < 128) / max(1, len(text))
-        word_wrap = ascii_ratio > 0.8
-    if word_wrap and " " in text:
-        lines, cur = [], ""
-        for word in text.split(" "):
-            trial = (cur + " " + word).strip()
-            if d.textlength(trial, font=f) > max_w and cur:
-                lines.append(cur)
-                cur = word
-            else:
-                cur = trial
-        if cur:
-            lines.append(cur)
-        return lines or [""]
-    lines, cur = [], ""
-    for ch in str(text):
-        if ch == "\n":
-            lines.append(cur)
-            cur = ""
-            continue
-        if d.textlength(cur + ch, font=f) > max_w and cur:
-            lines.append(cur)
-            cur = ch
-        else:
-            cur += ch
-    if cur:
-        lines.append(cur)
-    # 中文避头尾：行首不能是标点，把上一行最后一个字带下来
-    no_start = "。，、；：！？）】》」』”’,.;:!?)]}"
-    for i in range(1, len(lines)):
-        guard = 0
-        while lines[i] and lines[i][0] in no_start and guard < 3:
-            if len(lines[i - 1]) <= 1:
-                break
-            lines[i] = lines[i - 1][-1] + lines[i]
-            lines[i - 1] = lines[i - 1][:-1]
-            guard += 1
+    """Measure every line, including long URLs and explicit paragraph breaks."""
+    import re
+    lines = []
+    for para in str(text).split("\n"):
+        cur = ""
+        # Keep sentence endings and closing quotes with the preceding character.
+        # Otherwise a short quote can leave a lone ” on its own line.
+        for token in re.findall(r"(?:[A-Za-z0-9]+(?:['’-][A-Za-z0-9]+)*|.)[，。！？；：、…）》」』】”’]*", para):
+            if cur and text_width(d, cur + token, f) > max_w:
+                lines.append(cur.rstrip()); cur = ""
+            for ch in token:
+                if cur and text_width(d, cur + ch, f) > max_w:
+                    lines.append(cur.rstrip()); cur = ""
+                cur += ch
+        lines.append(cur.rstrip())
     return lines or [""]
 
 
@@ -344,638 +318,257 @@ def _wx_icon(d, x: int, y: int, size: int, code):
 
 
 # ── 每日总结 ──
-def render_summary(ctx: dict):
-    now: datetime = ctx["now"]
-    wd = ctx.get("weather") or {}
-    todos = [t for t in (ctx.get("todos") or []) if t][:4]
-    quote = ctx.get("quote") or {}
-    img = new_canvas()
+
+def _text_plan(d, text, w, h, size=24, weight="light", max_lines=None, min_px=18, scale=None, line=None):
+    start = max(min_px, round(size * BASE_FONT * (_SCALE if scale is None else scale)))
+    for px in range(start, min_px-1, -1):
+        f = font_px(weight, px)
+        lines = wrap(d, text, f, w)
+        heights = [max(1, d.textbbox((0, 0), t or "国", font=f, anchor="lt")[3]) for t in lines]
+        step = max(max(heights) + 5, round(px * 1.30 * (_LINE if line is None else line)))
+        capacity = max(1, int((h - max(heights)) // step) + 1)
+        if max_lines is not None: capacity = min(capacity, max_lines)
+        if len(lines) <= capacity and max(heights) <= h and all(text_width(d, t, f) <= w for t in lines): break
+    clipped = len(lines) > capacity
+    lines = lines[:capacity]
+    if clipped:
+        last = lines[-1].rstrip()
+        while last and text_width(d, last + "…", f) > w: last = last[:-1]
+        lines[-1] = last + "…"
+    if max(heights[:len(lines)]) > h:
+        return f, [], step, 0, True
+    height = (len(lines)-1)*step + max(heights[:len(lines)])
+    return f, lines, step, height, clipped
+
+
+def _box(d, text, x, y, w, h, size=24, weight="light", color=BLACK,
+         align="left", valign="top", max_lines=None, min_px=18, scale=None, line=None):
+    if not str(text) or w <= 0 or h < 18: return 0
+    f, lines, step, height, _ = _text_plan(d, str(text), w, h, size, weight, max_lines, min_px, scale, line)
+    yy = y + (max(0, h-height)/2 if valign == "center" else 0)
+    for ln in lines:
+        tw = text_width(d, ln, f)
+        xx = x + ((w-tw)/2 if align == "center" else w-tw if align == "right" else 0)
+        d.text((xx, yy), ln, font=f, fill=color, anchor="lt")
+        yy += step
+    return height
+
+
+def _page(title, meta="", accent=RED):
     from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
+    img = new_canvas(); d = ImageDraw.Draw(img)
+    d.rectangle([M, 35, M+11, 46], fill=accent)
+    _box(d, title, M+24, 28, GRID_W-24, 43, 29, "bold", max_lines=1)
+    if meta: _box(d, meta, M, 82, GRID_W, 28, 17, max_lines=1)
+    _rule(d, 124)
+    return img, d
 
-    _head(d, "每日总结", f"{now.month:02d}/{now.day:02d} {WEEKDAYS[now.weekday()]}")
 
-    # 左：日期大数字；右：温度。两块的底部都按实际字高算，避免压到黄线。
-    top = 76
-    day_f = font("num", 96)
-    d.text((M, top), f"{now.day:02d}", font=day_f, fill=RED)
-    day_bottom = top + day_f.size
-    d.text((M + 2, day_bottom + 2), f"{now.month}月", font=font("bold", 18), fill=BLACK)
+def _foot(d, left, right="土豆片"):
+    _rule(d, 730, w=1)
+    rw = min(180, GRID_W*.4) if right else 0
+    _box(d, left, M, 748, GRID_W-rw-12, 24, 15, max_lines=1)
+    if right: _box(d, right, CARD_W-M-rw, 748, rw, 24, 15, align="right", max_lines=1)
 
-    right_x = _col_x(6)
-    icon_size = 72
-    icon_x = CARD_W - M - icon_size
-    avail_w = icon_x - right_x - 18          # 右侧温度块可用宽度，给太阳图标让位
-    bottom_left = day_bottom + 26
 
-    if wd.get("temp") is not None:
-        temp = f"{wd['temp']:.0f}"
-        deg = "°C"
-        size = 92
-        # 字号随可用宽度收敛：1.3 倍时也不会顶到太阳图标
-        while size > 48:
-            tf = font("num", size)
-            df = font("num", int(size * 0.42))
-            total = text_width(d, temp, tf) + text_width(d, deg, df)
-            if total <= avail_w:
-                break
-            size -= 4
-        tf = font("num", size)
-        df = font("num", int(size * 0.42))
-        d.text((right_x, top + 20), temp, font=tf, fill=BLACK)
-        tw = text_width(d, temp, tf)
-        d.text((right_x + tw + 2, top + 20 + int(size * 0.16)), deg, font=df, fill=RED)
+def _todo_rows(d, todos, top, bottom, size=25, numbered=True):
+    items = [str(t) for t in todos if t]
+    if not items:
+        _box(d, "今天还没有安排", M, top+16, GRID_W, 40, 23)
+        return
+    gap = max(7, round(18 * _LINE))
+    available = bottom-top
+    # Compact short lists; dense lists keep enough height to wrap safely.
+    h = min((available-gap*(len(items)-1))/len(items), max(54, 80*_LINE))
+    for i, item in enumerate(items):
+        y = top+i*(h+gap)
+        d.rectangle([M, y+3, M+20, y+23], outline=BLACK, width=2)
+        _box(d, item, M+36, y, GRID_W-36, h, size, max_lines=3)
+        if i < len(items)-1: _rule(d, y+h+7, x0=M+36, w=1)
 
-        cond_y = top + 20 + tf.size + 10
-        cond = f"{wd.get('text','')} · {wd.get('city','')}"
-        cf = font("light", 17)
-        while text_width(d, cond, cf) > avail_w and cf.size > 12:
-            cf = font("light", cf.size - 1)
-        d.text((right_x, cond_y), cond, font=cf, fill=BLACK)
-        _wx_icon(d, icon_x, top + 4, icon_size, wd.get("code"))
-        bottom_left = max(bottom_left, cond_y + cf.size + 8)
 
-    bar_y = bottom_left + 14
-    d.rectangle([M, bar_y, CARD_W - M, bar_y + 8], fill=YELLOW)
+def _weather_stats(d, w, y, h=80):
+    for i, (label, val, color) in enumerate([
+        ("最高", w.get('hi'), RED), ("最低", w.get('lo'), BLUE), ("体感", w.get('feels'), BLACK)]):
+        x = M+i*GRID_W/3
+        _box(d, label, x+4, y, GRID_W/3-12, 26, 18)
+        _box(d, "—" if val is None else f"{val:.0f}°", x+4, y+min(45,max(28,36*_LINE)), GRID_W/3-12, h-min(45,max(28,36*_LINE)), 29, "num", color)
 
-    y = bar_y + 34
-    d.text((M, y), "今日待办", font=font("bold", 20), fill=BLACK)
-    cnt = f"{len(todos)} 项"
-    d.text((CARD_W - M - text_width(d, cnt, _right_font(cnt, 15)), y + 4),
-           cnt, font=_right_font(cnt, 15), fill=BLACK)
-    y += int(34 * _LINE)
 
-    colors = [RED, BLUE, GREEN, YELLOW]
-    if not todos:
-        d.text((M, y), "今天还没有安排", font=font("light", 20), fill=BLACK)
-        y += int(40 * _LINE)
-    for i, item in enumerate(todos):
-        _circle(d, M + 14, y + 14, 14, colors[i % 4])
-        d.text((M + 7, y + 5), str(i + 1), font=font("num", 14), fill=WHITE)
-        f = font("light", 25)
-        lines = wrap(d, item, f, CARD_W - M * 2 - 44)[:2]
-        for j, ln in enumerate(lines):
-            d.text((M + 38, y + j * 30), ln, font=f, fill=BLACK)
-        y += max(48, 30 * len(lines) + 14)
-
-    # 空档太大时补一条本月进度，避免中间一大片白
-    if y < CARD_H - 330:
-        import calendar as _cal
-        mpct = now.day / _cal.monthrange(now.year, now.month)[1]
-        d.text((M, y + 10), "本月", font=font("bold", 19), fill=BLACK)
-        _right_text(d, f"{mpct*100:.0f}%", y + 10, 18, "num")
-        _bar(d, M, y + 36, GRID_W, 16, mpct, GREEN)
-
-    # 全年点阵：跟着内容走，但最低留在底部信息区上方
-    dots_y = min(CARD_H - 236, y + 70)
-    d.text((M, dots_y), "全年", font=font("bold", 14), fill=BLACK)
-    passed = (now - datetime(now.year, 1, 1)).days + 1
-    total = 365 + (1 if now.year % 4 == 0 else 0)
-    dots = 52
-    filled = int(dots * passed / total)
-    # 点阵右端与下方进度条右端严格对齐
-    _dx0, _dx1 = M + 52, CARD_W - M - 3
-    _dgap = (_dx1 - _dx0) / (dots - 1)
-    for i in range(dots):
-        cx = _dx0 + i * _dgap
-        _circle(d, cx, dots_y + 9, 3.2, RED if i < filled else BLACK,
-                outline=i >= filled, width=1)
-    d.text((M, dots_y + 22), f"{passed}/{total}", font=font("num", 15), fill=BLACK)
-
-    # 底部引文块：行距放大时整块向上生长，而不是压住页脚
-    qf = font("light", 19)
-    _qt = f"“{quote.get('text','把今天过好。')}”"
-    _all = wrap(d, _qt, qf, CARD_W - M * 2)
-    ql = _all[:2]
-    if len(_all) > 2 and ql:
-        ql[-1] = ql[-1][:-1] + "…”" if len(ql[-1]) > 1 else ql[-1] + "…”"
-    adv = int(24 * _LINE)
-    block_h = adv * max(1, len(ql))
-    start_y = CARD_H - 40 - block_h
-    d.line([M, start_y - 18, CARD_W - M, start_y - 18], fill=BLACK, width=2)
-    yy = start_y
-    for ln in ql:
-        d.text((M, yy), ln, font=qf, fill=BLACK)
-        yy += adv
-    _right_text(d, "土豆片", CARD_H - 32, 16, "light")
+def render_summary(ctx: dict):
+    now=ctx['now']; w=ctx.get('weather') or {}; q=ctx.get('quote') or {}
+    img,d=_page("每日总结", f"{now:%Y/%m/%d}  {WEEKDAYS[now.weekday()]}")
+    _box(d, f"{now.day:02d}", M, 150, 205, 106, 92, "num", RED)
+    _box(d, f"{now.month}月", M+4, 272, 180, 30, 21)
+    _box(d, "—" if w.get('temp') is None else f"{w['temp']:.0f}°C", 270, 158, 224, 72, 58, "num")
+    _box(d, w.get('text') or '天气暂无数据', 270, 244, 224, 32, 22, "bold", max_lines=1)
+    _box(d, w.get('city') or '', 270, 279, 224, 26, 17, max_lines=1)
+    d.rectangle([M, 316, CARD_W-M, 322], fill=YELLOW)
+    todos=[t for t in ctx.get('todos',[]) if t][:4]
+    _box(d, f"今日待办  /  {len(todos)} 项", M, 345, GRID_W, 30, 21, "bold")
+    _todo_rows(d,todos,388,617,24)
+    _rule(d,638,w=1)
+    _box(d, '“'+(q.get('text') or '把今天过好。')+'”', M, 658, GRID_W, 56, 20, max_lines=2)
+    _foot(d, "今天也在认真生活")
     return img
 
 
 # ── 天气 ──
 def render_weather(ctx: dict):
-    now: datetime = ctx["now"]
-    w = ctx.get("weather") or {}
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    _head(d, "今日天气", w.get("city") or now.strftime("%m/%d"))
-
-    temp = w.get("temp")
-    y = 76
-    if temp is None:
-        d.text((M, y + 40), "天气获取失败", font=font("bold", 28), fill=BLACK)
-        return img
-
-    icon_size = 92
-    icon_x = CARD_W - M - icon_size
-    avail_w = icon_x - M - 18
-
-    # 主温度：字号按"宽度可用 + 不压到下方"两条约束收敛
-    txt = f"{temp:.0f}"
-    size = 140
-    while size > 60:
-        tf = font("num", size)
-        df = font("num", int(size * 0.40))
-        wsum = text_width(d, txt, tf) + text_width(d, "°C", df)
-        if wsum <= avail_w and size <= 140:
-            break
-        size -= 4
-    tf = font("num", size)
-    df = font("num", int(size * 0.40))
-    d.text((M - 2, y), txt, font=tf, fill=BLACK)
-    tw_ = text_width(d, txt, tf)
-    d.text((M - 2 + tw_ + 2, y + int(size * 0.14)), "°C", font=df, fill=RED)
-    _wx_icon(d, icon_x, y + 6, icon_size, w.get("code"))
-
-    # 天气描述：温度块正下方，间隔按字号算
-    cond_y = y + tf.size + 12
-    d.text((M, cond_y), w.get("text", ""), font=font("bold", 40), fill=BLACK)
-
-    # 三段信息
-    y2 = cond_y + int(40 * scale()) + 26
-    d.line([M, y2 - 14, CARD_W - M, y2 - 14], fill=BLACK, width=3)
-    cells = [("最高", f"{round(w.get('hi',0))}°", RED),
-             ("最低", f"{round(w.get('lo',0))}°", BLUE),
-             ("体感", f"{round(w.get('feels',0))}°", GREEN)]
-    for i, (label, val, color) in enumerate(cells):
-        x = _col_x(i * 4)
-        d.text((x, y2), label, font=font("light", 19), fill=BLACK)
-        d.text((x, y2 + 22), val, font=font("num", 28), fill=BLACK)
-        d.rectangle([x, y2 + 58, x + 32, y2 + 64], fill=color)
-        if i:
-            d.line([x - 14, y2 - 6, x - 14, y2 + 64], fill=BLACK, width=1)
-
-    # 未来几小时
-    y = y2 + 96
-    d.text((M, y), "未来几小时", font=font("bold", 19), fill=BLACK)
-    d.line([M + 120, y + 13, CARD_W - M, y + 13], fill=BLACK, width=3)
-    y += int(34 * _LINE)
-
-    hours = (w.get("hourly") or [])[:4]
-    aqi = w.get("aqi")
-    aqi_h = 70 if aqi is not None else 0
-    bottom_limit = CARD_H - M - aqi_h - 10
-    if hours:
-        temps = [h.get("temp") or 0 for h in hours]
-        lo, hi = min(temps), max(temps)
-        span = max(6, hi - lo)
-        mid = (hi + lo) / 2
-        # 折线高度吃掉剩余空间，但留出下方两行文字
-        plot_h = max(60, min(120, bottom_limit - y - 70))
-        top, bottom = y + 20, y + 20 + plot_h
-        colw = GRID_W / max(1, len(hours))
-        pts = []
-        for i, t in enumerate(temps):
-            px = M + colw * (i + 0.5)
-            py = bottom - (t - (mid - span / 2)) / span * plot_h
-            pts.append((px, py))
-        for i in range(len(pts) - 1):
-            d.line([pts[i][0], pts[i][1], pts[i+1][0], pts[i+1][1]], fill=BLUE, width=4)
-        for i, (px, py) in enumerate(pts):
-            d.ellipse([px - 6, py - 6, px + 6, py + 6], fill=BLUE)
-            d.text((px - text_width(d, f"{temps[i]}°", font("num", 17)) / 2, py - 30),
-                   f"{temps[i]}°", font=font("num", 17), fill=BLACK)
-            d.text((px - text_width(d, hours[i].get("t",""), font("num", 15)) / 2, bottom + 10),
-                   hours[i].get("t",""), font=font("num", 15), fill=BLACK)
-            cnd = hours[i].get("text","")
-            d.text((px - text_width(d, cnd, font("light", 14)) / 2, bottom + 32),
-                   cnd, font=font("light", 18), fill=BLACK)
-
-    if aqi is not None:
-        label, color = _aqi_label(aqi)
-        num_f, lab_f = font("num", 28), font("bold", 16)
-        w_num = text_width(d, str(aqi), num_f)
-        w_lab = text_width(d, label, lab_f)
-        pill_w = 22 + w_num + 8 + w_lab + 22
-        py = CARD_H - M - 56
-        d.rounded_rectangle([M, py, M + pill_w, py + 56], radius=28, fill=color, outline=BLACK, width=3)
-        tc = WHITE if color in (RED, BLUE, BLACK) else BLACK
-        d.text((M + 22, py + 9), str(aqi), font=num_f, fill=tc)
-        d.text((M + 30 + w_num, py + 16), label, font=lab_f, fill=tc)
-        d.text((M + pill_w + 16, py + 16), _aqi_advice(aqi), font=font("light", 18), fill=BLACK)
+    w=ctx.get('weather') or {};now=ctx['now']
+    img,d=_page('今日天气',w.get('city') or now.strftime('%m/%d'))
+    if w.get('temp') is None:
+        _box(d,'天气暂时无法获取',M,250,GRID_W,80,32,'bold');_foot(d,'稍后再试');return img
+    _box(d,f"{w['temp']:.0f}°",M,150,GRID_W-112,150,126,'num')
+    _wx_icon(d,CARD_W-M-85,174,80,w.get('code'))
+    _box(d,w.get('text') or '',M,314,GRID_W,47,32,'bold',max_lines=1)
+    _rule(d,380)
+    _weather_stats(d,w,400,82)
+    _rule(d,503,w=1)
+    _box(d,'未来几小时',M,525,GRID_W,26,19,'bold')
+    hours=(w.get('hourly') or [])[:4]
+    for i,hour in enumerate(hours):
+        cw=GRID_W/max(1,len(hours));x=M+i*cw
+        _box(d,hour.get('t') or '',x,574,cw-8,25,16,'num',align='center',max_lines=1)
+        t=hour.get('temp');_box(d,'—' if t is None else f'{t:.0f}°',x,574+min(43,max(29,35*_LINE)),cw-8,38,27,'num',BLUE,align='center')
+        _box(d,hour.get('text') or '',x,574+min(96,max(71,87*_LINE)),cw-8,45,17,align='center',max_lines=2)
+    aq=w.get('aqi');label,_=_aqi_label(aq) if aq is not None else ('暂无数据',BLACK)
+    _foot(d,f'AQI {aq} · {label}' if aq is not None else '空气质量暂无数据','天气')
     return img
 
 
 # ── 时间进度 ──
 def render_progress(ctx: dict):
-    now: datetime = ctx["now"]
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    y0, y1 = datetime(now.year, 1, 1), datetime(now.year + 1, 1, 1)
-    total = (y1 - y0).days
-    passed = (now - y0).days + 1
-    pct = passed / total
-
-    _head(d, "时间进度", f"{now.year}")
-    big = _num(d, M, 78, f"{pct*100:.0f}", 96, RED, "%", 40, RED)
-    info_y = 78 + int(96 * scale()) + 6
-    d.text((M + 4, info_y), f"已过 {passed} / {total} 天", font=font("light", 21), fill=BLACK)
-
-    # 列距按可用宽度反算，保证点阵右边缘和下方进度条右边缘严格对齐
-    cols = 32
-    gap = (GRID_W - 6) / (cols - 1)
-    dy = info_y + 40
+    from datetime import timedelta
+    now=ctx['now'];start=datetime(now.year,1,1);end=datetime(now.year+1,1,1)
+    total=(end-start).days;passed=(now-start).days+1;pct=passed/total
+    img,d=_page('时间进度',str(now.year))
+    _box(d,f'{pct*100:.0f}%',M,153,GRID_W,132,106,'num',RED)
+    _box(d,f'已过 {passed} / {total} 天',M,302,GRID_W,33,21)
+    cols=32;gap=(GRID_W-12)/(cols-1)
     for i in range(total):
-        cx = M + (i % cols) * gap
-        cy = dy + (i // cols) * gap
-        _circle(d, cx, cy, 5.5, RED if i < passed else BLACK, outline=i >= passed, width=2)
-
-    rows = (total + cols - 1) // cols
-    yb = dy + rows * gap + 18
-    d.line([M, yb, CARD_W - M, yb], fill=BLACK, width=2)
-
-    m0 = datetime(now.year, now.month, 1)
-    m1 = datetime(now.year + (now.month // 12), (now.month % 12) + 1, 1)
-    mpct = (now - m0).total_seconds() / (m1 - m0).total_seconds()
-    w0 = datetime(now.year, now.month, now.day) - __import__("datetime").timedelta(days=now.weekday())
-    wpct = (now - w0).total_seconds() / (7 * 86400)
-    dpct = (now.hour * 3600 + now.minute * 60) / 86400
-
-    yy = yb + 14
-    for label, p_, color in (("本月", mpct, GREEN), ("本周", wpct, BLUE), ("今天", dpct, RED)):
-        d.text((M, yy), label, font=font("bold", 19), fill=BLACK)
-        d.text((M + 58, yy - 2), f"{p_*100:.0f}%", font=font("num", 19), fill=BLACK)
-        _bar(d, M + 136, yy, GRID_W - 136, 22, p_, color)
-        yy += int(40 * _LINE)
-
-    d.text((M, CARD_H - 74), f"今年还剩 {left_days}", font=font("bold", 16), fill=BLACK) if False else None
-    left_days = (y1 - now).days
-    d.text((M, CARD_H - 84), "今年还剩", font=font("bold", 19), fill=BLACK)
-    d.rectangle([M, CARD_H - 50, M + 10, CARD_H - 14], fill=RED)
-    _num(d, M + 22, CARD_H - 56, f"{left_days}", 30, BLACK)
-    d.text((M + 22 + text_width(d, f"{left_days}", font("num", 30)) + 8, CARD_H - 46),
-           "天", font=font("bold", 17), fill=BLACK)
-    _right_text(d, "土豆片", CARD_H - 50, 16, "light")
+        cx=M+6+(i%cols)*gap;cy=365+(i//cols)*min(gap, max(10, gap*_LINE))
+        _circle(d,cx,cy,4.8,RED if i<passed else BLACK,outline=i>=passed,width=1)
+    import calendar
+    mp=(now.day-1+now.hour/24)/calendar.monthrange(now.year,now.month)[1]
+    wp=(now.weekday()+now.hour/24)/7;dp=(now.hour*60+now.minute)/1440
+    for j,(label,p,color) in enumerate([('本月',mp,GREEN),('本周',wp,BLUE),('今天',dp,RED)]):
+        y=556+j*min(66, max(35, 51*_LINE))
+        _box(d,label,M,y,90,30,19,'bold');_box(d,f'{p*100:.0f}%',M+88,y,85,30,19,'num',align='right')
+        _bar(d,M+190,y+3,GRID_W-190,22,p,color)
+    _foot(d,f'今年还剩 {(end-now).days} 天')
     return img
 
 
 # ── 今日待办 ──
 def render_todo(ctx: dict):
-    now: datetime = ctx["now"]
-    todos = [t for t in (ctx.get("todos") or []) if t][:6]
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    d.rectangle([0, 0, CARD_W, 118], fill=YELLOW)
-    d.text((M, 26), "今日待办", font=font("bold", 34), fill=BLACK)
-    d.text((M, 76), f"{now.month:02d}/{now.day:02d} {WEEKDAYS[now.weekday()]}",
-           font=font("light", 19), fill=BLACK)
-    cnt = f"{len(todos)}"
-    _num(d, CARD_W - M - text_width(d, cnt, font("num", 46)), 30, cnt, 46, BLACK)
-    d.text((CARD_W - M - 24, 84), "件", font=font("bold", 14), fill=BLACK)
-
-    y = 148
-    colors = [RED, BLUE, GREEN, BLACK, RED, BLUE]
-    if not todos:
-        # 没填待办时画 6 条空白书写行，看起来像一张"待填"的卡片，而不是忘了渲染
-        for i in range(6):
-            d.rectangle([M + 42, y + 4, M + 64, y + 26], outline=BLACK, width=2)
-            d.line([M + 76, y + 26, CARD_W - M, y + 26], fill=BLACK, width=1)
-            y += int(56 * _LINE)
-        y -= 40
-        d.text((M, y + 40), "在网页里添加今天要做的事", font=font("light", 18), fill=BLACK)
-    for i, item in enumerate(todos):
-        _circle(d, M + 14, y + 14, 14, colors[i % len(colors)])
-        d.text((M + 6, y + 5), str(i + 1), font=font("num", 15), fill=WHITE)
-        d.rectangle([M + 42, y + 4, M + 64, y + 26], outline=BLACK, width=2)
-        f = font("light", 27)
-        lines = wrap(d, item, f, CARD_W - M * 2 - 80)
-        for j, ln in enumerate(lines[:2]):
-            d.text((M + 76, y + j * 26), ln, font=f, fill=BLACK)
-        y += max(50, 26 * min(2, len(lines)) + 16)
-        if y > CARD_H - 120:
-            break
-    d.line([M, CARD_H - 70, CARD_W - M, CARD_H - 70], fill=BLACK, width=2)
-    d.text((M, CARD_H - 54), "勾掉一件算一件", font=font("light", 17), fill=BLACK)
-    _right_text(d, now.strftime("%H:%M"), CARD_H - 54, 16, "num")
+    now=ctx['now']; items=[t for t in ctx.get('todos',[]) if t][:6]
+    img,d=_page('今日待办', f"{now:%m/%d}  {WEEKDAYS[now.weekday()]}  ·  {len(items)} 件")
+    d.rectangle([M, 139, M+64, 145],fill=YELLOW)
+    _todo_rows(d,items,169,701,27)
+    if not items:
+        for y in range(270,680,80):
+            d.rectangle([M,y,M+20,y+20],outline=BLACK,width=2)
+            _rule(d,y+22,x0=M+40,w=1)
+    _foot(d,'勾掉一件算一件',now.strftime('%H:%M'))
     return img
 
 
 # ── 每日一句 ──
 def render_quote(ctx: dict):
-    now: datetime = ctx["now"]
-    q = ctx.get("quote") or {}
-    text = q.get("text") or "把今天过好。"
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    _head(d, "每日一句", now.strftime("%m/%d"))
-
-    f = font("bold", 40)
-    lines = wrap(d, text, f, CARD_W - M * 2 - 46)[:7]
-    lh = int(56 * _LINE)          # 行距滑杆要影响引文行高
-    block_h = len(lines) * lh
-    y0 = max(170, (CARD_H - 120 - block_h) // 2)
-
-    # 红色竖条只包住文字块，长度跟着内容走，不要从顶拉到脚
-    d.rectangle([M, y0 + 4, M + 6, y0 + block_h - 8], fill=RED)
-    d.text((M - 2, y0 - 64), "\u201c", font=font("num", 72), fill=RED)
-
-    y = y0
-    for ln in lines:
-        d.text((M + 24, y), ln, font=f, fill=BLACK)
-        y += lh
-    if q.get("from"):
-        d.text((M + 24, y + 16), f"— {q['from']}", font=font("light", 18), fill=BLACK)
-
-    for i, c in enumerate((RED, YELLOW, BLUE)):
-        _circle(d, M + 8 + i * 22, CARD_H - 100, 6, c)
-    _rule(d, CARD_H - 72)
-    d.text((M, CARD_H - 56), "hitokoto", font=font("light", 16), fill=BLACK)
-    d.text((CARD_W - M - text_width(d, now.strftime("%Y-%m-%d"), font("num", 12)), CARD_H - 56),
-           now.strftime("%Y-%m-%d"), font=font("num", 15), fill=BLACK)
+    now=ctx['now'];q=ctx.get('quote') or {}
+    img,d=_page('每日一句',now.strftime('%Y/%m/%d'))
+    d.rectangle([M,184,M+6,602],fill=RED)
+    _box(d,q.get('text') or '把今天过好。',M+28,184,GRID_W-28,418,39,'bold',valign='center')
+    _box(d,'— '+str(q.get('from') or '佚名'),M+28,644,GRID_W-28,52,18,align='right',max_lines=2)
+    _foot(d,'每日一句')
     return img
 
 
 def render_poem(ctx: dict):
-    now: datetime = ctx["now"]
-    p = ctx.get("poem") or {}
-    note = (ctx.get("note") or "").strip()
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    title = p.get("title") or "今日诗词"
-    # 长词牌不外抛：先缩字号，缩到 22 还放不下就在「·」处断成两行
-    title_lines = [title]
-    tf = font("bold", 30)
-    while text_width(d, title, tf) > CARD_W - M * 2 - 60 and tf.size > 22:
-        tf = font("bold", tf.size - 2)
-    if text_width(d, title, tf) > CARD_W - M * 2 - 60 and "·" in title:
-        a, b = title.split("·", 1)
-        title_lines = [a.strip() + "·", b.strip()]
-        tf = font("bold", 24)
-        while any(text_width(d, t, tf) > CARD_W - M * 2 - 60 for t in title_lines) and tf.size > 18:
-            tf = font("bold", tf.size - 2)
-
-    d.rectangle([M, 34, M + 13, 47], fill=RED)
-    ty = 20
-    for tl in title_lines:
-        d.text((M + 24, ty), tl, font=tf, fill=BLACK)
-        ty += int(tf.size * 1.15)
-
-    ay = ty + 2
-    if p.get("author"):
-        d.text((M + 24, ay), f"{p.get('dynasty','')} · {p['author']}",
-               font=font("light", 17), fill=BLACK)
-    ry = ay + 32
-    d.line([M, ry, CARD_W - M, ry], fill=BLACK, width=3)
-    d.line([M, ry, M + 90, ry], fill=RED, width=6)
-
-    raw_lines = p.get("lines") or ["今天也要好好生活。"]
-    nf = font("light", 20)
-    note_lines = wrap(d, note, nf, CARD_W - M * 2)[:10] if note else []
-    note_h = (len(note_lines) * 34 + 46) if note_lines else 0
-
-    # 诗句可能很长（词牌常见），先按宽度折行，再按"总行数放得下"选字号
-    avail_h = CARD_H - 120 - (ry + 24) - note_h - 20
-    # 字号优先：从大往小试，最小不低于 28（再小真机上就看不清了），
-    # 放不下就按行数截断并补 "……"，而不是无限缩小
-    # 绝对字号：直接由 基准×滑杆 算像素，诗词才会真的跟着滑杆变大
-    _px = int(round(30 * BASE_FONT * _SCALE))
-    _px = max(28, min(66, _px))
-
-    if ctx.get("poem_full"):
-        # 整首优先：不截断，字号从目标值往下收敛到放得下为止
-        for _try in range(_px, 19, -2):
-            f_try = font_px("bold", _try)
-            lh_try = int(_try * 1.62)
-            wrapped_try = []
-            for ln in raw_lines:
-                wrapped_try += wrap(d, ln, f_try, CARD_W - M * 2)
-            if len(wrapped_try) * lh_try <= avail_h:
-                _px = _try
-                break
-
-    f = font_px("bold", _px)
-    lh = int(_px * 1.62)
-    wrapped = []
-    for ln in raw_lines:
-        wrapped += wrap(d, ln, f, CARD_W - M * 2)
-    max_lines = max(2, int(avail_h // lh))
-    disp = wrapped[:max_lines]
-    if len(wrapped) > max_lines and disp:
-        # 截断标记也要量宽度，别让它顶出右边界
-        last = disp[-1]
-        while last and text_width(d, last + "……", f) > CARD_W - M * 2:
-            last = last[:-1]
-        disp[-1] = (last or "…") + "……"
-    total_h = len(disp) * lh
-    y = ry + 24 + max(0, min(60, (avail_h - total_h) // 3))
-    for ln in disp:
-        d.text((M, y), ln, font=f, fill=BLACK)
-        y += lh
-
-    if note_lines and y + 40 < CARD_H - 130:
-        y += int(6 * _LINE)
-        d.line([M, y, CARD_W - M, y], fill=BLACK, width=1)
-        y += int(14 * _LINE)
-        d.text((M, y), "赏析", font=font("bold", 17), fill=RED)
-        y += int(28 * _LINE)
-        for ln in note_lines:
-            if y > CARD_H - 150:
-                break
-            d.text((M, y), ln, font=nf, fill=BLACK)
-            y += int(34 * _LINE)
-
-    seal = font("bold", 26)
-    sx = CARD_W - M - 54
-    sy = CARD_H - 118
-    d.rectangle([sx, sy, sx + 54, sy + 54], fill=RED)
-    d.text((sx + (54 - text_width(d, "诗", seal)) / 2, sy + 12), "诗", font=seal, fill=WHITE)
-    d.text((M, CARD_H - 46), "每日诗词 · 土豆片", font=font("light", 16), fill=BLACK)
+    p=ctx.get('poem') or {};title=p.get('title') or '今日诗词'
+    author=' · '.join(str(p[k]) for k in ('dynasty','author') if p.get(k))
+    img,d=_page(title,author)
+    raw=poem_lines.paragraphs(title,p.get('lines') or ['今天也要好好生活。'])
+    body='\n'.join(raw)
+    note=str(ctx.get('note') or '').strip()
+    bottom=546 if note else 700
+    _box(d,body,M,154,GRID_W,bottom-154,30,'bold',valign='center',min_px=18 if ctx.get('poem_full') else 28)
+    if note:
+        _rule(d,568,w=1)
+        _box(d,'赏析',M,587,GRID_W,25,17,'bold',RED)
+        _box(d,note,M,625,GRID_W,82,19,max_lines=3)
+    _foot(d,'每日诗词')
     return img
 
 
 # ── 月历（白底 + 红色今天） ──
 def render_calendar(ctx: dict):
-    now: datetime = ctx["now"]
-    import calendar as _cal
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    _head(d, f"{now.year} 年 {now.month} 月", f"第 {now.timetuple().tm_yday} 天")
-    _rule(d, 78)
-
-    col_w = (CARD_W - M * 2) / 7
-    y = 128
-    for i, wd in enumerate(WEEKDAYS_SHORT):
-        color = RED if i >= 5 else BLACK
-        f = font("bold", 18)
-        d.text((M + i * col_w + (col_w - text_width(d, wd, f)) / 2, y), wd, font=f, fill=color)
-    y += int(34 * _LINE)
-
-    weeks = _cal.Calendar(firstweekday=0).monthdayscalendar(now.year, now.month)
-    # 行高按剩余空间算：本周条 + 页脚要留够，130% 字号时也不会挤到一起
-    _reserved = 96 + 92          # 页脚 + 本周条
-    cell_h = int((CARD_H - _reserved - y) / max(1, len(weeks)))
-    cell_h = max(54, min(74, cell_h))
-    for week in weeks:
-        for i, day in enumerate(week):
-            if day == 0:
-                continue
-            cx = M + i * col_w
-            is_today = (day == now.day)
-            color = RED if i >= 5 else BLACK
-            f = font("num", 27)
-            txt = str(day)
-            tw_ = text_width(d, txt, f)
-            tx = cx + (col_w - tw_) / 2
-            ty = y + max(4, (cell_h - int(27 * scale())) // 2)
-            if is_today:
-                # 用文字的实际包围盒算圆心，字和圈才同心
-                bb = d.textbbox((tx, ty), txt, font=f)
-                ccx, ccy = (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2
-                rr = max(bb[2] - bb[0], bb[3] - bb[1]) / 2 + 10
-                d.ellipse([ccx - rr, ccy - rr, ccx + rr, ccy + rr], fill=RED)
-                color = WHITE
-            d.text((tx, ty), txt, font=f, fill=color)
-        y += cell_h
-
-    # 本周 7 天条：填掉网格下方的空白，也给"这周过到哪"一个直觉
-    wk_y = y + 4
-    d.text((M, wk_y), "本周", font=font("bold", 19), fill=BLACK)
-    wk_y += 26
-    start = now - __import__("datetime").timedelta(days=now.weekday())
-    for i in range(7):
-        day = start + __import__("datetime").timedelta(days=i)
-        x = M + i * (GRID_W / 7)
-        is_today = day.date() == now.date()
-        col = WHITE if is_today else (RED if i >= 5 else BLACK)
-        if is_today:
-            d.rectangle([x + 2, wk_y, x + 52, wk_y + 46], fill=RED)
-        d.text((x + 8, wk_y + 4), WEEKDAYS_SHORT[i], font=font("bold", 14), fill=col)
-        d.text((x + 8, wk_y + 22), str(day.day), font=font("num", 18), fill=col)
-
-    days_left = _cal.monthrange(now.year, now.month)[1] - now.day
-    _rule(d, CARD_H - 96)
-    d.text((M, CARD_H - 80), "本月还剩", font=font("bold", 17), fill=BLACK)
-    d.text((30, CARD_H - 56), f"{days_left}", font=font("num", 26), fill=BLACK)
-    d.text((30 + text_width(d, f"{days_left}", font("num", 26)) + 10, CARD_H - 48),
-           "天", font=font("bold", 17), fill=BLACK)
-    _right_text(d, "土豆片 · 月历", CARD_H - 60, 17, "light")
+    import calendar
+    now=ctx['now'];img,d=_page(f'{now.year} 年 {now.month} 月',f'第 {now.timetuple().tm_yday} 天')
+    cw=GRID_W/7
+    for i,wd in enumerate(WEEKDAYS_SHORT):
+        _box(d,wd,M+i*cw,153,cw,30,20,'bold',RED if i>=5 else BLACK,align='center')
+    weeks=calendar.Calendar().monthdayscalendar(now.year,now.month)
+    ch=min(432/len(weeks), max(54, 78*_LINE))
+    for j,week in enumerate(weeks):
+        for i,day in enumerate(week):
+            if not day:continue
+            x=M+i*cw;y=202+j*ch
+            col=RED if i>=5 else BLACK
+            if day==now.day:
+                r=min(cw,ch)/2-5;cx=x+cw/2;cy=y+ch/2
+                d.ellipse([cx-r,cy-r,cx+r,cy+r],fill=RED);col=WHITE
+            _box(d,str(day),x+6,y+8,cw-12,ch-16,28,'num',col,align='center',valign='center',max_lines=1)
+    _rule(d,657,w=1)
+    left=calendar.monthrange(now.year,now.month)[1]-now.day
+    _box(d,f'本月还剩 {left} 天',M,679,GRID_W,30,21,'bold')
+    _foot(d,f'{now:%Y/%m/%d}',WEEKDAYS[now.weekday()])
     return img
 
 
 # ── 倒计时（白底 + 彩色天数） ──
 def render_countdown(ctx: dict):
-    now: datetime = ctx["now"]
-    items = ctx.get("countdowns") or []
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    _head(d, "倒计时", f"{now.month:02d}/{now.day:02d}")
-    _rule(d, 78)
-
-    def _key(it):
+    now=ctx['now'];items=[]
+    for item in ctx.get('countdowns') or []:
         try:
-            target = datetime.strptime(it.get("date", ""), "%Y-%m-%d").date()
-            return (0, (target - now.date()).days) if target >= now.date() \
-                else (1, -(target - now.date()).days)
-        except Exception:
-            return (2, 0)
-
-    colors = [RED, BLUE, GREEN, BLACK, RED]
-    # 条目少时整体下移，别让内容全堆在标题下面
-    y = 140 if len(items) >= 3 else 190
-    if not items:
-        d.text((30, y), "还没有纪念日", font=font("bold", 22), fill=BLACK)
-        d.text((30, y + 34), "在网页里写：2027-01-01 元旦", font=font("light", 19), fill=BLACK)
-        yy = y + 80
-        for i in range(3):
-            d.line([M, yy + 30, CARD_W - M, yy + 30], fill=BLACK, width=1)
-            d.text((M, yy + 44), "— —", font=font("num", 22), fill=BLACK)
-            yy += int(96 * _LINE)
-    for i, it in enumerate(sorted(items, key=_key)[:5]):
-        try:
-            target = datetime.strptime(it.get("date", ""), "%Y-%m-%d").date()
-        except Exception:
-            continue
-        days = (target - now.date()).days
-        big, note = (str(days), "天后") if days >= 0 else (str(-days), "天前")
-        d.text((30, y), it.get("name") or "纪念日", font=font("bold", 24), fill=BLACK)
-        d.text((CARD_W - 30 - text_width(d, it.get("date", ""), font("light", 16),), y + 6),
-               it.get("date", ""), font=font("light", 16), fill=BLACK)
-        y += int(40 * _LINE)
-        f = font("num", 62)
-        d.text((30, y), big, font=f, fill=colors[i % len(colors)])
-        d.text((30 + text_width(d, big, f) + 10, y + 24), note, font=font("bold", 18), fill=BLACK)
-        y += int(80 * _LINE)
-        _rule(d, y, x0=30, x1=CARD_W - 30, w=1)
-        y += int(22 * _LINE)
-        if y > CARD_H - 110:
-            break
+            target=datetime.strptime(str(item.get('date')), '%Y-%m-%d').date()
+            items.append((abs((target-now.date()).days),(target-now.date()).days,item))
+        except (ValueError,TypeError):continue
+    items.sort(key=lambda x:x[0]);items=items[:5]
+    img,d=_page('倒计时',now.strftime('%Y/%m/%d'))
+    if not items:_box(d,'添加一个值得期待的日子',M,280,GRID_W,100,30,'bold')
+    rh=min(550/max(1,len(items)), max(110, 150*_LINE))
+    for i,(_,days,item) in enumerate(items):
+        y=153+i*rh
+        _box(d,item.get('name') or '重要日子',M,y,GRID_W-150,36,23,'bold',max_lines=1)
+        _box(d,item['date'],CARD_W-M-143,y+3,143,28,16,'num',align='right',max_lines=1)
+        offset=min(64,max(42,round(32+16*_LINE)))
+        _box(d,str(abs(days)),M,y+offset,GRID_W-135,rh-offset-16,56,'num',[RED,BLUE,BLACK][i%3],max_lines=1)
+        _box(d,'就是今天' if days==0 else '天后' if days>0 else '天前',CARD_W-M-115,y+offset+10,115,35,19,align='right')
+        if i<len(items)-1:_rule(d,y+rh-12,w=1)
+    _foot(d,'每一天都值得期待')
     return img
 
 
 # ── 充电统计 ──
 def render_energy(ctx: dict):
-    now: datetime = ctx["now"]
-    stats = ctx.get("energy") or []
-    today = ctx.get("energy_today") or []
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    total = sum(x["wh"] for x in stats)
-    _head(d, "充电统计", "昨日")
-    _num(d, M, 76, f"{total:.0f}", 84, BLACK, "Wh", 28, BLACK)
-    sub_y = 76 + int(84 * scale()) + 8
-    d.text((M + 4, sub_y), f"{now.month} 月 {now.day} 日 · 昨天的充电量", font=font("light", 18), fill=BLACK)
-
-    y = sub_y + 34
-    if not stats:
-        d.text((M, y), "昨天没有充电记录", font=font("light", 18), fill=BLACK)
-        y += int(34 * _LINE)
-        for i in range(4):
-            d.text((M, y + 6), ["C1", "C2", "C3", "A"][i], font=font("bold", 19), fill=BLACK)
-            d.rectangle([M + 46, y, CARD_W - M - 74, y + 18], outline=BLACK, width=2)
-            d.text((CARD_W - M - 66, y + 2), "0.0 Wh", font=font("num", 13), fill=BLACK)
-            y += int(34 * _LINE)
-    colors = [YELLOW, RED, BLUE, GREEN]
-    peak = max([x["wh"] for x in stats] or [1])
-    for i, st in enumerate(stats[:4]):
-        d.text((M, y), st["port"], font=font("bold", 18), fill=BLACK)
-        d.text((M + 62, y), f"{st['wh']:.1f} Wh", font=font("num", 18), fill=BLACK)
-        d.text((CARD_W - M - text_width(d, f"峰值 {st['peak']} W", font("light", 13)), y + 4),
-               f"峰值 {st['peak']} W", font=font("light", 17), fill=BLACK)
-        y += int(28 * _LINE)
-        _bar(d, M, y, GRID_W, 18, st["wh"] / peak, colors[i % 4])
-        y += int(42 * _LINE)
-
-    y = max(y + 10, 560)
-    d.line([M, y - 12, CARD_W - M, y - 12], fill=BLACK, width=2)
-    d.text((M, y), "今天累计", font=font("bold", 16), fill=BLACK)
-    t_total = sum(x["wh"] for x in today)
-    _num(d, CARD_W - M - text_width(d, f"{t_total:.1f}", font("num", 22)) - 26, y - 4,
-         f"{t_total:.1f}", 22, BLACK, "Wh", 13, BLACK)
-    y += int(30 * _LINE)
-    if today:
-        for st in today[:4]:
-            d.text((M, y), st["port"], font=font("bold", 19), fill=BLACK)
-            d.text((M + 56, y), f"{st['wh']:.1f} Wh", font=font("num", 15), fill=BLACK)
-            d.text((M + 150, y + 2), f"{st['count']} 次", font=font("light", 16), fill=BLACK)
-            y += int(26 * _LINE)
-    else:
-        d.text((M, y), "今天还没有充电", font=font("light", 19), fill=BLACK)
-    d.text((M, CARD_H - 44), "数据来自本机 port_history.db", font=font("light", 11), fill=BLACK)
+    energy=(ctx.get('energy') or [])[:4];today=(ctx.get('energy_today') or [])[:4]
+    img,d=_page('充电统计','昨日用电量 · Wh')
+    total=sum(float(x.get('wh') or 0) for x in energy)
+    _box(d,f'{total:.1f}',M,151,GRID_W,112,91,'num')
+    maxwh=max([float(x.get('wh') or 0) for x in energy]+[1])
+    for i,row in enumerate(energy):
+        y=294+i*min(64, max(48, 57*_LINE))
+        _box(d,f"{row.get('port','')}  {float(row.get('wh') or 0):.1f} Wh",M,y,GRID_W-150,25,19,max_lines=1)
+        _box(d,f"峰值 {row.get('peak') or 0} W",CARD_W-M-145,y,145,25,16,align='right',max_lines=1)
+        _bar(d,M,y+34,GRID_W,9,float(row.get('wh') or 0)/maxwh,[YELLOW,RED,BLUE,GREEN][i])
+    _rule(d,538,w=1)
+    _box(d,'今天累计',M,558,160,27,20,'bold')
+    _box(d,f"{sum(float(r.get('wh') or 0) for r in today):.1f} Wh",M+165,558,GRID_W-165,27,20,'num',align='right')
+    for i,row in enumerate(today):
+        _box(d,f"{row.get('port','')}   {float(row.get('wh') or 0):.1f} Wh   {row.get('count') or 0} 次",M,601+i*min(34, max(27, 29*_LINE)),GRID_W,25,18,max_lines=1)
+    _foot(d,'数据来自本地充电记录')
     return img
 
 
@@ -1067,45 +660,30 @@ def icon_row(d, y, names, size=34, gap=10, x=None):
 
 # ── AI 生图 ──
 def render_ai(ctx: dict):
-    now: datetime = ctx["now"]
     ai = ctx.get("ai") or {}
-    prompt = (ai.get("prompt") or "").strip()
+    prompt = str(ai.get("prompt") or "").strip()
     img_path = ai.get("image")
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
     if img_path:
-        from PIL import Image
+        from PIL import Image, ImageDraw
         from image_tone import NEUTRAL, tune
-        band = 104
-        src = Image.open(img_path).convert("RGB")
+        img = new_canvas(); d = ImageDraw.Draw(img)
+        band = 112
+        with Image.open(img_path) as source:
+            src = source.convert("RGB")
         w0, h0 = src.size
-        src = src.crop((0, 0, w0, int(h0 * 0.96)))       # 去掉出图服务角标
-        img.paste(tune(_cover(src, CARD_W, CARD_H - band), ai.get("tone", NEUTRAL)), (0, 0))
-        d.rectangle([0, CARD_H - band, CARD_W, CARD_H], fill=WHITE)
-        d.line([0, CARD_H - band, CARD_W, CARD_H - band], fill=BLACK, width=3)
-        lines = wrap(d, prompt, font("light", 15), CARD_W - 48, word_wrap=True)[:2]
-        yy = CARD_H - band + 14
-        for ln in lines:
-            d.text((24, yy), ln, font=font("light", 19), fill=BLACK)
-            yy += int(22 * _LINE)
-        d.text((24, CARD_H - 30), "AI 生图 · 土豆片", font=font("light", 16), fill=BLACK)
+        src = src.crop((0, 0, w0, max(1, int(h0 * .96))))
+        img.paste(tune(_cover(src, CARD_W, CARD_H-band), ai.get("tone", NEUTRAL)), (0, 0))
+        _rule(d, CARD_H-band, x0=0, x1=CARD_W)
+        _box(d, prompt, M, CARD_H-band+12, GRID_W, 52, 19, max_lines=2)
+        _box(d, "AI 生图 · 土豆片", M, 754, GRID_W, 23, 15, max_lines=1)
         return img
-
-    # 还没生成：一张干净的"待生成"海报，不要报错占位
-    _head(d, "AI 生图", now.strftime("%m/%d"))
-    d.text((M, 120), "还没有生成图片", font=font("bold", 30), fill=BLACK)
-    d.text((M, 168), "在控制台点「生成一张」，或在提示词里写你想要的画面。",
-           font=font("light", 16), fill=BLACK)
-    d.rectangle([M, 230, CARD_W - M, 470], outline=BLACK, width=3)
-    d.text((M + 20, 250), "提示词", font=font("bold", 16), fill=BLACK)
-    yy = 286
-    for ln in wrap(d, prompt or "a quiet desk at night, warm lamp, cinematic",
-                   font("light", 18), CARD_W - M * 2 - 40)[:6]:
-        d.text((M + 20, yy), ln, font=font("light", 18), fill=BLACK)
-        yy += int(28 * _LINE)
-    d.text((M, CARD_H - 60), "生成后这里会变成整张图", font=font("light", 17), fill=BLACK)
+    img, d = _page("AI 生图", ctx["now"].strftime("%Y/%m/%d"))
+    _box(d, "还没有生成图片", M, 171, GRID_W, 58, 30, "bold", max_lines=1)
+    _box(d, "在控制台填写提示词，再点击「生成一张」。", M, 251, GRID_W, 65, 21, max_lines=2)
+    d.rectangle([M, 350, CARD_W-M, 630], outline=BLACK, width=2)
+    _box(d, "提示词", M+18, 370, GRID_W-36, 30, 20, "bold")
+    _box(d, prompt or "a quiet desk at night, warm lamp, cinematic", M+18, 425, GRID_W-36, 183, 23)
+    _foot(d, "生成后这里会显示图片")
     return img
 
 
@@ -1245,26 +823,76 @@ def _draw_block(d, img, blk, ctx, y, width, accent):
 
 
 def render_custom(ctx: dict):
-    """按用户给的 blocks 顺序渲染。放不下就整体缩字号，而不是裁掉内容。"""
-    cfg = ctx.get("custom") or {}
-    blocks = cfg.get("blocks") or []
-    accent = ACCENTS.get(cfg.get("accent") or "red", RED)
-    img = new_canvas()
-    from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    _head(d, cfg.get("title") or "我的卡片", ctx["now"].strftime("%m/%d"))
-
-    y = 92
-    for blk in blocks:
-        if blk.get("on") is False:
-            continue
-        h = _draw_block(d, img, blk, ctx, y, CARD_W - M * 2, accent)
-        y += h + 14
-        if y > CARD_H - 40:
-            break
-    d.line([M, CARD_H - 40, CARD_W - M, CARD_H - 40], fill=BLACK, width=1)
-    d.text((M, CARD_H - 32), "自定义 · 土豆片", font=font("light", 11), fill=BLACK)
+    cfg=ctx.get('custom') or {};accent=ACCENTS.get(cfg.get('accent') or 'red',RED)
+    blocks=[b for b in cfg.get('blocks',[]) if b.get('on') is not False]
+    img,d=_page(cfg.get('title') or '我的卡片',ctx['now'].strftime('%Y/%m/%d'),accent)
+    desired={'title':66,'bigdate':112,'weather':85,'todos':160,'quote':114,'dots':61,'text':100,'rule':12,'image':200,'qr':200}
+    weights=[]
+    for b in blocks:
+        t=b.get('type'); h=desired.get(t,55)
+        if t in ('image','qr'): h=max(24,min(400,int(b.get('height') or h)))
+        elif t=='todos': h=max(36,max(28,40*_LINE)*len([x for x in ctx.get('todos',[]) if x][:5]))
+        elif t in ('quote','text','title'):
+            text=(ctx.get('quote') or {}).get('text','') if t=='quote' else b.get('text') or cfg.get('title') or ''
+            _,_,_,used,_=_text_plan(d,text,GRID_W-(18 if t=='title' else 0),h,28 if t=='title' else 21)
+            h=max(36,used+6)
+        weights.append(h)
+    # Minimum readable rows; excess blocks get an explicit continuation marker.
+    shown=[];budget=552
+    for b,h in zip(blocks,weights):
+        if (len(shown)+1)*46+max(0,len(shown))*10>budget:break
+        shown.append((b,h))
+    overflow=len(shown)<len(blocks)
+    if overflow:budget-=30
+    total=sum(h for b,h in shown);gap=round(14*_LINE)
+    factor=min(1,(budget-gap*max(0,len(shown)-1))/max(1,total))
+    y=151
+    for blk,wanted in shown:
+        h=wanted*factor;t=blk.get('type');text=blk.get('text') or '';align=blk.get('align') or 'left'
+        if t=='title':
+            d.rectangle([M,y+2,M+5,y+h-2],fill=accent)
+            _box(d,text or ctx.get('title') or '土豆片',M+18,y,GRID_W-18,h,28,'bold',max_lines=2)
+        elif t=='bigdate':
+            _box(d,f"{ctx['now'].day:02d}",M,y,170,h,78,'num',accent)
+            _box(d,f"{ctx['now'].month}月  {WEEKDAYS[ctx['now'].weekday()]}",M+190,y+max(0,(h-30)/2),GRID_W-190,30,21,max_lines=1)
+        elif t=='weather':
+            w=ctx.get('weather') or {};temp=w.get('temp')
+            _box(d,'—' if temp is None else f'{temp:.0f}°',M,y,170,h,50,'num')
+            _box(d,(w.get('text') or '')+'\n'+(w.get('city') or ''),M+190,y,GRID_W-190,h,20,max_lines=2)
+        elif t=='todos':
+            todos=[str(x) for x in ctx.get('todos',[]) if x][:5]
+            if not todos:_box(d,'今天还没有安排',M,y,GRID_W,h,21)
+            rh=min(h/max(1,len(todos)),max(28,40*_LINE))
+            for i,item in enumerate(todos):
+                _box(d,'· '+item,M,y+i*rh,GRID_W,rh,21,max_lines=1)
+        elif t=='quote':
+            q=ctx.get('quote') or {};_box(d,'“'+(q.get('text') or '')+'”',M,y,GRID_W,h,21,max_lines=3)
+        elif t=='text':_box(d,text,M,y,GRID_W,h,int(blk.get('size') or 20),blk.get('weight') or 'light',align=align)
+        elif t=='rule':_rule(d,y+h/2,w=1)
+        elif t=='dots':
+            now=ctx['now'];passed=now.timetuple().tm_yday
+            for i in range(52):_circle(d,M+4+i*(GRID_W-8)/51,y+5,3,accent if i<52*passed/366 else BLACK,outline=i>=52*passed/366,width=1)
+            _box(d,f'已过 {passed} 天',M,y+20,GRID_W,max(18,h-20),17,max_lines=1)
+        elif t=='qr':
+            try:
+                import qrcode
+                qr=qrcode.QRCode(border=4,box_size=1);qr.add_data(text or 'https://github.com/shidaifufen');qr.make(fit=True)
+                from PIL import Image
+                code=qr.make_image(fill_color=BLACK,back_color=WHITE).convert('RGB');n=len(qr.get_matrix());side=n*max(1,int(min(GRID_W,h)/n))
+                if side<=h:img.paste(code.resize((side,side),Image.Resampling.NEAREST),(int(M+(GRID_W-side)/2),int(y)))
+                else:_box(d,'二维码空间不足，请减少积木',M,y,GRID_W,h,18)
+            except ImportError:_box(d,'缺少二维码组件',M,y,GRID_W,h,18)
+        elif t=='image':
+            from PIL import Image,ImageOps
+            try:
+                with Image.open(ctx.get('image_path')) as source:photo=ImageOps.fit(source.convert('RGB'),(int(GRID_W),int(h)))
+                img.paste(photo,(M,int(y)))
+            except (OSError,TypeError,AttributeError):
+                d.rectangle([M,y,CARD_W-M,y+h],outline=BLACK,width=1)
+                _box(d,'没有可用图片',M+12,y+10,GRID_W-24,max(20,h-20),18)
+        y+=h+gap
+    if overflow:_box(d,f'… 另有 {len(blocks)-len(shown)} 个积木，请减少内容',M,699,GRID_W,23,17,max_lines=1)
+    _foot(d,'自定义卡片')
     return img
 
 
@@ -1461,119 +1089,44 @@ def to_dark_hud(img):
 
 # ── 色块天气（1.0.10 新增模板；这里用现有骨架实现，保持整体风格一致）──
 def render_weather_blocks(ctx: dict):
-    """色块天气：大温度 / AQI 红块 / 三天预报 / 日出日落 / 穿衣参考。"""
-    now: datetime = ctx["now"]
-    w = ctx.get("weather") or {}
-    img = new_canvas()
+    w=ctx.get('weather') or {};now=ctx['now']
     from PIL import ImageDraw
-    d = ImageDraw.Draw(img)
-
-    def cell(x0, y0, x1, y1, fill=WHITE, outline=BLACK, width=3):
-        d.rectangle([x0, y0, x1, y1], fill=fill, outline=outline, width=width)
-
-    def aqi_color(a):
-        try: a = int(a)
-        except Exception: return YELLOW
-        return GREEN if a <= 50 else YELLOW if a <= 100 else RED
-
-    # ── 顶栏 ──
-    top = M
-    cell(M, top, CARD_W - M, top + 84)
-    d.text((M + 16, top + 12), w.get("city") or "本地", font=font("bold", 34), fill=BLACK)
-    d.text((M + 16, top + 56), "色块天气", font=font("light", 14), fill=BLACK)
-    hdr_w = 210
-    cell(CARD_W - M - hdr_w, top, CARD_W - M, top + 84, fill=YELLOW)
-    d.text((CARD_W - M - hdr_w + 16, top + 20),
-           f"{WEEKDAYS[now.weekday()]} {w.get('clock') or now.strftime('%H:%M')}",
-           font=font("bold", 26), fill=BLACK)
-
-    # ── 主区：左温度 / 右 AQI + 三项 ──
-    y0, y1 = top + 84, top + 84 + 250
-    mid_x = M + int((CARD_W - M * 2) * 0.60)
-    cell(M, y0, mid_x, y1)
-    t = w.get("temp")
-    if t is None:
-        d.text((M + 20, y0 + 40), "天气获取失败", font=font("bold", 26), fill=BLACK)
-        return img
-    tf = font("num", 92)
-    d.text((M + 18, y0 + 10), f"{round(t)}", font=tf, fill=BLACK)
-    d.text((M + 18 + text_width(d, f"{round(t)}", tf), y0 + 26), "°C", font=font("num", 34), fill=BLACK)
-    d.text((M + 20, y0 + 150), str(w.get("text", "")), font=font("bold", 36), fill=BLACK)
-    d.text((M + 20, y0 + 206),
-           f"今日 {round(w.get('lo',0))}—{round(w.get('hi',0))}℃",
-           font=font("light", 19), fill=BLACK)
-
-    aq = w.get("aqi")
-    cell(mid_x, y0, CARD_W - M, y0 + 132, fill=aqi_color(aq))
-    if aq is not None:
-        label, _c = _aqi_label(aq)
-        d.text((mid_x + 14, y0 + 8), "空气质量", font=font("bold", 17), fill=WHITE if aqi_color(aq) in (RED, BLUE, BLACK) else BLACK)
-        d.text((mid_x + 14, y0 + 24), str(aq), font=font("num", 48), fill=WHITE if aqi_color(aq) in (RED, BLUE, BLACK) else BLACK)
-        d.text((mid_x + 14, y0 + 100), f"AQI / {label}",
-               font=font("light", 16), fill=WHITE if aqi_color(aq) in (RED, BLUE, BLACK) else BLACK)
-    cell(mid_x, y0 + 132, CARD_W - M, y1)
-    info = [("湿度", f"{round(w.get('hum') or 0)}%"),
-            ("体感", f"{round(w.get('feels') or t)}°")]
-    _info_top = y0 + 132
-    _line_h = 34
-    _block_h = _line_h * len(info)
-    yy = _info_top + max(8, (y1 - _info_top - _block_h) // 2)
-    for k, v in info:
-        d.text((mid_x + 14, yy), f"{k} {v}", font=font("bold", 19), fill=BLACK)
-        yy += _line_h
-
-    # ── 三天预报 ──
-    y2 = y1
-    cell(M, y2, M + 48, y2 + 156, fill=BLUE)
-    for i, ch in enumerate("3天预报"):
-        d.text((M + 12, y2 + 12 + i * 30), ch, font=font("bold", 20), fill=WHITE)
-    days = (w.get("daily3") or [])[:3]
-    colw = (CARD_W - M - (M + 48)) // 3
+    img=new_canvas();d=ImageDraw.Draw(img)
+    def cell(x,y,width,height,fill=WHITE):
+        d.rectangle([x,y,x+width,y+height],fill=fill,outline=BLACK,width=2)
+    cell(M,28,GRID_W,78)
+    _box(d,w.get('city') or '本地天气',M+14,43,GRID_W-180,46,25,'bold',valign='center',max_lines=2)
+    cell(CARD_W-M-156,28,156,78,YELLOW)
+    _box(d,WEEKDAYS[now.weekday()],CARD_W-M-145,39,134,23,17,'bold',align='center')
+    _box(d,w.get('clock') or now.strftime('%H:%M'),CARD_W-M-145,70,134,27,21,'num',align='center')
+    split=M+int(GRID_W*.6);rw=CARD_W-M-split
+    cell(M,106,split-M,230);cell(split,106,rw,130,RED if (w.get('aqi') or 0)>100 else YELLOW)
+    t=w.get('temp');_box(d,'—' if t is None else f'{t:.0f}°',M+14,124,split-M-28,115,88,'num')
+    _box(d,w.get('text') or '暂无天气',M+14,253,split-M-28,43,25,'bold',max_lines=2)
+    _box(d,f"{w.get('lo','—')}～{w.get('hi','—')}°C",M+14,306,split-M-28,23,17,max_lines=1)
+    tc=WHITE if (w.get('aqi') or 0)>100 else BLACK
+    _box(d,'空气质量 AQI',split+12,118,rw-24,25,16,color=tc,max_lines=1)
+    _box(d,str(w.get('aqi') if w.get('aqi') is not None else '—'),split+12,155,rw-24,60,44,'num',tc)
+    cell(split,236,rw,100)
+    _box(d,f"湿度 {w.get('hum','—')}%",split+12,253,rw-24,27,18,max_lines=1)
+    _box(d,f"体感 {w.get('feels','—')}°",split+12,253+min(50,max(32,43*_LINE)),rw-24,27,18,max_lines=1)
+    days=(w.get('daily3') or [])[:3];cw=GRID_W/3
     for i in range(3):
-        x0 = M + 48 + i * colw
-        cell(x0, y2, x0 + colw, y2 + 156)
-    for i, day in enumerate(days):
-        x0 = M + 48 + i * colw
-        cx = x0 + colw // 2
-
-        def ctext(txt, y, f, color=BLACK):
-            d.text((cx - text_width(d, txt, f) // 2, y), txt, font=f, fill=color)
-
-        ctext(str(day.get("label", "")), y2 + 12, font("light", 18))
-        ctext(str(day.get("text", "")), y2 + 44, font("bold", 30))
-        ctext(f"{day.get('lo')}～{day.get('hi')}°", y2 + 102, font("bold", 20))
-
-    # ── 日出日落 / 明天 ──
-    y3 = y2 + 156
-    cell(M, y3, M + int((CARD_W - M * 2) * 0.5), y3 + 140, fill=BLUE)
-    d.text((M + 14, y3 + 10), "日出 / 日落", font=font("bold", 20), fill=WHITE)
-    d.text((M + 14, y3 + 44), str(w.get("sunrise") or "--"), font=font("num", 29), fill=WHITE)
-    d.text((M + 14, y3 + 92), str(w.get("sunset") or "--"), font=font("num", 29), fill=WHITE)
-    bx = M + int((CARD_W - M * 2) * 0.5)
-    cell(bx, y3, CARD_W - M, y3 + 140)
-    tmr = days[1] if len(days) > 1 else {}
-    d.text((bx + 14, y3 + 10), "明天 " + str(tmr.get("date") or ""), font=font("light", 18), fill=BLACK)
-    d.text((bx + 14, y3 + 42), f"{tmr.get('text','')} {tmr.get('lo')}—{tmr.get('hi')}℃",
-           font=font("bold", 22), fill=BLACK)
-    d.text((bx + 14, y3 + 96), f"今日：{w.get('text','')}", font=font("light", 18), fill=BLACK)
-
-    # ── 穿衣参考 ──
-    y4 = y3 + 140
-    cell(M, y4, CARD_W - M, y4 + 76, fill=YELLOW)
-    tt = float(t)
-    advice = ("气温很低，建议羽绒服、厚毛衣，注意保暖。" if tt < 0 else
-              "气温较低，建议穿厚外套、毛衣，出门戴围巾。" if tt < 10 else
-              "天气偏凉，外套加长袖比较合适。" if tt < 18 else
-              "温度舒适，长袖或薄外套即可。" if tt < 26 else
-              "天气较热，短袖出行，注意补水。")
-    d.text((M + 14, y4 + 10), "穿衣参考", font=font("bold", 20), fill=BLACK)
-    d.text((M + 14, y4 + 42), advice, font=font("light", 17), fill=BLACK)
-
-    # ── 来源 ──
-    y5 = y4 + 76
-    if y5 + 36 <= CARD_H - 16:
-        cell(M, y5, CARD_W - M, y5 + 36)
-    d.text((M + 14, y5 + 12), "来源：Open-Meteo · 非实时更新", font=font("light", 14), fill=BLACK)
+        x=M+i*cw;day=days[i] if i<len(days) else {}
+        cell(x,336,cw,163)
+        _box(d,day.get('label') or ['今天','明天','后天'][i],x+10,353,cw-20,27,18,align='center')
+        _box(d,day.get('text') or '暂无预报',x+10,353+min(55,max(33,43*_LINE)),cw-20,52,21,'bold',align='center',max_lines=2)
+        _box(d,f"{day.get('lo','—')}~{day.get('hi','—')}°",x+10,464,cw-20,25,18,'num',align='center',max_lines=1)
+    cell(M,499,GRID_W/2,110,BLUE);cell(M+GRID_W/2,499,GRID_W/2,110)
+    _box(d,'日出 / 日落',M+14,514,GRID_W/2-28,25,18,'bold',WHITE)
+    _box(d,f"{w.get('sunrise') or '--'} / {w.get('sunset') or '--'}",M+14,557,GRID_W/2-28,30,23,'num',WHITE,max_lines=1)
+    _box(d,'出行建议',M+GRID_W/2+14,514,GRID_W/2-28,25,18,'bold')
+    _box(d,_aqi_advice(w.get('aqi') or 0),M+GRID_W/2+14,555,GRID_W/2-28,43,18,max_lines=2)
+    cell(M,609,GRID_W,104,YELLOW)
+    _box(d,'穿衣参考',M+14,623,GRID_W-28,26,19,'bold')
+    advice='气温较低，厚外套与毛衣更合适，注意保暖。' if t is not None and t<18 else '舒适着装，出门前留意天气变化。'
+    _box(d,advice,M+14,665,GRID_W-28,38,18,max_lines=2)
+    _foot(d,'来源 Open-Meteo','色块天气')
     return img
 
 

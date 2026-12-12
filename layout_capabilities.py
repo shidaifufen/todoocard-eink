@@ -51,8 +51,8 @@ def required(template):
     return f
 def write_text(d,n,text,w,h,ink,scale,spacing,R):
     from PIL import ImageFont
-    minimum=n.get('minTextSize',10);mode=n.get('overflow','clip' if n.get('shrink') is False else 'shrink')
-    size=clamp(n.get('textSize',24)*clamp(scale,.8,1.5),minimum,n.get('maxTextSize',240))
+    minimum=max(18,n.get('minTextSize',18));mode=n.get('overflow','clip' if n.get('shrink') is False else 'shrink')
+    size=clamp(n.get('textSize',24)*scale,minimum,max(minimum,n.get('maxTextSize',240)))
     while True:
         font=R.font_px('bold' if n.get('bold') else 'light',round(size))
         if n.get('fontFamily')=='mono':
@@ -60,7 +60,7 @@ def write_text(d,n,text,w,h,ink,scale,spacing,R):
                 try:font=ImageFont.truetype(name,round(size));break
                 except OSError:continue
         ascent,descent=font.getmetrics()
-        step=n['lineGap']*clamp(spacing,.8,1.6) if 'lineGap' in n else max(ascent+descent,size*n.get('lineHeight',1.4)*clamp(spacing,.8,1.6))
+        step=max(font.getbbox('国Ag')[3]-font.getbbox('国Ag')[1]+3,n['lineGap']*spacing) if 'lineGap' in n else max(ascent+descent,size*n.get('lineHeight',1.4)*spacing)
         rows=[]
         for paragraph in text.split('\n'):
             rows.extend((R.wrap(d,paragraph,font,w,word_wrap=False) or ['']) if n.get('wrap',True) else [paragraph])
@@ -77,17 +77,93 @@ def write_text(d,n,text,w,h,ink,scale,spacing,R):
             row=row+'…' if font.getlength('…')<=w else ''
         x=dict(left=0,center=(w-font.getlength(row))/2,right=w-font.getlength(row))[n.get('align','left')]
         d.text((x,baseline+i*step),row,font=font,fill=ink,anchor='ls')
+def chart_font(n, scale, R, weight='light'):
+    # Schema adjustment bounds describe geometry, not the user's combined type size.
+    minimum=max(18,n.get('minTextSize',18))
+    maximum=max(minimum,n.get('maxTextSize',240))
+    return R.font_px(weight,round(clamp(n.get('textSize',20)*scale,minimum,maximum)))
+
+
+def ellipsis(text,font,width):
+    if font.getlength(text)<=width:return text
+    while text and font.getlength(text+'…')>width:text=text[:-1]
+    return text+'…' if font.getlength('…')<=width else ''
+
+
 def forecast(d,n,weather,w,h,ink,scale,spacing,R):
-    size=clamp(n.get('textSize',20)*clamp(scale,.8,1.5),n.get('minTextSize',18),n.get('maxTextSize',240))
-    font=R.font_px('bold',round(size));first=n.get('firstBaseline',max(18,20*scale));gap=max(1,min(n.get('rowGap',max(22,27*spacing)),(h-first-5)/2))
+    """One measured path for legacy and chart-v2 packs, including dense 79px nodes."""
     days=[v for v in weather.get('daily3',[]) if v.get('lo') is not None and v.get('hi') is not None][:3]
-    if not days:d.text((0,first),'刷新天气后显示三天预报',font=font,fill=R.BLACK,anchor='ls');return
+    labels=[f"{v.get('label','')} {v.get('text','')}" for v in days]
+    values=[f"{v['lo']}~{v['hi']}°" for v in days]
+    extended=any(k in n for k in CHART_KEYS)
+    weight='bold' if extended else 'light'
+    font=chart_font(n,scale,R,weight)
+    if not days:
+        text=ellipsis('刷新天气后显示三天预报',font,w)
+        if font.getbbox(text,anchor='lt')[3]<=h:d.text((0,0),text,font=font,fill=R.BLACK,anchor='lt')
+        return
+    count=len(days)
+    minimum=max(18,n.get('minTextSize',18))
+    # Keep all temperatures intact. Labels may elide; leave room for a real bar.
+    while True:
+        boxes=[font.getbbox(t,anchor='ls') for t in labels+values+['国Ag']]
+        top=max(-b[1] for b in boxes);bottom=max(b[3] for b in boxes);glyph=top+bottom
+        value_width=max(font.getlength(t) for t in values)
+        if font.size<=minimum or (count*glyph+max(0,count-1)*3<=h and value_width<=w*.47):break
+        font=R.font_px(weight,max(minimum,font.size-1))
+    # A node too short even for the minimum font displays the rows that fit.
+    count=min(count,max(0,int((h+3)//(glyph+3))))
+    if not count:return
+    days,labels,values=days[:count],labels[:count],values[:count]
+    first=clamp(n.get('firstBaseline',top),top,max(top,h-bottom-max(0,count-1)*(glyph+3)))
+    desired=n.get('rowGap',h/(count+.65))*spacing
+    gap=clamp(desired,glyph+3,(h-first-bottom)/max(1,count-1)) if count>1 else 0
+    value_start=w-value_width
+    label_width=min(w*n.get('labelFraction',.39),max(0,value_start-42))
+    start=label_width+9;bar_width=max(0,value_start-start-12)
     lo=min(v['lo'] for v in days);hi=max(v['hi'] for v in days);span=max(1,hi-lo)
-    values=[f"{v['lo']}~{v['hi']}°" for v in days];value_width=max(font.getlength(v) for v in values)
-    label_width=w*n.get('labelFraction',.39);start=label_width+9;value_start=w-value_width;bar_width=max(6,value_start-start-12)
+    bar_height=min(n.get('barHeight',9),max(1,glyph-4))
     for i,v in enumerate(days):
-        y=first+i*gap;label=f"{v['label']} {v['text']}"
-        while len(label)>1 and font.getlength(label)>label_width:label=label[:-1]
-        d.text((0,y),label,font=font,fill=R.BLACK,anchor='ls');d.text((value_start,y),values[i],font=font,fill=R.BLACK,anchor='ls')
-        a=start+(v['lo']-lo)*(bar_width-5)/span;b=start+(v['hi']-lo)*(bar_width-5)/span
-        d.rectangle((a,y-3-n.get('barHeight',9),max(a+5,b),y-3),fill=ink)
+        y=first+i*gap
+        d.text((0,y),ellipsis(labels[i],font,label_width),font=font,fill=R.BLACK,anchor='ls')
+        d.text((value_start,y),values[i],font=font,fill=R.BLACK,anchor='ls')
+        if bar_width>=5:
+            a=start+(v['lo']-lo)*(bar_width-5)/span;b=start+(v['hi']-lo)*(bar_width-5)/span
+            center=y+(bottom-top)/2
+            d.rounded_rectangle((a,center-bar_height/2,max(a+5,b),center+bar_height/2),radius=min(3,bar_height/2),fill=ink)
+
+
+def weather_hours(d,weather,w,h,ink,scale,spacing,R):
+    hours=[v for v in weather.get('hourly',[]) if v.get('temp') is not None][:6]
+    font=chart_font({},scale,R)
+    if not hours:
+        text=ellipsis('刷新天气后显示温度趋势',font,w)
+        if font.getbbox(text,anchor='lt')[3]<=h:d.text((0,0),text,font=font,fill=R.BLACK,anchor='lt')
+        return
+    cell=w/len(hours)
+    temps=[f"{v['temp']}°" for v in hours];times=[str(v.get('t','')) for v in hours]
+    # Reserve three complete text rows and a chart band. Fit to the column too.
+    while True:
+        boxes=[font.getbbox(t,anchor='ls') for t in ['国Ag','未来时段 · 温度趋势',*temps,*times]]
+        top=max(-b[1] for b in boxes);bottom=max(b[3] for b in boxes);glyph=top+bottom
+        if font.size<=18 or (3*glyph+16<=h and max(font.getlength(t) for t in temps+times)<=cell-6):break
+        font=R.font_px('light',font.size-1)
+    if 3*glyph+8>h:
+        text=ellipsis('图表空间不足',font,w)
+        if glyph<=h:d.text((0,0),text,font=font,fill=R.BLACK,anchor='lt')
+        return
+    d.text((0,top),ellipsis('未来时段 · 温度趋势',font,w),font=font,fill=R.BLACK,anchor='ls')
+    lo=min(v['temp'] for v in hours)-2;hi=max(v['temp'] for v in hours)+2
+    base_gap=min(8,max(3,(h-3*glyph-8)/5.4))
+    gap=min(max(3,base_gap*spacing),max(3,(h-3*glyph-8)/3))
+    # Spacing changes both the title/chart separation and the time-axis position.
+    floor=h-glyph-gap
+    ceiling=glyph*2+gap+5
+    span=max(0,floor-ceiling)
+    points=[((i+.5)*cell,ceiling+span*(1-(v['temp']-lo)/(hi-lo))) for i,v in enumerate(hours)]
+    if len(points)>1:d.line(points,fill=ink,width=3)
+    for i,((x,y),v) in enumerate(zip(points,hours)):
+        d.ellipse((x-3,y-3,x+3,y+3),fill=R.RED)
+        text=ellipsis(temps[i],font,cell-6)
+        d.text((x,y-gap-bottom),text,font=font,fill=R.BLACK,anchor='ms')
+        d.text((x,h-bottom),ellipsis(times[i],font,cell-6),font=font,fill=R.BLACK,anchor='ms')

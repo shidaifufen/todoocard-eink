@@ -1,7 +1,9 @@
 """Render portable schemaVersion 1 layout packs using the local card data."""
+import poem_lines
 import calendar
 import json
 import math
+import time
 import re
 import urllib.error
 import urllib.parse
@@ -152,7 +154,8 @@ def download(link):
         with opener.open(req, timeout=10) as response:
             return response.read(LIMIT + 1)
     try:
-        raw = read(url, "application/json, text/plain")
+        address = url + "?refresh=" + str(time.time_ns()) if urllib.parse.urlsplit(url).hostname == "raw.githubusercontent.com" else url
+        raw = read(address, "application/json, text/plain")
     except (OSError, urllib.error.URLError):
         p = urllib.parse.urlsplit(url)
         if p.hostname != "raw.githubusercontent.com":
@@ -189,7 +192,7 @@ def content(ctx):
         "yearPercent": now.timetuple().tm_yday * 100 // (365 + calendar.isleap(now.year)),
         "quote": quote.get("text", ""), "quoteBy": quote.get("from", ""), "poemTitle": poem.get("title", ""),
         "poemBy": " · ".join(filter(None, (poem.get("dynasty"), poem.get("author")))),
-        "poemText": "\n".join(poem.get("lines") or []), "poemNote": ctx.get("note", ""),
+        "poemText": "\n".join(poem_lines.paragraphs(poem.get("title", ""), poem.get("lines") or [])), "poemNote": ctx.get("note", ""),
         "customTitle": custom.get("title", ""), "customText": "\n".join(custom.get("lines") or []),
         "todoCount": len(todos),
     }
@@ -204,7 +207,7 @@ def content(ctx):
         except (KeyError, TypeError, ValueError):
             continue
     forecast = weather.get("daily3") or []
-    lists = {"todos": todos, "poemLines": poem.get("lines") or [], "customLines": custom.get("lines") or [],
+    lists = {"todos": todos, "poemLines": poem_lines.paragraphs(poem.get("title", ""), poem.get("lines") or []), "customLines": custom.get("lines") or [],
              "weatherForecast": [f"{d['label']} {d['text']}  {d['lo']}~{d['hi']}°" for d in forecast], "countdowns": countdowns}
     return values, lists
 
@@ -225,16 +228,17 @@ def color(name, weather):
 def write_text(d, node, text, w, h, ink, scale, spacing):
     if any(k in node for k in C.TEXT_KEYS):
         return C.write_text(d,node,text,w,h,ink,scale,spacing,R)
-    size = max(10, round(node.get("textSize", 24) * scale))
+    size = max(18, round(node.get("textSize", 24) * scale))
     while True:
         font = R.font_px("bold" if node.get("bold") else "light", size)
-        bounds = font.getbbox("国Ag")
-        glyph = bounds[3] - min(bounds[1], 0)
-        step = max(glyph, size * node.get("lineHeight", 1.4) * spacing)
         rows = []
         for paragraph in text.split("\n"):
             rows.extend(R.wrap(d, paragraph, font, w, word_wrap=False) or [""] if node.get("wrap", True) else [paragraph])
-        if (not node.get("shrink", True) or size <= 10 or
+        boxes = [font.getbbox(row) for row in rows if row] or [font.getbbox("国Ag")]
+        origin_y = -min(0, *(b[1] for b in boxes))
+        glyph = max(b[3] for b in boxes) + origin_y
+        step = max(glyph, size * node.get("lineHeight", 1.4) * spacing)
+        if (not node.get("shrink", True) or size <= 18 or
                 (glyph + max(0, len(rows) - 1) * step <= h and all(font.getlength(s) <= w for s in rows))):
             break
         size -= 1
@@ -246,47 +250,30 @@ def write_text(d, node, text, w, h, ink, scale, spacing):
             row += "…"
         spare = w - font.getlength(row)
         x = {"left": 0, "center": spare / 2, "right": spare}[node.get("align", "left")]
-        d.text((x, i * step), row, font=font, fill=ink)
+        d.text((x, origin_y + i * step), row, font=font, fill=ink)
 
 
-def weather_graph(d, kind, weather, w, h, ink):
-    font = R.font_px("light", max(8, min(19, round(h / (5 if kind == "weatherHours" else 4.6)))))
-    if kind == "weatherHours":
-        hours = [v for v in weather.get("hourly", []) if v.get("temp") is not None][:6]
-        if len(hours) > 1:
-            lo, hi = min(v["temp"] for v in hours) - 2, max(v["temp"] for v in hours) + 2
-            pad = w * .065
-            pts = [(pad + i * (w - 2 * pad) / (len(hours) - 1),
-                    h * (.74 - .35 * (v["temp"] - lo) / (hi - lo))) for i, v in enumerate(hours)]
-            d.text((0, 0), "未来时段 · 温度趋势", font=font, fill=R.BLACK)
-            d.line(pts, fill=ink, width=3)
-            for (x, y), v in zip(pts, hours):
-                d.ellipse((x-3, y-3, x+3, y+3), fill=R.RED)
-                d.text((x, y-font.size), f"{v['temp']}°", fill=R.BLACK, font=font, anchor="mb")
-                d.text((x, h), v["t"], fill=R.BLACK, font=font, anchor="mb")
-            return
+def weather_graph(d, kind, weather, w, h, ink, spacing=1, scale=1):
+    if kind == 'weatherHours':
+        C.weather_hours(d,weather,w,h,ink,scale,spacing,R)
     else:
-        days = [v for v in weather.get("daily3", []) if v.get("lo") is not None and v.get("hi") is not None][:3]
-        if days:
-            lo, hi = min(v["lo"] for v in days), max(v["hi"] for v in days)
-            span = max(1, hi - lo)
-            for i, v in enumerate(days):
-                y = h * (i + .5) / 3
-                a, b = [w * (.42 + .30 * (v[k] - lo) / span) for k in ("lo", "hi")]
-                label = f"{v['label']} {v['text']}"
-                while label and font.getlength(label) > w * .37:
-                    label = label[:-1]
-                d.text((0, y), label, font=font, fill=R.BLACK, anchor="lm")
-                d.rounded_rectangle((a, y-4, max(a+4, b), y+4), radius=3, fill=ink)
-                d.text((w*.77, y), f"{v['lo']}~{v['hi']}°", font=font, fill=R.BLACK, anchor="lm")
-            return
-    d.text((0, max(0, h/3)), "刷新天气后显示", font=font, fill=R.BLACK)
+        C.forecast(d,{},weather,w,h,ink,scale,spacing,R)
 
 
 NATIVE = {k: getattr(R, "render_" + ("weather_blocks" if k == "weather2" else k)) for k in KINDS}
 
 
 def render(template, ctx, scale=1, spacing=1):
+    # Native nodes must use this render's settings even in a standalone preview.
+    old_scale,old_line=R.scale(),R._LINE
+    try:
+        R.set_scale(scale*1.1);R.set_line(spacing)
+        return _render(template,ctx,scale,spacing)
+    finally:
+        R.set_scale(old_scale);R.set_line(old_line)
+
+
+def _render(template, ctx, scale=1, spacing=1):
     image = Image.new("RGB", (528, 792), R.WHITE)
     values, lists = content(ctx)
     weather = ctx.get("weather") or {}
@@ -315,11 +302,11 @@ def render(template, ctx, scale=1, spacing=1):
             R._wx_icon(d, 0, 0, min(w, h), weather.get("code"))
         elif kind in ("forecastBars", "weatherHours"):
             if kind=="forecastBars" and any(k in n for k in C.CHART_KEYS):C.forecast(d,n,weather,w,h,ink,scale,spacing,R)
-            else:weather_graph(d, kind, weather, w, h, ink)
+            else:weather_graph(d, kind, weather, w, h, ink, spacing, scale)
         elif kind == "builtin":
             layer = NATIVE[n["kind"]](ctx).resize((w, h), Image.Resampling.NEAREST)
         else:
-            layer = render_block(n, ctx, values, w, h, ink)
+            layer = render_block(n, ctx, values, w, h, ink, scale, spacing)
         image.paste(layer, (x, y), layer if layer.mode == "RGBA" else None)
     if "viewport" in template:
         v=template["viewport"];x,y=v.get("x",0),v.get("y",0)
@@ -329,19 +316,40 @@ def render(template, ctx, scale=1, spacing=1):
     return image.quantize(palette=palette, dither=Image.Dither.NONE).convert("RGB")
 
 
-def render_block(node, ctx, values, w, h, ink):
-    block_type = node["blockType"]
-    text = bind(node.get("text", ""), values)
-    if block_type == "poem":
-        block_type, text = "text", values["poemTitle"] + "\n" + values["poemText"]
-    if block_type == "countdown":
-        block_type, text = "text", "\n".join(content(ctx)[1]["countdowns"])
-    tile = Image.new("RGB", (528, 792), R.WHITE)
-    block = {"type": block_type, "text": text, "size": node.get("textSize", 24), "height": h,
-             "align": "center" if node.get("centered") else "left"}
-    used = R._draw_block(ImageDraw.Draw(tile), tile, block, ctx, 0, 464, ink)
-    tile = tile.crop((R.M, 0, 528-R.M, max(1, min(792, used))))
-    tile.thumbnail((w, h), Image.Resampling.NEAREST)
+def render_block(node, ctx, values, w, h, ink, scale=1, spacing=1):
+    # Lay text out inside the node. Rendering a large tile then thumbnailing it
+    # cancelled the user's font/spacing changes and clipped multi-line blocks.
+    tile=Image.new('RGBA',(w,h));d=ImageDraw.Draw(tile)
+    kind=node['blockType'];text=bind(node.get('text',''),values)
+    n={'textSize':node.get('textSize',24),'align':'center' if node.get('centered') else 'left'}
+    if kind=='rule':d.line((0,h/2,w,h/2),fill=ink,width=2);return tile
+    if kind=='qr':
+        try:
+            import qrcode
+        except ImportError:
+            write_text(d,n,'缺少二维码组件',w,h,ink,scale,spacing)
+            return tile
+        qr=qrcode.QRCode(border=4,box_size=1);qr.add_data(text or 'https://github.com/shidaifufen');qr.make(fit=True)
+        code=qr.make_image(fill_color=R.BLACK,back_color=R.WHITE).convert('RGB')
+        side=code.width*int(min(w,h)/code.width)
+        if side:tile.paste(code.resize((side,side),Image.Resampling.NEAREST),((w-side)//2,(h-side)//2))
+        return tile
+    if kind=='title':n.update(bold=True,textSize=node.get('textSize',30));text=text or ctx.get('title') or '土豆片'
+    elif kind=='bigdate':text=f"{ctx['now'].day:02d}  {ctx['now'].month}月 {R.WEEKDAYS[ctx['now'].weekday()]}";n['textSize']=node.get('textSize',54)
+    elif kind=='weather':text=f"{values['weatherTemp']}° {values['weatherText']}\n{values['weatherCity']} {values['weatherLow']}~{values['weatherHigh']}°"
+    elif kind=='todos':text='\n'.join('· '+str(t) for t in ctx.get('todos',[]) if t) or '今天还没有安排'
+    elif kind=='quote':text='“'+values['quote']+'”'+('\n— '+values['quoteBy'] if values['quoteBy'] else '')
+    elif kind=='poem':text=values['poemTitle']+'\n'+values['poemText']
+    elif kind=='countdown':text='\n'.join(content(ctx)[1]['countdowns'])
+    elif kind=='dots':
+        passed=ctx['now'].timetuple().tm_yday;total=365+calendar.isleap(ctx['now'].year)
+        for i in range(52):
+            x=(i+.5)*w/52;radius=min(3,w/156)
+            d.ellipse((x-radius,1,x+radius,1+radius*2),fill=ink if i<52*passed/total else None,outline=ink)
+        text=f'已过 {passed}/{total} 天'
+        label=Image.new('RGBA',(w,max(1,h-12)));write_text(ImageDraw.Draw(label),n,text,w,max(1,h-12),ink,scale,spacing);tile.paste(label,(0,12),label)
+        return tile
+    write_text(d,n,text,w,h,ink,scale,spacing)
     return tile
 
 

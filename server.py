@@ -29,8 +29,8 @@ _LOGGER = logging.getLogger("todoocard")
 
 async def page(request):
     path = request.match_info["name"]
-    f = WEB_DIR / path
-    if not f.exists():
+    f = (WEB_DIR / path).resolve()
+    if not f.is_relative_to(WEB_DIR.resolve()) or not f.is_file():
         raise web.HTTPNotFound()
     return web.FileResponse(f)
 
@@ -117,9 +117,8 @@ def build_app(svc) -> web.Application:
     app.router.add_get("/card.html", index)
     app.router.add_get(r"/online/media/{action:music|tracks|lyrics|shows|books|wmdb|image}", domestic_media)
     app.router.add_get(r"/{name:online/idiom-dictionary-[1-8]\.json\.gz}", idiom_dictionary)
-    app.router.add_get(r"/{name:scenes\.html|layout-ui\.js}", page)
-    app.router.add_get(r"/{name:online/(?:index\.html|inline\.js|ui\.js|render\.js|sources\.js|providers\.js|china-holidays\.js|adaptive-tone\.js|acg\.js|tone\.js|controls\.css|english-phrases\.json)}", page)
-    app.router.add_get(r"/{name:online/holidays-cn/(?:2026|2027)\.json}", page)
+    app.router.add_get(r"/{name:scenes\.html|layout-ui\.js|card-local\.js|photo-editor\.js}", page)
+    app.router.add_get(r"/{name:(?:online|data)/.*}", page)
     for method, path, handler in card.make_routes():
         app.router.add_route(method, path, handler)
     app["svc"] = svc

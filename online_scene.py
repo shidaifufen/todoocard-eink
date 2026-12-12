@@ -241,30 +241,60 @@ def information_fields(mode):
     return show["name"], " · ".join(show["genres"]) or show.get("language"), rows, "TVmaze · CC BY-SA"
 
 
+_typography = ContextVar('scene_typography', default=None)
+
+def _body(*args, **kwargs):
+    scale, line = _typography.get() or (render.scale(), render._LINE)
+    return render._box(*args, **kwargs, scale=scale, line=line)
+
+def holiday_row(label, value):
+    """Keep name, dates, duration and countdown in semantic fields, never narrow columns."""
+    if re.fullmatch(r'\d{2}-\d{2}',str(label)):
+        return str(value), str(label), ''
+    name, _, length = str(label).partition(' · ')
+    dates, _, countdown = str(value).partition(' · ')
+    detail = dates + ('  ·  放假' + length if length else '')
+    return name,detail,countdown.replace('天后',' 天后')
+
+
 def information_card(mode, title, subtitle, rows, source):
     image = Image.new("RGB", (W, H), "white")
     painter = ImageDraw.Draw(image)
     color = INFORMATION_COLORS[mode]
     ink = "black" if color == "yellow" else "white"
     painter.rectangle((0, 0, W, 241), fill=color)
-    text(painter, CATEGORIES["online_" + mode].removeprefix("随机"), 28, 25, 25, 472, ink, True)
-    painter.rectangle((28, 64, 74, 69), fill=ink)
-    text(painter, title, 28, 89, 49 if mode == "television" else 74, 472, ink, True)
-    text(painter, subtitle, 28, 188, 23, 472, ink)
-    rows = [(label, value) for label, value in rows if value]
-    height = 464 // max(1, len(rows))
-    for index, (label, value) in enumerate(rows):
-        y = 252 + index * height
-        if len(rows) >= 3:
-            text(painter, label, 28, y + (height - 23) // 2, 23, 118, bold=True)
-            text(painter, value, 152, y + (height - 33) // 2, 33, 348, bold=True)
+    _body(painter,CATEGORIES["online_" + mode].removeprefix("随机"),28,24,472,35,25,'bold',ink,max_lines=1)
+    painter.rectangle((28, 65, 74, 70), fill=ink)
+    _body(painter,title,28,86,472,91,49 if mode=='television' else 70,'bold',ink,max_lines=1)
+    _body(painter,subtitle or '',28,191,472,30,23,'light',ink,max_lines=1)
+    rows = [(str(label),str(value)) for label,value in rows if value][:4]
+    spacing=(_typography.get() or (render.scale(),render._LINE))[1]
+    height=min(464//max(1,len(rows)),max(88,round(104*spacing)))
+    for index,(label,value) in enumerate(rows):
+        y=252+index*height
+        if mode=='holidays':
+            name,detail,countdown=holiday_row(label,value)
+            name_h=min(43,round((height-28)*.58))
+            gap=min(15,max(7,round(10*spacing)))
+            _body(painter,name,28,y+10,300 if countdown else 472,name_h,30,'bold',max_lines=1)
+            if countdown:
+                _body(painter,countdown,344,y+10,156,name_h,27,'bold','blue',align='right',max_lines=1)
+            _body(painter,detail,28,y+10+name_h+gap,472,height-name_h-gap-23,24,'light',max_lines=1)
+        elif mode=='rates':
+            _body(painter,label,28,y+10,104,height-24,24,'bold',color, valign='center',max_lines=1)
+            _body(painter,value,148,y+10,352,height-24,42,'bold',align='right',valign='center',max_lines=1)
         else:
-            text(painter, label, 28, y + 30, 24, 472, bold=True)
-            text(painter, value, 28, y + 77, 37, 472, bold=True)
-        painter.rectangle((28, y + height - 3, 500, y + height - 2), fill="black")
-    painter.rectangle((0, 736, W, H), fill="black")
-    text(painter, source, 28, 754, 19, 472, "white")
-    return render.snap_palette(image)
+            # Long places, platform names and dates get the whole value row.
+            label_h=min(28,round(height*.27))
+            gap=min(14,max(7,round(10*spacing)))
+            _body(painter,label,28,y+9,472,label_h,21,'bold',color,max_lines=1)
+            _body(painter,value,28,y+9+label_h+gap,472,height-label_h-gap-23,32,'bold',max_lines=2)
+        painter.rectangle((28,y+height-3,500,y+height-2),fill='black')
+    painter.rectangle((0,736,W,H),fill='black')
+    _body(painter,source,28,752,472,26,19,'light','white',max_lines=1)
+    result=render.snap_palette(image)
+    result.info['typography_source']=('information',(mode,title,subtitle,rows,source))
+    return result
 
 
 def text(draw, value, x, y, size, width, color="black", bold=False):
@@ -322,12 +352,14 @@ def analyze_cover(image):
 
 _art_tone = ContextVar("art_tone", default={**NEUTRAL, "adaptive": True})
 
-def _toned_provider(kind, source_id, tone):
+def _toned_provider(kind, source_id, tone, typography=None):
+    type_token = _typography.set(typography)
     token = _art_tone.set(tone or {**NEUTRAL, "adaptive": True})
     try:
         return draw_provider(kind, source_id)
     finally:
         _art_tone.reset(token)
+        _typography.reset(type_token)
 
 def art_card(mode, title, entry, address=None, info=None, referer=None):
     movie = mode == "movie"
@@ -337,13 +369,23 @@ def art_card(mode, title, entry, address=None, info=None, referer=None):
         if parsed.scheme != "https" or not re.fullmatch(r"is\d+-ssl\.mzstatic\.com", parsed.netloc):
             raise ValueError("封面地址无效")
         address = re.sub(r"/\d+x\d+bb\.(?:jpg|png)$", f"/600x{900 if movie else 600}bb.jpg", address)
-    with Image.open(BytesIO(read(address, 6 * 1024 * 1024, referer))) as source:
+    raw = read(address, 6 * 1024 * 1024, referer)
+    import base64
+    with Image.open(BytesIO(raw)) as source:
+        mime = Image.MIME.get(source.format, 'image/png')
+        original_data = 'data:' + mime + ';base64,' + base64.b64encode(raw).decode()
         size = (W, H if movie else W)
         cover = source.convert("RGB")
         theme, cover = (INKS[0], cover) if movie else analyze_cover(cover)
         artwork = ImageOps.fit(cover, size, Image.Resampling.LANCZOS)
+    return paint_artwork(artwork, theme, mode, title, entry, info, referer, _art_tone.get(), original_data)
+
+
+def paint_artwork(artwork, theme, mode, title, entry, info, referer, options, original_data=None):
+    """Repaint the same source when tuning; never fetch a different random cover."""
+    movie = mode == "movie"
+    original_title = title
     image = Image.new("RGB", (W, H), theme)
-    options = _art_tone.get()
     applied = adaptive_settings(artwork) if options.get("adaptive") else options
     adjusted = tune(artwork, applied)
     image.paste(adjusted if movie else panel_preview(adjusted), (0, 0))
@@ -367,7 +409,37 @@ def art_card(mode, title, entry, address=None, info=None, referer=None):
         text(painter, "网易云音乐" if referer else "Apple Music", 28, 758, 17, 472, ink)
         image = render.snap_palette(image, keep=[(0, 0, W, W)])
     image.info["tone_applied"] = applied
+    image.info["tone_source"] = dict(artwork=artwork, theme=theme, mode=mode,
+                                     title=original_title, entry=entry, info=info, referer=referer,
+                                     original_data=original_data)
+    if original_data:
+        year = str(info or entry.get('im:releaseDate', {}).get('label', '')[:4] or '')
+        source = '网易云音乐' if referer and not movie else 'Apple Music' if not movie else '在线海报'
+        artist = info or entry.get('im:artist', {}).get('label', '')
+        image.info['editor_source'] = dict(version=1,kind='movie' if movie else 'music',font='100',
+            item=dict(title=original_title,by=artist,year=year,source=source,artwork=original_data),
+            artwork=original_data,verses=[],anchor=-1,end=-1,tone=options,style='cover',
+            theme='auto',ink='auto',query='')
     return image
+
+
+def retone(image, options):
+    typography = image.info.get('typography_source')
+    if typography:
+        name, args = typography
+        return {'information': information_card, 'text': text_card, 'phrase': phrase_card}[name](*args)
+    source = image.info.get("tone_source")
+    if not source:
+        return image.copy()
+    if source.get('mode') == 'acg':
+        artwork = source['artwork']
+        applied = adaptive_settings(artwork) if options.get('adaptive') else options
+        result = panel_preview(tune(artwork, applied))
+        result.info.update(tone_source=source, tone_applied=applied)
+        if image.info.get('editor_source'):
+            result.info['editor_source'] = {**image.info['editor_source'], 'tone': options}
+        return result
+    return paint_artwork(**source, options=options)
 
 
 def text_card(mode, title, entry):
@@ -386,17 +458,12 @@ def text_card(mode, title, entry):
         y = 272 + height * index
         painter.rectangle((30, y + 4, 78, y + 10), fill=("blue", "red", "yellow")[index])
         text(painter, label, 95, y, 18, 402, bold=True)
-        size = 25
-        step = 32
-        lines = render.wrap(painter, value, render.font_px("light", size), 468)
-        limit = max(1, (height - 37) // step)
-        for row, line in enumerate(lines[:limit]):
-            if row + 1 == limit and len(lines) > limit:
-                line += "…"
-            text(painter, line, 30, y + 35 + row * step, size, 468)
+        _body(painter, value, 30, y+35, 468, height-40, 23)
     painter.rectangle((0, 744, W, H), fill="black")
     text(painter, "chinese-xinhua", 30, 756, 18, 468, "white")
-    return render.snap_palette(image)
+    result = render.snap_palette(image)
+    result.info['typography_source'] = ('text', (mode, title, entry))
+    return result
 
 
 def phrase_layout():
@@ -446,23 +513,14 @@ def phrase_card(title, entry):
         painter.rectangle((x, marker_y, x + layout["markerWidth"] - 1,
                            marker_y + layout["markerHeight"] - 1), fill="blue" if index % 2 == 0 else "red")
         body_height = height - body_offset - 7
-        size = 30 if index == 0 else 25
-        while True:
-            font = render.font_px("light", size)
-            lines = [row for paragraph in value.splitlines() for row in render.wrap(painter, paragraph, font, text_width)]
-            step = round(size * 1.34)
-            if (len(lines) - 1) * step + size <= body_height or size <= 17:
-                break
-            size -= 2
-        capacity = max(1, (body_height - size) // step + 1)
-        for row, value in enumerate(lines[:capacity]):
-            if row == capacity - 1 and len(lines) > capacity:
-                value += "…"
-            text(painter, value, text_x, y + body_offset + row * step, size, text_width)
+        _body(painter, value, text_x, y+body_offset, text_width, body_height,
+                    28 if index == 0 else 23)
         y += height
     painter.rectangle((0, 741, W, H), fill="black")
     text(painter, entry.get("source", "土豆片英语词条"), x, 756, 20, width, "white")
-    return render.snap_palette(image)
+    result = render.snap_palette(image)
+    result.info['typography_source'] = ('phrase', (title, entry))
+    return result
 
 
 # The portable desktop scheduler uses the same saved interface preference as its page.
@@ -485,6 +543,7 @@ def provider_notice(kind):
 
 
 def draw(kind, preferred="auto", *, per_provider=7.0, total=16.5, tone=None):
+    typography = (render.scale(), render._LINE)
     mode = kind.removeprefix("online_")
     choices = provider_catalog().get(mode, [])
     if not choices:
@@ -508,7 +567,7 @@ def draw(kind, preferred="auto", *, per_provider=7.0, total=16.5, tone=None):
             if not _provider_slots.acquire(blocking=False):
                 raise ValueError("联网请求仍在释放，请稍后重试")
             try:
-                future = _provider_workers.submit(_toned_provider, kind, source_id, tone)
+                future = _provider_workers.submit(_toned_provider, kind, source_id, tone, typography)
             except BaseException:
                 _provider_slots.release()
                 raise

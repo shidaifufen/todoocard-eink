@@ -1,11 +1,11 @@
 """Artwork controls and previews using the existing six-color quantizer."""
 
-from PIL import Image
+from PIL import Image, ImageFilter
 import math
 
 from payload import PALETTE, _quantize
 
-LIMITS = {"brightness": (65, 145), "contrast": (65, 160), "saturation": (0, 180),
+LIMITS = {"brightness": (65, 145), "contrast": (60, 160), "saturation": (0, 200),
           "shadows": (0, 100), "snap": (0, 100)}
 NEUTRAL = {"brightness": 100, "contrast": 100, "saturation": 100, "shadows": 0, "snap": 0}
 VIVID = {**NEUTRAL, "brightness": 107, "contrast": 120, "saturation": 130, "snap": 40}
@@ -25,6 +25,10 @@ def settings(value):
             number = value.get(key)
             if isinstance(number, int):
                 result[key] = max(low, min(high, number))
+        for key, (default, low, high) in {'hue':(0,-180,180),'exposure':(0,-2,2),'gamma':(1,.5,2),'sharpness':(0,0,1)}.items():
+            number = value.get(key)
+            if isinstance(number,(float,int)) and math.isfinite(number):
+                result[key] = max(low,min(high,number))
     return result
 
 
@@ -83,15 +87,24 @@ def tune(image, options):
         options = adaptive_settings(image)
     if options == NEUTRAL:
         return image
-    gain = options["contrast"] / 100
+    gain = options["contrast"] / 100 * 2 ** options.get('exposure', 0)
     saturation = options["saturation"] / 100
-    offset = 128 * (1 - gain) + (options["brightness"] - 100) * 2.55
+    offset = 128 * (1 - options['contrast']/100) + (options["brightness"] - 100) * 2.55
     weights = (.299, .587, .114)
-    matrix = tuple(coefficient for channel in range(3) for coefficient in (
-        *(gain * (weight * (1 - saturation) + (saturation if channel == index else 0))
-          for index, weight in enumerate(weights)), offset
-    ))
+    sat = [[weight*(1-saturation)+(saturation if row==col else 0) for col,weight in enumerate(weights)] for row in range(3)]
+    angle=math.radians(options.get('hue',0));c=math.cos(angle);q=math.sin(angle);h=1-c
+    hue=[[.213*h+c-.213*q,.715*h-.715*q,.072*h+.928*q],
+         [.213*h+.143*q,.715*h+c+.140*q,.072*h-.283*q],
+         [.213*h-.787*q,.715*h+.715*q,.072*h+c+.072*q]]
+    matrix=tuple(coefficient for row in range(3) for coefficient in (
+        *(gain*sum(hue[row][k]*sat[k][col] for k in range(3)) for col in range(3)),offset))
     result = image.convert("RGB", matrix)
+    gamma=options.get('gamma',1)
+    if gamma != 1:
+        result=result.point([round(255*(v/255)**(1/gamma)) for v in range(256)]*3)
+    sharpness=options.get('sharpness',0)
+    if sharpness:
+        result=result.filter(ImageFilter.Kernel((3,3),[0,-sharpness/4,0,-sharpness/4,1+sharpness,-sharpness/4,0,-sharpness/4,0],scale=1))
     snap = options["snap"]
     shadows = options.get("shadows", 0)
     panel_vibrance = options.get("panelVibrance", False)

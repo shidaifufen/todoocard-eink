@@ -1,4 +1,5 @@
 export const presets = [
+  ['安卓原版样式 · 跨端测试', 'android-original'],
   ['中国内地假日倒数', 'scenes/live-holidays'], ['香港假日倒数', 'scenes/live-holidays-hk'],
   ['晨间简报', 'daily-brief'], ['出门天气', 'weather-field'], ['天气色卡', 'weather-tiles'],
   ['专注清单', 'focus-list'], ['诗词日历', 'verse-almanac'],
@@ -10,10 +11,15 @@ const names = { summary: '每日总结', quote: '每日一句', todo: '今日待
 
 export function mountLayouts(root, adapter) {
   root.innerHTML = [
-    '<details><summary>看板版式包</summary>',
+    '<details open><summary>看板版式包</summary>',
     '<p data-layout-active class="hint"></p>',
     '<label>GitHub 链接<input data-layout-link type="url" placeholder="公开 GitHub JSON 文件链接"></label>',
     '<label>示例版式<select data-layout-preset><option value="">选一个版式预览</option></select></label>',
+    '<label>官方云端看板<select data-layout-catalog><option value="">正在读取官方目录…</option></select></label>',
+    '<button type="button" data-layout-catalog-refresh>刷新官方看板目录</button>',
+    '<p data-layout-catalog-status class="hint" role="status"></p>',
+    '<label>已订阅的云端版式<select data-layout-origin><option value="">选择来源后检查更新</option></select></label>',
+    '<div class="row"><button type="button" data-layout-refresh>获取云端最新版并预览</button></div>',
     '<div class="row" style="flex-wrap:wrap;gap:6px">',
     '<button type="button" data-layout-fetch>获取并预览</button>',
     '<button type="button" data-layout-file-button>导入 JSON 文件</button>',
@@ -25,20 +31,37 @@ export function mountLayouts(root, adapter) {
     '<button type="button" data-layout-reset>恢复内置</button>',
     '</div><p data-layout-status class="hint" role="status"></p>',
     '<div data-layout-preview hidden><h4 data-layout-name></h4>',
+    '<div data-layout-selected></div>',
     '<label>预览卡片<select data-layout-kind></select></label>',
+    '<div class="row"><button type="button" data-layout-before>查看当前</button><button type="button" data-layout-after>查看新版</button></div>',
     '<figure data-layout-image style="margin:10px auto;max-width:260px"></figure>',
     '<div data-layout-options></div>',
-    '<div class="row"><button type="button" data-layout-apply>应用版式</button>',
+    '<div class="row"><button type="button" data-layout-add>添加为独立模板</button>',
+    '<button type="button" data-layout-apply>替换所选内置版式</button>',
     '<button type="button" data-layout-cancel>取消预览</button></div></div></details>',
   ].join('');
   const $ = name => root.querySelector('[data-layout-' + name + ']');
   const link = $('link'), status = $('status'), preview = $('preview'), kind = $('kind'), image = $('image');
   const addOption = (select, title, value) => select.add(new Option(title, value));
   let current = {}, pending, original, busy = false, renderPreview;
+  let stagedOrigin = '';
   let lastLink;
   try { lastLink = localStorage.getItem('todoocard-layout-link'); } catch {}
   link.value = lastLink || presetURL + 'daily-brief.json';
   for (const [title, file] of presets) addOption($('preset'), title, file);
+  async function refreshCatalog(force = false) {
+    const select = $('catalog'); select.disabled = true;
+    try {
+      const state = await adapter.catalog(force);
+      select.replaceChildren(new Option('选择一个云端看板获取并预览', ''));
+      for (const item of state.items) addOption(select, item.name, item.url);
+      $('catalog-status').textContent = state.notice || `已读取 ${state.items.length} 个官方看板；获取并确认后才会应用。`;
+    } catch (error) {$('catalog-status').textContent = error.message;}
+    finally {select.disabled = busy;}
+  }
+  $('catalog-refresh').onclick = () => refreshCatalog(true);
+  $('catalog').onchange = () => {if ($('catalog').value) {link.value = $('catalog').value;fetchLink();}};
+  refreshCatalog();
 
   function buttons() {
     for (const element of root.querySelectorAll('button,input,select')) element.disabled = busy;
@@ -46,10 +69,20 @@ export function mountLayouts(root, adapter) {
     $('reset').disabled = busy || !current.active;
     $('export').disabled = busy || !current.active;
     $('apply').disabled = busy || !pending || !renderPreview;
+    $('add').disabled = busy || !pending || !renderPreview;
+    $('refresh').disabled = busy || !Object.keys(current.origins || {}).length;
+    $('before').disabled = busy || !renderPreview;
+    $('after').disabled = busy || !renderPreview;
   }
 
   function show(state) {
     current = state;
+    const last = $('origin').value;
+    $('origin').replaceChildren(new Option('选择来源后检查更新', ''));
+    for (const [url, keys] of Object.entries(Object.entries(state.origins || {}).reduce((map, [key,url]) => {
+      (map[url] ||= []).push(names[key] || key); return map;
+    }, {}))) addOption($('origin'), keys.join('、') + ' · ' + url.split('/').pop(), url);
+    if ([...$('origin').options].some(x => x.value === last)) $('origin').value = last;
     $('active').textContent = state.active ?
       (state.active.name || '导入的版式') + ' · ' + Object.keys(state.active.templates).map(k => names[k]).join('、') : '正在使用内置版式';
     buttons();
@@ -72,6 +105,7 @@ export function mountLayouts(root, adapter) {
 
   function clearPreview() {
     pending = null;
+    stagedOrigin = '';
     original = null;
     edits = {};
     renderPreview = null;
@@ -87,6 +121,13 @@ export function mountLayouts(root, adapter) {
     $('name').textContent = pack.name || '导入的版式';
     kind.replaceChildren();
     for (const [key, template] of Object.entries(pack.templates)) addOption(kind, template.name || names[key], key);
+    $('selected').replaceChildren();
+    for (const [key, template] of Object.entries(pack.templates)) {
+      const label = document.createElement('label'); label.style.marginRight='12px';
+      const cb = document.createElement('input'); cb.type='checkbox'; cb.value=key; cb.checked=true;
+      label.append(cb, document.createTextNode(template.name || names[key] || key));
+      $('selected').append(label);
+    }
     const previews = {};
     for (const key of Object.keys(pack.templates)) previews[key] = await adapter.preview(pack, key);
     renderPreview = previews;
@@ -100,7 +141,16 @@ export function mountLayouts(root, adapter) {
     const element = renderPreview[kind.value]();
     element.style.cssText = 'display:block;width:100%;height:auto;margin:auto;background:white';
     image.replaceChildren(element);
+    buttons();
   }
+  $('before').onclick = () => run('正在生成当前版式…', async () => {
+    const template = current.active?.templates?.[kind.value] || {name:names[kind.value],nodes:[{type:'builtin',kind:kind.value,x:0,y:0,width:528,height:792}]};
+    const pack = {schemaVersion:1, name:'当前版式', templates:{[kind.value]:template}};
+    const element = (await adapter.preview(pack, kind.value))();
+    element.style.cssText = 'display:block;width:100%;height:auto;margin:auto;background:white';
+    image.replaceChildren(element); status.textContent = '当前已应用版式';
+  });
+  $('after').onclick = () => {showPreview();status.textContent='待应用新版；确认后才会更换';};
 
   function showOptions() {
     const key = kind.value;
@@ -170,11 +220,18 @@ export function mountLayouts(root, adapter) {
 
   let edits = {};
 
-  function fetchLink() {
+  function fetchLink(onlyKinds) {
     return run('正在获取并预览版式…', async () => {
       clearPreview();
       const requested = link.value.trim();
-      await stage(await adapter.fetch(requested));
+      let pack = await adapter.fetch(requested);
+      if (Array.isArray(onlyKinds)) {
+        const templates = Object.fromEntries(onlyKinds.filter(key => pack.templates[key]).map(key => [key,pack.templates[key]]));
+        if (!Object.keys(templates).length) throw Error('来源文件不含已订阅的卡片，请重新选择来源');
+        pack = {...pack,templates};
+      }
+      await stage(pack);
+      stagedOrigin = requested;
       try { localStorage.setItem('todoocard-layout-link', requested); } catch {}
     });
   }
@@ -183,6 +240,17 @@ export function mountLayouts(root, adapter) {
     if (file) { link.value = presetURL + file + '.json'; fetchLink(); }
   };
   $('fetch').onclick = fetchLink;
+  $('refresh').onclick = () => {
+    const origin = $('origin').value || [...$('origin').options].find(x => x.value)?.value;
+    if (origin) {link.value = origin;fetchLink(Object.keys(current.origins).filter(key=>current.origins[key]===origin));}
+  };
+  root.addEventListener('layout-fetch', event => {
+    const subscribed = $('origin').value || [...$('origin').options].find(x => x.value)?.value;
+    if (event.detail?.url || subscribed) link.value = event.detail?.url || subscribed;
+    const origin = event.detail?.url || subscribed;
+    const keys = Object.keys(current.origins || {}).filter(key=>current.origins[key]===origin);
+    fetchLink(keys.length ? keys : undefined);
+  });
   $('file-button').onclick = () => $('file').click();
   $('file').onchange = () => run('正在读取并预览版式…', async () => {
     const file = $('file').files[0];
@@ -194,10 +262,21 @@ export function mountLayouts(root, adapter) {
   });
   kind.onchange = () => { showPreview(); showOptions(); };
   $('cancel').onclick = () => { clearPreview(); buttons(); status.textContent = ''; };
-  for (const action of ['apply', 'undo', 'reset']) {
+  function selectedPack() {
+    const keys = [...$('selected').querySelectorAll('input:checked')].map(x=>x.value);
+    if (!keys.length) throw Error('请至少选择一个模板');
+    return {...pending, templates:Object.fromEntries(keys.map(k=>[k,pending.templates[k]]))};
+  }
+  $('add').onclick = () => run('正在添加独立模板…', async () => {
+    const pack = selectedPack();
+    const ids = await adapter.add(pack, Object.keys(pack.templates), stagedOrigin);
+    clearPreview();
+    status.textContent = `已添加 ${ids.length} 个独立模板，可在模板管理排序、编辑或加入计划`;
+  });
+  for (const action of ['apply' , 'undo', 'reset']) {
     $(action).onclick = () => run('正在保存版式…', async () => {
       const selected = action === 'apply' ? kind.value : undefined;
-      const state = await adapter.update(action, pending);
+      const state = await adapter.update(action, action === 'apply' ? selectedPack() : pending, action === 'apply' ? stagedOrigin : '');
       show(state);
       clearPreview();
       await adapter.changed(selected);

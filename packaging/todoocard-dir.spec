@@ -16,8 +16,8 @@ ROOT = Path(SPECPATH).resolve().parent  # noqa: F821  (SPECPATH 由 PyInstaller 
 APP_NAME = "土豆片卡片工坊"
 
 datas = [(str(ROOT / "web"), "web")]
-# poem_notes.json 是运行时缓存（不进仓库），有就一起带上，没有也不影响
-for _seed in ("cities.json", "poem_notes.json"):
+# 仅打包公共种子数据，不带运行时缓存或个人数据
+for _seed in ("cities.json",):
     _f = ROOT / "data" / _seed
     if _f.exists():
         datas.append((str(_f), "data"))

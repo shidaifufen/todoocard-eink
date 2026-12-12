@@ -241,22 +241,28 @@ function information(g, kind, item) {
       block(g, item.summary, inset, top + 46, width, 718 - top - 46, 26);
     }
   } else {
-    const rowHeight = Math.floor(465 / item.rows.length);
-    item.rows.forEach(([label, value], index) => {
-      const top = 252 + index * rowHeight;
-      const compact = item.rows.length >= 3;
-      const x = compact ? 150 : inset;
-      line(g, label, inset, top + (compact ? rowHeight / 2 : 29), compact ? 112 : width,
-        25, theme === YELLOW ? BLACK : theme, true, 19, undefined, compact);
-      if (compact) {
-        block(g, value, x, top + 6, W - inset - x, rowHeight - 19,
-          kind === 'rates' ? 43 : 32, BLACK, true, true, undefined, true);
-      } else {
-        line(g, value, x, top + 78, W - inset - x, 42, BLACK, true, 24);
+    const rows=item.rows.filter(([,value])=>value).slice(0,4);
+    const rowHeight=Math.floor(464/Math.max(1,rows.length));
+    rows.forEach(([label,value],index)=>{
+      const top=252+index*rowHeight;
+      if(kind==='holidays'){
+        const dateLabel=/^\d{2}-\d{2}$/.test(label);
+        const [name,length]=dateLabel?[value,'']:String(label).split(' · ');
+        const [dates,countdown]=dateLabel?[label,'']:String(value).split(' · ');
+        line(g,name,inset,top+10,countdown?300:472,30,BLACK,true,18);
+        if(countdown){g.textAlign='right';line(g,countdown.replace('天后',' 天后'),500,top+10,156,27,BLUE,true,18);g.textAlign='left';}
+        line(g,dates+(length?'  ·  放假'+length:''),inset,top+63,472,24,BLACK,false,18);
+      }else if(kind==='rates'){
+        line(g,label,inset,top+rowHeight/2,104,24,theme,true,18,undefined,true);
+        g.textAlign='right';line(g,value,500,top+rowHeight/2,352,42,BLACK,true,18,undefined,true);g.textAlign='left';
+      }else{
+        line(g,label,inset,top+10,472,21,theme,true,18);
+        block(g,value,inset,top+47,472,rowHeight-60,32,BLACK,true);
       }
-      rect(g, inset, top + rowHeight - 3, width, 2, BLACK);
+      rect(g,inset,top+rowHeight-3,width,2,BLACK);
     });
   }
+
   rect(g, 0, 736, W, H - 736, BLACK);
   line(g, item.source, inset, 754, width, 21, WHITE);
 }
@@ -266,16 +272,16 @@ function chinaHolidayCard(g, item) {
   line(g, '假日倒数 · 中国内地', 28, 22, 472, 26, BLACK, true);
   block(g, item.title, 28, 88, 472, 86, 66, BLACK, true);
   line(g, item.by, 28, 186, 472, 25, BLACK);
-  item.periods.forEach((period, i) => {
+  item.periods.slice(0, 4).forEach((period, i) => {
     const y = 248 + i * 110;
-    line(g, period.name + ' · 放' + period.length + '天', 28, y, 304, 30, BLACK, true);
+    line(g, period.name, 28, y, 300, 30, BLACK, true, 18);
     const until = Math.max(0, (Date.parse(period.start) - Date.parse(item.today)) / 86400000);
     g.textAlign = 'right';
-    line(g, until ? until + ' 天后' : '放假中', 500, y, 156, 28, BLUE, true);
+    line(g, until ? until + ' 天后' : '放假中', 500, y, 156, 28, BLUE, true, 18);
     g.textAlign = 'left';
     const dates = period.start.replaceAll('-', '.') +
       (period.end === period.start ? '' : ' — ' + period.end.slice(5).replace('-', '.'));
-    line(g, dates, 28, y + 50, 472, 25, BLACK);
+    line(g, dates + ' · 放假' + period.length + '天', 28, y + 50, 472, 25, BLACK, false, 18);
     rect(g, 28, y + 99, 472, 2, BLACK);
   });
   if (!item.periods.length) block(g, '下一年度假期尚未公布，请以官方通知为准。', 28, 270, 472, 120, 32);

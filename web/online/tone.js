@@ -1,6 +1,6 @@
 import {adaptive,adaptiveTone} from './adaptive-tone.js';
 const palette = [[0,0,0],[255,255,255],[255,255,0],[255,0,0],[0,0,255],[0,255,0]];
-export const neutral = { brightness: 100, contrast: 100, saturation: 100, shadows: 0, snap: 0 };
+export const neutral = { brightness: 100, contrast: 100, saturation: 100, shadows: 0, snap: 0, hue: 0, exposure: 0, gamma: 1, sharpness: 0 };
 export const vivid = { ...neutral, brightness: 107, contrast: 120, saturation: 130, snap: 40 };
 export const panelColors = [
   ['黑色', '#000'], ['白色', '#fff'], ['黄色', '#ff0'],
@@ -177,44 +177,49 @@ export function finishGraphics(context, artwork) {
   context.putImageData(image,0,0);
 }
 
-export function mountTone(host, initial, onChange, choices = [['原色', neutral], ['鲜明', vivid], ['净色', {...vivid, snap: 75}]]) {
+export function mountTone(host, initial, onChange, choices = [['原色', neutral], ['鲜明', vivid], ['净色', {...vivid, snap: 75}], ['插画净色', {...neutral, exposure:.1, contrast:118, gamma:1.05, saturation:105, sharpness:.12, snap:45}], ['黑白', {...neutral,saturation:0}]]) {
   let value = { ...neutral, ...initial };
   host.innerHTML = '<summary>图片调色</summary><div class="tone-presets"></div><small class="tone-hint"></small><div class="tone-sliders"></div>';
   const presets = host.querySelector('.tone-presets');
   const controls = host.querySelector('.tone-sliders');
   const sliders = {};
+  const format=(key,v)=>['hue','exposure','gamma','sharpness'].includes(key) ? Number(v).toFixed(key==='hue'?0:2)+(key==='exposure'?' EV':key==='hue'?'°':'') : v+(key==='snap'?'':'%');
   function update(next, notify = true) {
-    value = { ...next };
+    value = { ...neutral, ...next };
+    for (const button of presets.children) button.setAttribute('aria-pressed',String(button._preset.adaptive ? !!value.adaptive : !value.adaptive && Object.keys(neutral).every(k=>(button._preset[k]??neutral[k])===value[k])));
     for (const [key, {input, output}] of Object.entries(sliders)) {
       input.value = value[key];
-      output.textContent = value[key] + (key === 'snap' ? '' : '%');
+      output.textContent = format(key,value[key]);
     }
     host.querySelector('.tone-hint').textContent = value.adaptive ? '自适应 · '+(value.reason||'按当前图片分析')+'；滑动参数可手动微调' : '';
     if (notify) onChange(value);
   }
   for (const [label, preset] of [['自适应',adaptive],...choices.filter(([label])=>label!=='自适应')]) {
     const button = document.createElement('button');
-    button.type = 'button'; button.textContent = label;
+    button.type = 'button'; button.textContent = label; button._preset=preset;
     button.onclick = () => update(preset);
     presets.append(button);
   }
   const slidersList = [
-    ['brightness','亮度',65,145], ['contrast','对比度',65,160],
+    ['brightness','亮度',65,145], ['contrast','对比度',60,160],
     ['saturation','饱和度',0,200], ['shadows','暗部提亮',0,100], ['snap','杂色吸附',0,100],
+    ['exposure','曝光',-2,2,.05], ['gamma','伽马',.5,2,.05], ['sharpness','锐化',0,1,.01], ['hue','色相',-180,180],
   ];
-  for (const [key, label, min, max] of slidersList) {
+  for (const [key, label, min, max, step=1] of slidersList) {
     const row = document.createElement('label');
     row.textContent = label + ' ';
     const output = document.createElement('output');
     const input = document.createElement('input');
-    input.type = 'range'; input.min=min; input.max=max;
+    input.type = 'range'; input.min=min; input.max=max; input.step=step;
     input.setAttribute('aria-label',label);
     input.value = value[key];
-    output.textContent = value[key] + (key === 'snap' ? '' : '%');
+    output.textContent = format(key,value[key]);
     input.oninput = () => update({...value,adaptive:false,[key]:Number(input.value)});
-    row.append(output,input);
+    const reset=document.createElement('button');reset.type='button';reset.className='tone-reset';reset.textContent='恢复';reset.setAttribute('aria-label','恢复'+label);reset.onclick=e=>{e.preventDefault();update({...value,adaptive:false,[key]:neutral[key]});};
+    row.append(output,reset,input);
     controls.append(row);
     sliders[key] = {input, output};
   }
+  update(value,false);
   return update;
 }

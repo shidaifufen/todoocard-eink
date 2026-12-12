@@ -21,6 +21,7 @@ jobs:
         run: |
           test "$(uname -m)" = arm64
           python -m pip install -r requirements.txt 'pyinstaller>=6,<7'
+          python -m unittest discover -s tests
           version="${TAG#v}"
           bash packaging/build_release.sh "${version%-macos}"
       - name: Verify package and local control panel
@@ -51,6 +52,10 @@ jobs:
           with open(sys.argv[1]) as file:
               assert json.load(file)["templates"]["summary"]
           PY
+      - name: Verify packaged original-image editor
+        run: |
+          exe="$(find release -type f -name TodooCardEink -print -quit)"
+          python tools/smoke_desktop_package.py "$exe"
       - uses: actions/upload-artifact@v4
         with:
           name: todoocard-macos-arm64

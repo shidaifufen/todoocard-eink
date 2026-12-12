@@ -31,6 +31,9 @@ import card_render as R
 import layout_pack as LP
 import image_tone
 import online_scene
+import copy
+import uuid
+from card_library import CardLibrary, atomic_json
 from ble_lock import BLE_GUARD
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -41,7 +44,7 @@ _LOGGER = logging.getLogger("todoocard")
 
 # 字号是 card_render 的模块级全局量；发送在 worker 线程渲染、预览在事件循环渲染，
 # 两边同时跑会互相覆盖字号。加锁保证一次只有一个渲染。
-_RENDER_LOCK = threading.Lock()
+_RENDER_LOCK = threading.RLock()
 
 CARD_W, CARD_H = 528, 792
 BLACK = (0, 0, 0)
@@ -83,7 +86,7 @@ def _fmt_int(v):
     return f"{int(round(v))}"
 
 
-class CardService:
+class CardService(CardLibrary):
     """渲染、轮播、调度、发送。"""
 
     def __init__(self, base_dir: Path, data_dir: Path, sse=None):
@@ -91,18 +94,26 @@ class CardService:
         self.data_dir = Path(data_dir).resolve()
         self.cards_dir = self.data_dir / "cards"
         self.cards_dir.mkdir(parents=True, exist_ok=True)
+        self._online_preview_pins = {}
         self.cfg_path = self.data_dir / "card.json"
         self.layout_path = self.data_dir / "layouts.json"
-        self._layout_lock = threading.Lock()
+        self.layout_hist_path = self.data_dir / "layout_history.json"
+        self._layout_lock = threading.RLock()
         try:
             saved = json.loads(self.layout_path.read_text("utf-8"))
             self.layout_state = {
                 key: LP.parse(json.dumps(saved[key], ensure_ascii=False).encode()) if saved.get(key) else None
                 for key in ("active", "previous") if key in saved
             }
+            self.layout_state['origins'] = {k: LP.github_url(v) for k, v in (saved.get('origins') or {}).items() if k in LP.KINDS}
+            self.layout_state['previous_origins'] = saved.get('previous_origins') or {}
         except (OSError, ValueError, TypeError):
             self.layout_state = {}
         self.hist_path = self.data_dir / "card_history.json"
+        self.random_path = self.data_dir / "card_random.json"
+        self._random_last = 0.0
+        self._random_task = None
+        self._random_lock = threading.Lock()
         self.skill_dir = Path(base_dir).parent / "todoocard" / "scripts"
         self.bin_dir = self.data_dir / "bin"
         self.bin_dir.mkdir(parents=True, exist_ok=True)
@@ -132,6 +143,7 @@ class CardService:
                 self._cities = json.loads((self.base / "data" / "cities.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 self._cities = []
+        self.init_library()
         self.cfg = self._load_cfg()
         self.history = self._load_history()
         # 上次 AI 生成的图（存在配置里，重启后还能预览/直接推送）
@@ -166,8 +178,10 @@ class CardService:
             "history_keep": 100,       # 历史保留条数（同时决定缩略图数量）
             "intervals": [],            # 间隔任务：每 N 分钟推送一次（可限工作日/周末/时段）
             "fav": [],                  # 收藏的照片路径
+            "tpl_order": [],            # 卡片模板侧栏顺序（空 = 用内置顺序）
+            "tpl_hidden": [],           # 侧栏里隐藏的模板
             "photo_fields": {"date": True, "time": True, "camera": True,
-                             "params": True, "weather": True},
+                             "params": True, "location": True, "textScale": .85},
             "custom": {"title": "我的卡片", "accent": "red",
                        "blocks": [{"type": "bigdate"}, {"type": "todos"},
                                   {"type": "quote"}, {"type": "dots"}]},
@@ -202,7 +216,14 @@ class CardService:
         return cfg
 
     def save_cfg(self, patch: dict) -> dict:
-        cur = dict(self.cfg)
+        cur = copy.deepcopy(self.cfg)
+        patch = dict(patch)
+        for section in ('ai', 'poem_ai'):
+            if section in patch:
+                incoming = dict(patch[section] or {})
+                if not incoming.get('api_key'):
+                    incoming.pop('api_key', None)
+                patch[section] = {**(cur.get(section) or {}), **incoming}
         if "api_preferences" in patch:
             selected=dict(cur.get("api_preferences") or {})
             for key,value in (patch.get("api_preferences") or {}).items():
@@ -213,7 +234,7 @@ class CardService:
             cur["intervals"] = [
                 {**job, "kinds": kinds, "kind": kinds[0]}
                 for job in (patch["intervals"] or []) if isinstance(job, dict)
-                if (kinds := interval_kinds(job))
+                if (kinds := self.interval_kinds(job))
             ]
         if "image_tone" in patch:
             cur["image_tone"] = image_tone.settings(patch["image_tone"])
@@ -221,9 +242,20 @@ class CardService:
                     "todos", "weather", "cooldown_days", "photo_mode", "photo_overlay",
                     "bing_enabled", "ai", "ai_prompt", "button_photo", "countdowns",
                     "recursive", "scale", "custom", "fill", "theme", "poem_note", "poem_full",
-                    "poem_ai", "standby", "line_gap", "auto_fit", "tpl_scale", "tpl_line", "photo_fields", "fav", "history_keep", "plan_photo"):
+                    "poem_ai", "standby", "line_gap", "auto_fit", "tpl_scale", "tpl_line", "photo_fields", "fav", "history_keep", "plan_photo", "tpl_order", "tpl_hidden"):
             if key in patch:
                 cur[key] = patch[key]
+        if "photo_fields" in patch:
+            from photo_metadata import fields
+            cur["photo_fields"] = fields({**(self.cfg.get("photo_fields") or {}), **(patch["photo_fields"] or {})})
+        if "tpl_order" in patch:
+            seen = []
+            for k in (patch.get("tpl_order") or []):
+                if k in self.template_labels() and k not in seen:
+                    seen.append(k)
+            cur["tpl_order"] = seen
+        if "tpl_hidden" in patch:
+            cur["tpl_hidden"] = [k for k in (patch.get("tpl_hidden") or []) if k in self.template_labels()]
         if "schedule" in patch:
             _old = [x for x in (self.cfg.get("schedule") or []) if x.get("time")]
             _new = patch.get("schedule") or []
@@ -240,7 +272,9 @@ class CardService:
                 # 只认 TEMPLATES 里真实存在的模板；以前写死 ("summary","photo")，
                 # 选天气/待办/进度会被静默改回"每日总结"——看起来就像"保存后变回去了"
                 _k = it.get("kind")
-                kind = _k if _k in TEMPLATES else "summary"
+                kind = str(_k or "summary")
+                if not (0 <= int(hh) <= 23 and 0 <= int(mm) <= 59):
+                    raise ValueError("计划时间无效")
                 clean.append({"time": t, "kind": kind, "enabled": bool(it.get("enabled", True))})
             cur["schedule"] = sorted(clean, key=lambda x: x["time"])
             # 新存的计划不应该"追溯执行"：今天已经过点的那几条直接标记为已处理，
@@ -262,28 +296,25 @@ class CardService:
             cur["countdowns"] = clean[:8]
         if "todos" in patch:
             cur["todos"] = [str(t).strip() for t in (patch.get("todos") or []) if str(t).strip()][:8]
+        if "history_keep" in patch:
+            cur["history_keep"] = max(10, min(2000, int(cur["history_keep"] or 100)))
         self.cfg = cur
         self._save_cfg()
         return cur
 
     def _save_cfg(self):
-        self.cfg_path.write_text(json.dumps(self.cfg, ensure_ascii=False, indent=2), "utf-8")
+        atomic_json(self.cfg_path, self.cfg)
 
     def _load_history(self) -> list:
         try:
             if self.hist_path.exists():
-                return json.loads(self.hist_path.read_text("utf-8"))[-200:]
+                return json.loads(self.hist_path.read_text("utf-8"))[-max(10, min(2000, int(self.cfg.get("history_keep", 100)))):]
         except Exception:
             pass
         return []
 
     def _add_history(self, entry: dict):
-        self.history.append(entry)
-        self.history = self.history[-200:]
-        try:
-            self.hist_path.write_text(json.dumps(self.history, ensure_ascii=False, indent=1), "utf-8")
-        except Exception as e:
-            _LOGGER.warning("写卡片历史失败: %s", e)
+        self.save_sent_history(entry)
 
     # ── 自动配对：用户只需长按卡片按钮，其余交给后台 ──
     def _scan_card(self) -> dict | None:
@@ -317,6 +348,82 @@ class CardService:
         except Exception as e:
             _LOGGER.debug("卡片扫描失败: %s", e)
             return None
+
+
+    # ── 随机刷新 ──────────────────────────────────────────────
+    RANDOM_DEFAULT = {
+        "enabled": False,
+        "everyMin": 120,
+        "start": "09:00",
+        "end": "22:00",
+        "days": "all",          # all / workday / weekend
+        "kinds": [],            # 空 = 除照片轮播外全部
+    }
+
+    def random_config(self) -> dict:
+        cfg = dict(self.RANDOM_DEFAULT)
+        try:
+            raw = json.loads(self.random_path.read_text("utf-8"))
+            if isinstance(raw, dict):
+                cfg.update({k: v for k, v in raw.items() if v is not None})
+        except (OSError, ValueError):
+            pass
+        if not isinstance(cfg.get("kinds"), list):
+            cfg["kinds"] = []
+        return cfg
+
+    def set_random_config(self, patch: dict) -> dict:
+        cfg = self.random_config()
+        if isinstance(patch, dict):
+            for k in ("enabled", "everyMin", "start", "end", "days", "kinds"):
+                if k in patch and patch[k] is not None:
+                    cfg[k] = patch[k]
+        cfg["everyMin"] = max(5, min(1440, int(cfg.get("everyMin") or 120)))
+        if cfg["days"] not in ("all", "workday", "weekend"):
+            cfg["days"] = "all"
+        cfg["kinds"] = [k for k in cfg["kinds"] if k in self.template_labels()]
+        with self._random_lock:
+            self.random_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), "utf-8")
+        return cfg
+
+    def _random_kind(self, cfg: dict) -> str:
+        kinds = cfg.get("kinds") or [k for k in self.template_labels() if k not in ("photo", "online")]
+        return random.choice(kinds)
+
+    def _random_due(self, cfg: dict, now: float) -> bool:
+        if not cfg.get("enabled"):
+            return False
+        lt = time.localtime(now)
+        if cfg.get("days") == "workday" and lt.tm_wday >= 5:
+            return False
+        if cfg.get("days") == "weekend" and lt.tm_wday < 5:
+            return False
+        cur = lt.tm_hour * 60 + lt.tm_min
+        def _m(hhmm):
+            try:
+                h, m = str(hhmm).split(":")[:2]
+                return int(h) * 60 + int(m)
+            except Exception:
+                return 0
+        if not (_m(cfg.get("start")) <= cur <= _m(cfg.get("end"))):
+            return False
+        return now - self._random_last >= int(cfg.get("everyMin") or 120) * 60
+
+    async def _random_loop(self):
+        while True:
+            try:
+                await asyncio.sleep(30)
+                cfg = self.random_config()
+                now = time.time()
+                if self._random_due(cfg, now):
+                    self._random_last = now
+                    kind = self._random_kind(cfg)
+                    _LOGGER.info("随机刷新：推送 %s", kind)
+                    await self.send(kind)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:
+                _LOGGER.warning("随机刷新失败: %s", e)
 
     async def _pair_watch_loop(self):
         """每 15 秒看一眼：卡片进入配对窗口就立刻连上去完成系统配对。
@@ -481,7 +588,7 @@ class CardService:
             return False
 
     # ── 重试队列（outbox） ──
-    def _enqueue(self, kind: str):
+    def _enqueue(self, kind: str, image=None, source=None):
         box = self.cfg.setdefault("outbox", [])
         # 同类型 30 分钟内只排一条，避免连点几下攒出十几条
         now = int(time.time())
@@ -490,7 +597,8 @@ class CardService:
                 return
         if len(box) >= 4:
             return
-        box.append({"kind": kind, "created": now, "next": now + 15 * 60, "n": 1})
+        box.append({"kind": kind, "created": now, "next": now + 15 * 60, "n": 1,
+                    "asset": self.retain_asset(image) if image else None, "source": source})
         self._save_cfg()
         _LOGGER.info("已把 %s 放进重试队列，等卡片可连时自动补发", kind)
 
@@ -502,11 +610,13 @@ class CardService:
         for item in list(box):
             if now < item.get("next", 0):
                 continue
-            if item["kind"] == "photo" and not self._scan_photos():
+            if item["kind"] == "photo" and not item.get("asset") and not self._scan_photos():
                 box.remove(item)
                 self._save_cfg()
                 continue
-            res = await self.send(item["kind"], requeue=False, wait_sec=30)
+            res = await self.send(item["kind"], requeue=False, wait_sec=30,
+                                  image=self.asset_path(item["asset"]) if item.get("asset") else None,
+                                  source=item.get("source"))
             if res.get("ok"):
                 box.remove(item)
             else:
@@ -730,84 +840,8 @@ class CardService:
                 "error": f"没找到「{name}」：可以换个写法，或直接手填经纬度"}
 
     def _photo_exif(self, path: Path) -> dict:
-        """读 EXIF：拍摄时间、设备、镜头、焦段/光圈/快门/ISO、GPS。读不到就返回空。"""
-        out = {}
-        try:
-            from PIL import Image
-            from PIL.ExifTags import TAGS
-            im = Image.open(path)
-            exif = im.getexif()
-            if not exif:
-                return out
-            ifd = exif.get_ifd(0x8769) or {}
-            gps = exif.get_ifd(0x8825) or {}
-
-            def _tag(t):
-                return ifd.get(t) or exif.get(t)
-
-            # 设备
-            make = (exif.get(271) or "").strip()
-            model = (exif.get(272) or "").strip()
-            if model:
-                out["camera"] = model if make in model else f"{make} {model}".strip()
-            if exif.get(42036):
-                out["lens"] = str(exif.get(42036)).strip()
-
-            # 拍摄时间
-            dt = _tag(36867) or exif.get(306)
-            if dt:
-                try:
-                    out["taken"] = datetime.strptime(str(dt), "%Y:%m:%d %H:%M:%S")
-                except Exception:
-                    pass
-
-            # 参数
-            fno = _tag(33437)
-            if fno:
-                try:
-                    out["aperture"] = f"f/{float(fno):g}"
-                except Exception:
-                    pass
-            et = _tag(33434)
-            if et:
-                try:
-                    v = float(et)
-                    if v and v < 1:
-                        inv = 1 / v
-                        inv = 8000 if inv >= 8000 else int(round(inv / 10) * 10) if inv >= 100 else int(round(inv))
-                        out["shutter"] = f"1/{inv}s"
-                    else:
-                        out["shutter"] = f"{v:g}s"
-                except Exception:
-                    pass
-            iso = _tag(34855)
-            if iso:
-                out["iso"] = f"ISO {iso}"
-            fl = _tag(37386)
-            if fl:
-                try:
-                    out["focal"] = f"{float(fl):.0f}mm"
-                except Exception:
-                    pass
-
-            # GPS → 十进制坐标
-            if gps:
-                def _dms(v):
-                    try:
-                        d, m, sec = [float(x) for x in v]
-                        return d + m / 60 + sec / 3600
-                    except Exception:
-                        return None
-                lat, lon = _dms(gps.get(2)), _dms(gps.get(4))
-                if lat is not None and lon is not None:
-                    if str(gps.get(1, "N")).upper().startswith("S"):
-                        lat = -lat
-                    if str(gps.get(3, "E")).upper().startswith("W"):
-                        lon = -lon
-                    out["gps"] = (lat, lon)
-        except Exception as e:
-            _LOGGER.debug("EXIF 读取失败: %s", e)
-        return out
+        from photo_metadata import read_exif
+        return read_exif(path)
 
     # ── 照片卡：等比裁切铺满 + 底部信息带（可选） ──
 
@@ -903,100 +937,49 @@ class CardService:
             artwork(H).save(out)
             return out
 
+        from photo_metadata import fields, place_name
+        options = fields(self.cfg.get("photo_fields"))
         meta = self._photo_exif(photo_path)
-
-        # 一点拍摄信息都没有：不留信息带，照片铺满整张卡（这条是用户定的规则，勿删）
-        _has_meta = bool(meta.get("taken") or meta.get("camera") or meta.get("lens")
-                         or meta.get("gps") or meta.get("iso") or meta.get("focal")
-                         or meta.get("aperture") or meta.get("shutter"))
-        if not _has_meta:
+        taken = meta.get("taken")
+        date_time = "  ".join(x for x in (
+            taken.strftime("%Y-%m-%d") if taken and options["date"] else "",
+            taken.strftime("%H:%M") if taken and options["time"] else "") if x)
+        camera = "  ".join(dict.fromkeys(x for x in (meta.get("camera"), meta.get("lens")) if x)) if options["camera"] else ""
+        params = "  ".join(meta[k] for k in ("focal", "aperture", "shutter", "iso") if meta.get(k)) if options["params"] else ""
+        place = place_name(photo_path, meta.get("gps"), self.nearest_city) if options["location"] else ""
+        has_header, has_details = bool(date_time or camera), bool(params or place)
+        if not (has_header or has_details):
             artwork(H).save(out)
             return out
-
-        # 先决定信息带要有几行：没有的行就不画，整条带子跟着缩，不拿占位文字凑数
-        gps = meta.get("gps")
-        place = self.nearest_city(gps[0], gps[1]) if gps else ""
-
-        _pf = self.cfg.get("photo_fields") or {}
-        _on = lambda k: bool(_pf.get(k, True))
-        _show_date, _show_time = _on("date"), _on("time")
-        _show_cam, _show_params, _show_wx = _on("camera"), _on("params"), _on("weather")
-        camera = " · ".join(x for x in (meta.get("camera"), meta.get("lens")) if x) if _show_cam else ""
-        params = [meta.get(k) for k in ("focal", "aperture", "shutter", "iso")]
-        params = [x for x in params if x]
-
-        details = [line for line in ("  ".join(params) if _show_params else "",) if line]
-        # 信息带显示"拍摄当天"的天气（历史日期走存档接口，今天用实时）
-        try:
-            wx_txt = self.weather_on(meta.get("taken").date()) if (meta.get("taken") and _show_wx) else ""
-        except Exception:
-            wx_txt = ""
-
-
-        # 信息带：左右边距、字号、行距跟 card_render 的版式规范走（M / 行距 24）
-        has_header = bool(_show_date or _show_time or camera)
-        if not (has_header or details or wx_txt or place):
-            artwork(H).save(out)
-            return out
-        margin = R.M
-        width = W - 2 * margin
-        date_font = R.font("bold", 19)
-        camera_font = R.font("bold", 19)
-        detail_font = R.font("light", 16)
-        gap = int(3 * R._LINE)
-        head_height = max(date_font.size, camera_font.size) + gap
-        row_height = detail_font.size + gap
-        right_detail = " · ".join(x for x in (place, wx_txt) if x)
-        band = 14 + (head_height if has_header else 0) + row_height * bool(details or right_detail)
+        # Android PhotoCard: independent typography, real metadata only, no weather.
+        scale = options["textScale"]
+        date_font = R.font_px("bold", max(18, round(21 * scale)))
+        camera_font = R.font_px("bold", max(18, round(19 * scale)))
+        detail_font = R.font_px("light", max(18, round(19 * scale)))
+        head_height = round(max(date_font.size, camera_font.size) * 1.25 + 3 * scale)
+        row_height = round(detail_font.size * 1.25 + 3 * scale)
+        band = 14 + head_height * has_header + row_height * has_details
         photo_h = H - band
         canvas = Image.new("RGB", (W, H), WHITE)
         canvas.paste(image_tone.panel_preview(artwork(photo_h)), (0, 0))
-
         d = ImageDraw.Draw(canvas)
         d.rectangle([0, photo_h, W - 1, photo_h + 1], fill=BLACK)
-
-        try:
-            _fallback_ts = datetime.fromtimestamp(photo_path.stat().st_mtime)
-        except Exception:
-            _fallback_ts = datetime.now()
-        taken = meta.get("taken") or _fallback_ts
-        _date_txt = (f"{taken.year}年{taken.month}月{taken.day}日"
-                     if taken.year != datetime.now().year
-                     else f"{taken.month}月{taken.day}日")
-
+        margin, width = R.M, W - 2 * R.M
         def fit(text, font, limit):
-            if d.textlength(text, font=font) <= limit:
-                return text
-            lo, hi = 0, len(text)
-            while lo < hi:
-                mid = (lo + hi + 1) // 2
-                if d.textlength(text[:mid] + "…", font=font) <= limit:
-                    lo = mid
-                else:
-                    hi = mid - 1
-            return text[:lo] + "…"
-
+            if d.textlength(text, font=font) <= limit: return text
+            while text and d.textlength(text + "…", font=font) > limit: text = text[:-1]
+            return text + "…" if d.textlength("…", font=font) <= limit else ""
+        def row(left, right, left_font, right_font, y):
+            right_width = min(d.textlength(right, font=right_font), width * .55 if left else width)
+            left_width = width - right_width - (12 if left and right else 0)
+            if left: d.text((margin, y), fit(left, left_font, left_width), font=left_font, fill=BLACK, anchor="lt")
+            if right: d.text((W - margin, y), fit(right, right_font, right_width), font=right_font, fill=BLACK, anchor="rt")
         y = photo_h + 8
         if has_header:
-            date_time = "  ".join(x for x in (
-                f"{_date_txt} {WEEKDAYS[taken.weekday()]}" if _show_date else "",
-                taken.strftime("%H:%M") if _show_time else "",
-            ) if x)
-            left_width = min(d.textlength(date_time, font=date_font), width * .55)
-            d.text((margin, y), fit(date_time, date_font, left_width), font=date_font, fill=BLACK)
-            right_width = width - left_width - (16 if date_time else 0)
-            d.text((W - margin, y), fit(camera, camera_font, right_width), font=camera_font, fill=BLACK, anchor="ra")
+            row(date_time, camera, date_font, camera_font, y)
             y += head_height
-
-        if details or right_detail:
-            right_width = min(d.textlength(right_detail, font=detail_font), width * .55 if details else width)
-            if details:
-                left_width = width - right_width - (12 if right_detail else 0)
-                d.text((margin, y), fit(details[0], detail_font, left_width),
-                       font=detail_font, fill=BLACK)
-            if right_detail:
-                d.text((W - margin, y), fit(right_detail, detail_font, right_width),
-                       font=detail_font, fill=BLACK, anchor="ra")
+        if has_details:
+            row(params, place, detail_font, detail_font, y)
 
         # 照片区继续抖动，信息带吸附成 6 色（否则白底上会飘彩色噪点）
         band_pixels = canvas.crop((0, photo_h, W, H)).convert("L")
@@ -1049,31 +1032,22 @@ class CardService:
             "quote": self.daily_quote(),
             "weather": self.weather_data(),
         }
+        self._render_data = copy.deepcopy(ctx)
         img = R.render_summary(ctx)
         img = R.snap_palette(img)
         if self.cfg.get("theme") == "wo":
             img = R.to_dark_hud(img)
-        # 日历/自定义这类"表格型"版面本来就有固定节奏，均摊间距反而会把
-        # 周条和页脚挤到一起，所以不对它们做纵向均摊。
-        if self.cfg.get("fill", True):
-            img = R.distribute_vertical(img, max_gap=int(64 * 1.1 * float(self.cfg.get("line_gap", 1.0) or 1.0)))
+        # Each renderer reserves its own safe content and footer areas.
+        self._render_data = copy.deepcopy(ctx)
         out = self.cards_dir / "summary.png"
         img.save(out)
         return out
 
     def render_placeholder(self, text: str) -> Path:
         """没有照片时的兜底卡，避免定时任务静默失败。走 card_render 的版式规范。"""
-        from PIL import Image, ImageDraw
-        img = Image.new("RGB", (CARD_W, CARD_H), WHITE)
-        d = ImageDraw.Draw(img)
-        d.rectangle([0, 0, CARD_W, R.Y_RULE], fill=BLACK)
-        d.text((R.M, R.Y_HEAD), "土豆片", font=_font("bold", R.FS["title"]), fill=WHITE)
-        yy = R.Y_BODY
-        for line in str(text).split("\n"):
-            if not line.strip():
-                continue
-            d.text((R.M, yy), line.strip(), font=_font("bold", 26), fill=BLACK)
-            yy += 44
+        img, d = R._page("土豆片", datetime.now().strftime("%Y/%m/%d"))
+        R._box(d, str(text), R.M, 210, R.GRID_W, 440, 29, "bold", valign="center")
+        R._foot(d, "图片预览")
         img = R.snap_palette(img)
         out = self.cards_dir / "placeholder.png"
         img.save(out)
@@ -1176,13 +1150,18 @@ class CardService:
         today = datetime.now().strftime("%Y-%m-%d")
         if not force and self._quote_cache.get("date") == today and self._quote_cache.get("data"):
             return self._quote_cache["data"]
+        # 失败也要缓存一段时间：这台机器上 hitokoto 常被墙，
+        # 原来每次 status() 都会白等 6 秒，页面切换像卡死。
+        failed_at = self._quote_cache.get("failed_at") or 0
+        if not force and failed_at and time.time() - failed_at < 600 and self._quote_cache.get("data"):
+            return self._quote_cache["data"]
         data = None
         try:
             req = urllib.request.Request(
                 "https://v1.hitokoto.cn/?encode=json&max_length=40",
                 headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
                                        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"})
-            with urllib.request.urlopen(req, timeout=6) as r:
+            with urllib.request.urlopen(req, timeout=2.5) as r:
                 j = json.loads(r.read().decode())
             text = (j.get("hitokoto") or "").strip()
             src = (j.get("from") or "").strip()
@@ -1191,9 +1170,11 @@ class CardService:
         except Exception as e:
             _LOGGER.debug("每日一句获取失败: %s", e)
         if not data:
-            # 兜底句不写缓存：下一次调用会重新请求，网络恢复后自动变成真·每日一句
-            return {"text": "把今天过好，就是对明天最好的准备。", "from": "本地兜底",
-                    "date": today}
+            fallback = {"text": "把今天过好，就是对明天最好的准备。", "from": "本地兜底",
+                        "date": today}
+            # 兜底句也缓存 10 分钟，避免每次页面请求都等网络超时
+            self._quote_cache = {"date": today, "data": fallback, "failed_at": time.time()}
+            return fallback
         self._quote_cache = {"date": today, "data": data}
         return data
 
@@ -1218,7 +1199,7 @@ class CardService:
             data = {"title": origin.get("title") or "今日诗词",
                     "dynasty": origin.get("dynasty") or "",
                     "author": origin.get("author") or "",
-                    "lines": lines[:4]}
+                    "lines": lines[:80]}
         except Exception as e:
             _LOGGER.debug("诗词获取失败: %s", e)
         else:
@@ -1492,17 +1473,72 @@ class CardService:
         img.save(out)
         return self._send_blocking(out, None)
 
-    def update_layouts(self, action, pack=None):
+    # ── 版式包：历史与回退 ──────────────────────────────
+    def layout_history(self) -> list:
+        try:
+            data = json.loads(self.layout_hist_path.read_text("utf-8"))
+            return data if isinstance(data, list) else []
+        except (OSError, ValueError):
+            return []
+
+    def _push_layout_history(self, label: str):
+        """应用/回退前先记一笔当前版式，最多保留 30 条。"""
+        hist = self.layout_history()
+        hist.append({
+            "ts": int(time.time()),
+            "label": label,
+            "active": self.layout_state.get("active"),
+            "origins": copy.deepcopy(self.layout_state.get("origins", {})),
+        })
+        hist = hist[-30:]
+        try:
+            self.layout_hist_path.write_text(json.dumps(hist, ensure_ascii=False), "utf-8")
+        except OSError as e:
+            _LOGGER.warning("写版式历史失败: %s", e)
+
+    def rollback_layout(self, index: int) -> dict:
+        hist = self.layout_history()
+        if not hist:
+            raise ValueError("没有可回退的历史")
+        idx = int(index)
+        if not 0 <= idx < len(hist):
+            raise ValueError("回退记录不存在，请刷新")
+        item = hist[idx]
         with self._layout_lock:
+            self._push_layout_history(f"回退前（{time.strftime('%m-%d %H:%M')}）")
+            updated = {"active": item.get("active"), "previous": self.layout_state.get("active"),
+                       "origins": item.get("origins", {}), "previous_origins": self.layout_state.get("origins", {})}
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.data_dir, delete=False) as output:
+                tmp = Path(output.name)
+                try:
+                    json.dump(updated, output, ensure_ascii=False)
+                    output.close()
+                    os.replace(tmp, self.layout_path)
+                finally:
+                    tmp.unlink(missing_ok=True)
+            self.layout_state = updated
+        return {"ok": True, "active": updated.get("active"), "history": self.layout_history()}
+
+    def update_layouts(self, action, pack=None, origin=""):
+        with self._layout_lock:
+            if action == 'apply':
+                pack = LP.parse(json.dumps(pack, ensure_ascii=False).encode())
+                origin = LP.github_url(origin) if origin else ""
             active = self.layout_state.get("active")
+            if action in ("apply", "reset", "undo"):
+                self._push_layout_history(
+                    {"apply": (pack or {}).get("name") or "应用版式包",
+                     "reset": "恢复内置", "undo": "撤销"}[action])
             if action == "apply":
+                origins = {**self.layout_state.get('origins', {}), **{k: origin for k in pack['templates']}}
                 templates = {**(active or {}).get("templates", {}), **pack["templates"]}
                 merged = {**pack, "templates": templates}
-                updated = {"active": LP.parse(json.dumps(merged, ensure_ascii=False).encode()), "previous": active}
+                updated = {"active": LP.parse(json.dumps(merged, ensure_ascii=False).encode()), "previous": active,
+                           "origins": {k:v for k,v in origins.items() if v}, "previous_origins": self.layout_state.get('origins', {})}
             elif action == "reset":
-                updated = {"active": None, "previous": active}
+                updated = {"active": None, "previous": active, "origins": {}, "previous_origins": self.layout_state.get('origins', {})}
             elif action == "undo" and "previous" in self.layout_state:
-                updated = {"active": self.layout_state["previous"]}
+                updated = {"active": self.layout_state["previous"], "origins": self.layout_state.get('previous_origins', {})}
             else:
                 raise ValueError("没有可撤销的版式")
             with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.data_dir, delete=False) as output:
@@ -1528,19 +1564,41 @@ class CardService:
             ctx["poem"] = self.daily_poem(force=fresh)
             ctx["poem_full"] = bool(self.cfg.get("poem_full"))
             ctx["note"] = (self.cfg.get("poem_note") or "").strip() or self.poem_note(ctx["poem"])
+        self._render_data = copy.deepcopy(ctx)
         scale = float(self.cfg.get("scale", 1.1) or 1.1) * float((self.cfg.get("tpl_scale") or {}).get(kind) or 1)
         spacing = float(self.cfg.get("line_gap", 1) or 1) * float((self.cfg.get("tpl_line") or {}).get(kind) or 1)
         with _RENDER_LOCK:
             R.set_scale(scale)
             R.set_line(spacing)
-            return LP.render(template, ctx, min(1.5, max(.8, scale / 1.1)), min(1.8, max(.6, spacing)))
+            return LP.render(template, ctx, min(1.86, max(.64, scale / 1.1)), min(1.8, max(.6, spacing)))
 
     # ── 统一出图 ──
     def build_card(self, kind: str, consume: bool = True, fresh: bool = False, output: Path | None = None):
+        with _RENDER_LOCK:
+            self._render_data = {}
+            if kind.startswith("card:"):
+                return self.render_library(kind, fresh, output)
+            return self._build_card(kind, consume, fresh, output)
+
+    def _build_card(self, kind, consume=True, fresh=False, output=None):
         """按模板出图，返回 (路径, 展示名)。"""
         if kind in online_scene.CATEGORIES:
-            saved = self.cards_dir / f"{kind}.png"
-            scene = online_scene.draw(kind,(self.cfg.get("api_preferences") or {}).get(kind.removeprefix("online_"),"auto"),tone=image_tone.settings(self.cfg.get("image_tone", {"adaptive": True})) if "image_tone" in self.cfg else None)
+            R.set_scale(float(self.cfg.get("scale", 1.1) or 1.1) * float((self.cfg.get("tpl_scale") or {}).get(kind) or 1))
+            R.set_line(float(self.cfg.get("line_gap", 1) or 1) * float((self.cfg.get("tpl_line") or {}).get(kind) or 1))
+            saved = output or self.cards_dir / f"{kind}.png"
+            provider = (self.cfg.get("api_preferences") or {}).get(kind.removeprefix("online_"), "auto")
+            tone = image_tone.settings(self.cfg.get("image_tone", {"adaptive": True}))
+            pinned = self._online_preview_pins.get(kind)
+            if pinned and not fresh and pinned['provider'] == provider:
+                scene = online_scene.retone(pinned['image'], tone)
+            else:
+                scene = online_scene.draw(kind, provider, tone=tone)
+            if not consume and (scene.info.get('tone_source') or scene.info.get('typography_source')):
+                self._online_preview_pins[kind] = {'provider': provider, 'image': scene.copy()}
+            if scene.info.get('editor_source'):
+                self._render_data['online_editor'] = copy.deepcopy(scene.info['editor_source'])
+                self._render_data['online_editor']['kind'] = kind.removeprefix('online_')
+                self._render_data['online_editor']['tone'] = tone
             self._image_tone_applied = scene.info.get("tone_applied")
             scene.save(saved)
             return saved, TEMPLATES[kind]
@@ -1552,7 +1610,7 @@ class CardService:
         active = self.layout_state.get("active") or {}
         if template := active.get("templates", {}).get(kind):
             img = self.render_layout(kind, template, fresh)
-            out = self.cards_dir / f"{kind}.png"
+            out = output or self.cards_dir / f"{kind}.png"
             img.save(out)
             return out, TEMPLATES.get(kind, kind)
         _sc = float(self.cfg.get("scale", 1.1) or 1.1)
@@ -1587,6 +1645,7 @@ class CardService:
             wp = self.bing_wallpaper(random.randint(0, 7) if fresh else None)
             if not wp:
                 raise RuntimeError("Bing 壁纸还没取到（检查网络或稍后再试）")
+            self._render_data['original_image'] = str(wp)
             return self.compose_photo(wp, kind, output), "Bing 壁纸"
         if kind == "summary":
             return self.render_summary(), "每日总结"
@@ -1626,7 +1685,8 @@ class CardService:
             ctx["custom"] = ccfg
             if any(b.get("type") == "image" for b in (ccfg.get("blocks") or [])):
                 photo = self.pick_photo(consume=False)
-                ctx["image_path"] = photo or str(self.bing_wallpaper() or "") or None
+                ctx["image_path"] = getattr(self, '_custom_image_override', None) or photo or str(self.bing_wallpaper() or "") or None
+                self._custom_image_source = ctx["image_path"]
             img = R.render_custom(ctx)
         elif kind == "ai":
             prompt = self.ai_prompt()
@@ -1650,10 +1710,8 @@ class CardService:
             img = R.snap_palette(img)
         if self.cfg.get("theme") == "wo" and kind not in ("photo", "bing", "ai"):
             img = R.to_dark_hud(img)
-        # 日历/自定义这类"表格型"版面本来就有固定节奏，均摊间距反而会把
-        # 周条和页脚挤到一起，所以不对它们做纵向均摊。
-        if self.cfg.get("fill", True) and kind not in ("calendar", "custom"):
-            img = R.distribute_vertical(img, max_gap=int(64 * 1.1 * float(self.cfg.get("line_gap", 1.0) or 1.0)))
+        # Each renderer reserves its own safe content and footer areas.
+        self._render_data = copy.deepcopy(ctx)
         out = output or self.cards_dir / f"{kind}.png"
         img.save(out)
         return out, TEMPLATES.get(kind, kind)
@@ -1672,10 +1730,18 @@ class CardService:
         conv = self.bin_dir / "image-to-payload"
         src_sender = self.skill_dir / "mac_image_transfer.swift"
         src_conv = self.skill_dir / "image_to_payload.swift"
-        if not sender.exists() or sender.stat().st_mtime < src_sender.stat().st_mtime:
+        # 便携包只带编译好的二进制、不带 Swift 源码：源码不存在就跳过"按需重编译"，
+        # 直接用现成的二进制（此前会 FileNotFoundError 导致整次推送失败）。
+        need_sender = not sender.exists() or (src_sender.exists() and sender.stat().st_mtime < src_sender.stat().st_mtime)
+        need_conv = not conv.exists() or (src_conv.exists() and conv.stat().st_mtime < src_conv.stat().st_mtime)
+        if need_sender:
+            if not src_sender.exists():
+                raise RuntimeError(f"缺少蓝牙工具 {sender}，且没有源码可编译")
             subprocess.run(["bash", str(self.skill_dir / "build_sender.sh"), str(sender)],
                            check=True, capture_output=True, timeout=300)
-        if not conv.exists() or conv.stat().st_mtime < src_conv.stat().st_mtime:
+        if need_conv:
+            if not src_conv.exists():
+                raise RuntimeError(f"缺少转换工具 {conv}，且没有源码可编译")
             subprocess.run(["bash", str(self.skill_dir / "build_converter.sh"), str(conv)],
                            check=True, capture_output=True, timeout=300)
         return sender, conv
@@ -1837,7 +1903,8 @@ class CardService:
 
     # ── 对外动作 ──
     async def send(self, kind: str = "summary", requeue: bool = True,
-                   wait_sec: float | None = None, plan_ts: int | None = None) -> dict:
+                   wait_sec: float | None = None, plan_ts: int | None = None,
+                   image=None, source=None, label=None) -> dict:
         # 发送可能超过 30s 的 HTTP 请求上限（编译/传输/落盘确认），所以 API 侧是
         # "点了就返回、进度走轮询"，这里用 busy 标志挡住重复点击。
         async with self._lock:
@@ -1852,35 +1919,30 @@ class CardService:
                     self.cfg["plan_photo"] = _plan
                     self._save_cfg()
             self._emit()
+            generated = image is None
+            _img_name = ""
             try:
-                image, label = await asyncio.get_running_loop().run_in_executor(
-                    None, self.build_card, kind, True)
+                if generated:
+                    image, label, source = await asyncio.get_running_loop().run_in_executor(None, self.prepare_send, kind)
+                else:
+                    label = label or self.template_labels().get(kind, kind)
+                # Freeze pixels before BLE starts: previews must never overwrite an in-flight send.
+                _img_name = self.keep_history_image(image)
+                image = self.asset_path(self.retain_asset(image))
+                if source and source.get("type") in ("image", "online"):
+                    source = copy.deepcopy(source)
+                    source["image"] = self.retain_asset(image)
                 async with BLE_GUARD:
                     res = await asyncio.get_running_loop().run_in_executor(
                         None, self._send_blocking, image, wait_sec)
                 # 两个平台的发送器返回字段可能不完全一样，这里统一按"缺了也不炸"处理
                 ok = bool(res.get("ok"))
-                _img_name = ""
-                if ok:
-                    try:
-                        import hashlib as _hash
-                        import shutil as _sh
-                        _hd = self.base / "history"
-                        _hd.mkdir(exist_ok=True)
-                        _md5 = _hash.md5(Path(image).read_bytes()).hexdigest()[:16]
-                        _img_name = f"{_md5}_{kind}.png"
-                        _dst = _hd / _img_name
-                        if not _dst.exists():
-                            _sh.copy2(image, _dst)
-                        _keep = max(10, int(self.cfg.get("history_keep", 100) or 100))
-                        _files = sorted(_hd.glob("*.png"), key=lambda f: f.stat().st_mtime)
-                        for _f in _files[:-_keep]:
-                            _f.unlink(missing_ok=True)
-                    except Exception:
-                        _img_name = ""
+                if ok and generated and kind in online_scene.CATEGORIES:
+                    if self._online_preview_pins.get(kind) is getattr(self, '_sent_online_pin', None):
+                        self._online_preview_pins.pop(kind, None)
                 # 照片轮播：确认成功后推进牌堆并解钉，下一次计划就是另一张；
                 # 失败则保留 pin，重试仍然发同一张（避免"没发出去却换了图"）
-                if ok and kind == "photo":
+                if ok and generated and kind == "photo":
                     try:
                         self.pick_photo(consume=True)
                         self._photo_pin = None
@@ -1900,9 +1962,9 @@ class CardService:
                 if kind in online_scene.CATEGORIES and (source_notice := online_scene.provider_notice(kind)):
                     msg += " · " + source_notice
                 entry = {"ts": int(time.time()), "kind": kind, "file": label, "img": _img_name,
-                         "ok": ok, "seconds": res.get("seconds", 0), "message": msg}
+                         "ok": ok, "seconds": res.get("seconds", 0), "message": msg, "source": source}
                 if not ok and requeue and _retryable(out_text):
-                    self._enqueue(kind)
+                    self._enqueue(kind, image, source)
                 self._add_history(entry)
                 self._emit()
                 _LOGGER.info("土豆片推送 %s: %s (%.1fs)", kind, "成功" if ok else "失败",
@@ -1910,10 +1972,10 @@ class CardService:
                 return {"ok": ok, **entry, "output": out_text}
             except Exception as e:
                 entry = {"ts": int(time.time()), "kind": kind, "file": "",
-                         "ok": False, "seconds": 0, "message": str(e)}
+                         "ok": False, "seconds": 0, "message": str(e), "img": _img_name, "source": source}
                 self._add_history(entry)
                 if requeue and _retryable(str(e)):
-                    self._enqueue(kind)
+                    self._enqueue(kind, image if _img_name else None, source)
                 self._emit()
                 _LOGGER.warning("土豆片推送失败: %s", e)
                 return {"ok": False, **entry}
@@ -1923,7 +1985,7 @@ class CardService:
 
     async def preview(self, kind: str = "summary", fresh: bool = False) -> Path:
         try:
-            return self.build_card(kind, consume=False, fresh=fresh)[0]
+            return (await asyncio.to_thread(self.build_card, kind, consume=False, fresh=fresh))[0]
         except Exception:
             if kind in ("photo", "bing"):
                 return self.render_placeholder("还没有可用的照片\n在网页里添加文件夹，或开启 Bing 壁纸")
@@ -1988,7 +2050,7 @@ class CardService:
                     break
                 if t >= real and t >= start:
                     out.append({"ts": int(t.timestamp()), "kind": item["kind"],
-                                "label": TEMPLATES.get(item["kind"], item["kind"]),
+                                "label": self.template_labels().get(item["kind"], "模板已删除：" + item["kind"]),
                                 "source": "每日计划"})
                 d = d + timedelta(days=1)
                 if d > end.date():
@@ -1997,7 +2059,7 @@ class CardService:
         for job in (self.cfg.get("intervals") or []):
             if not job.get("enabled", True):
                 continue
-            kinds = interval_kinds(job)
+            kinds = self.interval_kinds(job)
             if not kinds:
                 continue
             every = max(5, int(job.get("every_min") or 60))
@@ -2010,7 +2072,7 @@ class CardService:
                 while t <= stop:
                     if t >= real and start <= t <= end:
                         out.append({"ts": int(t.timestamp()), "kind": kinds[0],
-                                    "label": TEMPLATES[kinds[0]] if len(kinds) == 1 else f"从 {len(kinds)} 张卡片随机推送",
+                                    "label": self.template_labels().get(kinds[0], "模板已删除") if len(kinds) == 1 else f"从 {len(kinds)} 张卡片随机推送",
                                     "source": f"每 {every} 分钟"})
                     t = t + timedelta(minutes=every)
                 d = d + timedelta(days=1)
@@ -2045,7 +2107,7 @@ class CardService:
                     for _job in (self.cfg.get("intervals") or []):
                         if not _job.get("enabled", True):
                             continue
-                        kinds = interval_kinds(_job)
+                        kinds = self.interval_kinds(_job)
                         if not kinds:
                             continue
                         _fixed_minutes = set()
@@ -2100,7 +2162,7 @@ class CardService:
                             continue
                         _fired_this_tick.add((item["time"], due.hour, due.minute))
 
-                        if item["kind"] == "photo" and not self._scan_photos():
+                        if item["kind"] == "photo" and not item.get("asset") and not self._scan_photos():
                             runs[key] = int(now.timestamp())
                             self._save_cfg()
                             _LOGGER.info("跳过照片任务：还没有配置照片文件夹")
@@ -2158,6 +2220,8 @@ class CardService:
         except Exception:
             pass
         self._task = asyncio.create_task(self._loop(), name="card-scheduler")
+        if self._random_task is None or self._random_task.done():
+            self._random_task = asyncio.create_task(self._random_loop(), name="card-random")
         if self._pair_watch_task is None or self._pair_watch_task.done():
             self._pair_watch_task = asyncio.create_task(self._pair_watch_loop(), name="card-pair-watch")
 
@@ -2197,12 +2261,15 @@ class CardService:
             "poem_note": self.cfg.get("poem_note", ""),
             "poem_full": bool(self.cfg.get("poem_full")),
             "poem_ai": {**{"enabled": True, "endpoint": "https://api.deepseek.com/v1",
-                           "api_key": "", "model": "deepseek-chat"}, **(self.cfg.get("poem_ai") or {})},
+                           "api_key_set": bool((self.cfg.get("poem_ai") or {}).get("api_key")), "model": "deepseek-chat"},
+                        **{k:v for k,v in (self.cfg.get("poem_ai") or {}).items() if k != "api_key"}},
             "standby": bool(self.cfg.get("standby")),
             "line_gap": float(self.cfg.get("line_gap", 1.0) or 1.0),
             "auto_fit": bool(self.cfg.get("auto_fit")),
             "tpl_scale": dict(self.cfg.get("tpl_scale") or {}),
             "tpl_line": dict(self.cfg.get("tpl_line") or {}),
+            "tpl_order": list(self.cfg.get("tpl_order") or []),
+            "tpl_hidden": list(self.cfg.get("tpl_hidden") or []),
             "photo_fields": dict(self.cfg.get("photo_fields") or {}),
             "history_keep": int(self.cfg.get("history_keep", 100) or 100),
             "plan_photo": dict(self.cfg.get("plan_photo") or {}),
@@ -2218,7 +2285,9 @@ class CardService:
             "last_tick_text": self._last_tick_text,
             "todos": self.cfg.get("todos") or [],
             "weather": self.cfg.get("weather") or {},
-            "history": self.history[-int(self.cfg.get("history_keep", 100) or 100):],
+            "history": self.history_public(self.history),
+            "saved_cards": self.history_public(self.saved_cards),
+            "library": self.library,
             "history_size": self._history_size(),
             "outbox": self.cfg.get("outbox") or [],
             "auto_pair": bool(self.cfg.get("auto_pair", True)),
@@ -2234,7 +2303,7 @@ class CardService:
                                      and (self.cfg.get("ai") or {}).get("api_key")) else "free"},
             "ai_prompt": self.cfg.get("ai_prompt", ""),
             "ai_last": self._ai_last or {},
-            "templates": TEMPLATES,
+            "templates": self.template_labels(),
             "api_preferences": self.cfg.get("api_preferences") or {},
             "image_tone": image_tone.settings(self.cfg.get("image_tone", {"adaptive": True})),
             "image_tone_applied": getattr(self, "_image_tone_applied", None),
@@ -2450,6 +2519,32 @@ def current() -> CardService:
 
 
 def make_routes():
+
+    async def _random_get(request):
+        return web.json_response({"ok": True, "config": current().random_config()})
+
+    async def _random_set(request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        return web.json_response({"ok": True, "config": current().set_random_config(body)})
+
+    async def _random_now(request):
+        cfg = current().random_config()
+        kind = current()._random_kind(cfg)
+        try:
+            body = await request.json()
+            if isinstance(body, dict) and body.get("kind") in current().template_labels():
+                kind = body["kind"]
+        except Exception:
+            pass
+        if current()._busy:
+            return web.json_response({"ok": False, "error": "正在发送中，请稍等"}, status=409)
+        current()._busy = True
+        asyncio.create_task(current().send(kind))
+        return web.json_response({"ok": True, "kind": kind})
+
     async def _ai_write(request):
         """根据提示词生成卡面文字（写入自定义模板）。"""
         try:
@@ -2469,24 +2564,68 @@ def make_routes():
         lines = [ln.strip(" 　-·") for ln in text.splitlines() if ln.strip()][:5]
         return web.json_response({"ok": True, "lines": lines})
 
-    async def _hist_img(request):
+    async def _library(request):
+        svc = current()
         try:
-            ts = request.query.get("ts", "")
-            kind = request.query.get("kind", "")
-            name = request.query.get("name", "")
-            base = current().base / "history"
-            if name and (base / name).exists():
-                return web.FileResponse(base / name)
-            for h in (getattr(current(), "history", []) or []):
-                if str(h.get("ts")) == str(ts) and h.get("img") and (base / h["img"]).exists():
-                    return web.FileResponse(base / h["img"])
-            # 老记录：历史上是按 <ts>_<kind>.png 存的
-            legacy = base / f"{ts}_{kind}.png"
-            if legacy.exists():
-                return web.FileResponse(legacy)
-        except Exception:
-            pass
-        raise web.HTTPNotFound()
+            ids = svc.save_library(await request.json())
+            _status_cache["at"] = 0
+            return web.json_response({"ok": True, "ids": ids, "card": svc.status()})
+        except (ValueError, KeyError, TypeError) as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=400)
+
+    async def _history_action(request):
+        svc = current()
+        try:
+            body = await request.json()
+            favorite = bool(body.get("favorite"))
+            item = svc.history_item(str(body.get("id")), favorite)
+            action = body.get("action")
+            if action == "replay":
+                path = svc.history_image(item)
+                if svc._busy:
+                    raise ValueError("正在发送中，请稍等")
+                # Copy before returning; history can change while the task waits for BLE.
+                path = svc.asset_path(svc.retain_asset(path))
+                svc._busy = True
+                asyncio.create_task(svc.send(item['kind'], image=path, source=copy.deepcopy(item.get('source')), label=item.get('file')))
+                result = {"started": True}
+            elif action == "favorite":
+                svc.favorite_history(item)
+                result = {}
+            elif action == "remove" and favorite:
+                svc.saved_cards.remove(item)
+                atomic_json(svc.saved_path, svc.saved_cards)
+                result = {}
+            elif action == "edit":
+                result = {"id": svc.edit_history(item)}
+            else:
+                raise ValueError("未知历史操作")
+            _status_cache["at"] = 0
+            return web.json_response({"ok": True, **result})
+        except (ValueError, KeyError, TypeError, OSError) as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=400)
+
+    async def _asset(request):
+        try:
+            path = current().asset_path(request.query.get('name'))
+            return web.FileResponse(path, headers={"Cache-Control": "private, max-age=86400"})
+        except ValueError:
+            raise web.HTTPNotFound()
+
+    async def _hist_img(request):
+        svc = current()
+        try:
+            if request.query.get('id'):
+                item = svc.history_item(request.query['id'], request.query.get('favorite') == '1')
+            else:
+                name = request.query.get('name', '')
+                item = next((h for h in svc.history if (name and h.get('img') == name) or
+                             (str(h.get('ts')) == request.query.get('ts') and h.get('kind') == request.query.get('kind'))), None)
+                if not item:
+                    raise ValueError('记录不存在')
+            return web.FileResponse(svc.history_image(item))
+        except ValueError:
+            raise web.HTTPNotFound()
 
     async def _timeline(request):
         hours = int(request.query.get("hours", "48") or 48)
@@ -2601,6 +2740,108 @@ def make_routes():
         except Exception:
             raise web.HTTPNotFound()
 
+
+    async def _photo_preview(request):
+        from io import BytesIO
+        from PIL import Image
+        try:
+            raw = await request.clone(client_max_size=4 * 1024 * 1024).read()
+            with Image.open(BytesIO(raw)) as image:
+                if image.size != (528, 792):
+                    raise ValueError('卡面必须是 528×792')
+                source = image.convert('RGB')
+            data = await asyncio.to_thread(lambda: LP.png(image_tone.panel_preview(source)))
+            return web.Response(body=data,content_type='image/png',headers={'Cache-Control':'no-store'})
+        except (ValueError, OSError) as e:
+            return web.json_response({'ok':False,'error':str(e)},status=400)
+
+    async def _photo_manual(request):
+        import base64, math
+        from io import BytesIO
+        from PIL import Image
+        svc = current()
+        try:
+            body = await request.clone(client_max_size=32 * 1024 * 1024).json()
+            if body.get('push') and svc._busy:
+                return web.json_response({'ok':False,'error':'正在发送中，请稍等'},status=409)
+            key = body.get('card')
+            old = copy.deepcopy(svc.library.get(key)) if key else None
+            if key and (not old or old.get('type') != 'image'):
+                raise ValueError('图片模板已不存在或类型不匹配')
+            def decode(value, exact=False):
+                raw = base64.b64decode(value.split(',')[-1],validate=True)
+                with Image.open(BytesIO(raw)) as image:
+                    if exact and image.size != (528,792):raise ValueError('卡面必须是 528×792')
+                    if image.width*image.height>40_000_000:raise ValueError('图片分辨率过大')
+                    image.verify()
+                return raw
+            editor = body.get('editor') or {}
+            def number(key,default,low,high):
+                value=float(editor.get(key,default))
+                if not math.isfinite(value):raise ValueError('编辑参数必须是有限数值')
+                return max(low,min(high,value))
+            if editor.get('version') == 2:
+                tone=editor.get('tone') or {}
+                from photo_editor import validate_tone
+                params=dict(version=2,zoom=number('zoom',1,1,3),dx=number('dx',0,-1,1),dy=number('dy',0,-1,1),
+                            fit=bool(editor.get('fit')),tone=validate_tone(tone),legacy=editor.get('legacy'))
+                if params['legacy'] is not None:
+                    legacy=params['legacy']
+                    params['legacy']={k:float(legacy.get(k,v)) for k,v in {'br':0,'ct':1,'sa':1}.items()}
+                    if not all(math.isfinite(v) for v in params['legacy'].values()):raise ValueError('旧调色参数无效')
+            else:
+                params={k:number(k,v,*bounds) for k,v,bounds in [('zoom',1,(1,3)),('dx',0,(-1,1)),('dy',0,(-1,1)),('br',0,(-100,100)),('ct',1,(.5,1.6)),('sa',1,(0,2))]}
+            raw=decode(body.get('image',''),True)
+            if params.get('version')==2:
+                with Image.open(BytesIO(raw)) as image:
+                    raw=await asyncio.to_thread(lambda:LP.png(image_tone.panel_preview(image.convert('RGB'))))
+            folder=svc.data_dir/'manual';folder.mkdir(exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=folder) as temporary:
+                out=Path(temporary)/'card.png';out.write_bytes(raw)
+                image_asset=svc.retain_asset(out)
+                original=body.get('original')
+                original_asset=(old or {}).get('original')
+                if original:
+                    original_raw=decode(original)
+                    with Image.open(BytesIO(original_raw)) as image:
+                        suffix={'JPEG':'.jpg','PNG':'.png','WEBP':'.webp','TIFF':'.tiff','BMP':'.bmp'}.get(image.format,'.img')
+                    original_path=Path(temporary)/('original'+suffix);original_path.write_bytes(original_raw)
+                    original_asset=svc.retain_asset(original_path)
+            source={**(old or {}),'name':str(body.get('name') or (old or {}).get('name') or '照片编辑')[:80],
+                    'type':'image','kind':(old or {}).get('kind','photo'),'original':original_asset or image_asset,
+                    'original_available':bool(body.get('original_available',bool(original or original_asset))),
+                    'image':image_asset,'editor':params,'settings':copy.deepcopy((old or {}).get('settings',{}))}
+            key=svc.save_rendered_card(source,key)
+            source={k:v for k,v in svc.library[key].items() if k!='versions'}
+            out=svc.asset_path(image_asset)
+            if body.get('push'):
+                svc._busy=True
+                asyncio.create_task(svc.send(key,image=out,source=source,label=source['name']))
+            _status_cache['at']=0
+            return web.json_response({'ok':True,'id':key,'path':str(out),'pushed':bool(body.get('push')),'card':svc.status()})
+        except (ValueError,TypeError,AttributeError,OSError,Image.DecompressionBombError) as e:
+            return web.json_response({'ok':False,'error':'图片无效：'+str(e)},status=400)
+
+    async def _scene_edit(request):
+        svc=current()
+        try:
+            body=await request.json();kind=body.get('kind')
+            if kind not in ('photo','bing','ai','online_music','online_movie','online_series','online_manga','online_acg'):
+                raise ValueError('此模板没有图片编辑源')
+            def snapshot():
+                with _RENDER_LOCK:
+                    image,label=svc.build_card(kind,consume=False)
+                    source=svc.capture_source(kind)
+                    if source.get('type') not in ('image','online'):raise ValueError('请先生成可编辑的图片')
+                    source['image']=svc.retain_asset(image)
+                    source['name']=label+' · 编辑副本'
+                    return svc.save_rendered_card(source)
+            key=await asyncio.to_thread(snapshot)
+            _status_cache['at']=0
+            return web.json_response({'ok':True,'id':key,'card':svc.status()})
+        except (ValueError,RuntimeError,OSError,TypeError) as e:
+            return web.json_response({'ok':False,'error':str(e)},status=400)
+
     async def _fav_push(request):
         try:
             body = await request.json()
@@ -2610,9 +2851,10 @@ def make_routes():
         path = (body or {}).get("path")
         if not path or not Path(path).exists():
             return web.json_response({"ok": False, "error": "照片不存在"}, status=400)
+        if svc._busy:
+            return web.json_response({"ok": False, "error": "正在发送中，请稍等"}, status=409)
         svc._photo_pin = path
-        svc.cfg["photo_mode"] = "fav"
-        svc._save_cfg()
+        svc._busy = True
         asyncio.create_task(svc.send("photo"))
         return web.json_response({"ok": True, "started": True})
 
@@ -2637,13 +2879,31 @@ def make_routes():
         svc._save_cfg()
         return web.json_response({"ok": True, "fav": fav, "is_fav": path in fav})
 
+    _status_cache = {"at": 0.0, "body": None}
+
     async def _status(request):
-        return web.json_response({"ok": True, "card": current().status()})
+        # 这个接口被前端频繁轮询；status() 里要读历史/统计，偶尔会卡几百毫秒到几秒。
+        # 3 秒内复用同一份结果，页面切换就不会“一顿一顿”的。
+        now = time.time()
+        fresh = request.query.get("fresh") in ("1", "true", "yes")
+        if not fresh and _status_cache["body"] and now - _status_cache["at"] < 3:
+            return web.Response(body=_status_cache["body"], content_type="application/json")
+        _t0 = time.time()
+        _card = current().status()
+        _LOGGER.info("status() 耗时 %.2fs", time.time() - _t0)
+        body = json.dumps({"ok": True, "card": _card}, ensure_ascii=False).encode()
+        _status_cache["at"] = now
+        _status_cache["body"] = body
+        return web.Response(body=body, content_type="application/json")
 
     async def _config(request):
         body = await request.json()
-        cfg = current().save_cfg(body or {})
-        return web.json_response({"ok": True, "card": current().status(), "config": cfg})
+        try:
+            current().save_cfg(body or {})
+        except (ValueError, TypeError) as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=400)
+        _status_cache["at"] = 0
+        return web.json_response({"ok": True, "card": current().status()})
 
     async def _resolve_city(request):
         """城市名 → 经纬度（在线 geocoding，失败退离线城市库）。"""
@@ -2668,6 +2928,68 @@ def make_routes():
         return web.json_response({**res, "card": svc.status()},
                                  status=200 if res.get("ok") else 404)
 
+
+    async def _layout_history(request):
+        svc = current()
+        return web.json_response({"ok": True, "items": svc.layout_history(),
+                                  "active": svc.layout_state.get("active")})
+
+    async def _layout_rollback(request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        try:
+            return web.json_response(current().rollback_layout(int((body or {}).get("index", 0))))
+        except (ValueError, TypeError) as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=400)
+
+    async def _layout_check_update(request):
+        """检查 GitHub 上 layouts/ 目录最近一次提交（在线更新检测）。"""
+        import urllib.request
+        url = ("https://api.github.com/repos/shidaifufen/todoocard-eink/commits"
+               "?path=layouts&per_page=1")
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "todoocard", "Accept": "application/vnd.github+json"})
+            with urllib.request.urlopen(req, timeout=5) as r:
+                rows = json.loads(r.read().decode())
+            if not rows:
+                return web.json_response({"ok": True, "latest": None})
+            c = rows[0]
+            return web.json_response({"ok": True, "latest": {
+                "sha": (c.get("sha") or "")[:8],
+                "date": (c.get("commit", {}).get("author", {}) or {}).get("date", ""),
+                "message": ((c.get("commit", {}).get("message") or "").splitlines() or [""])[0],
+                "url": c.get("html_url", ""),
+            }})
+        except Exception as e:
+            # GitHub API 有匿名限流，退回 Atom feed（不计入 API 配额）
+            try:
+                import re as _re
+                feed = urllib.request.Request(
+                    "https://github.com/shidaifufen/todoocard-eink/commits/main/layouts.atom",
+                    headers={"User-Agent": "todoocard"})
+                with urllib.request.urlopen(feed, timeout=5) as r:
+                    xml = r.read().decode("utf-8", "replace")
+                title = _re.search(r"<title>\s*(.*?)\s*</title>", xml.split("<entry>", 1)[-1], _re.S)
+                updated = _re.search(r"<updated>\s*(.*?)\s*</updated>", xml.split("<entry>", 1)[-1], _re.S)
+                link = _re.search(r'<link[^>]*href="([^"]+)"', xml.split("<entry>", 1)[-1])
+                if title:
+                    return web.json_response({"ok": True, "latest": {
+                        "sha": "", "date": (updated.group(1) if updated else ""),
+                        "message": title.group(1).strip(),
+                        "url": (link.group(1) if link else "https://github.com/shidaifufen/todoocard-eink/tree/main/layouts"),
+                        "source": "atom",
+                    }})
+            except Exception:
+                pass
+            return web.json_response({"ok": False, "error": f"检查失败: {e}"})
+
+    async def _layout_catalog(request):
+        import cloud_layouts
+        value = await asyncio.to_thread(cloud_layouts.catalog, request.query.get('fresh') == '1')
+        return web.json_response(value)
+
     async def _layouts(request):
         svc = current()
         if request.method == "GET":
@@ -2688,11 +3010,22 @@ def make_routes():
             pack = LP.parse(raw)
             if action == "preview":
                 kind = request.query.get("kind")
-                image = await asyncio.to_thread(svc.render_layout, kind, pack["templates"][kind])
+                selected = svc
+                if key := request.query.get('card'):
+                    item = svc.library[key]
+                    selected = copy.copy(svc)
+                    selected.cfg = copy.deepcopy(svc.cfg)
+                    selected.cfg.update(copy.deepcopy(item.get('settings') or {}))
+                    selected.cfg['tpl_scale'] = {kind: (svc.cfg.get('tpl_scale') or {}).get(key, 1)}
+                    selected.cfg['tpl_line'] = {kind: (svc.cfg.get('tpl_line') or {}).get(key, 1)}
+                    for name,value in (item.get('data') or {}).items():
+                        if name in ('daily_quote','daily_poem','weather_data'):
+                            setattr(selected,name,lambda *a,_v=value,**kw:_v)
+                image = await asyncio.to_thread(selected.render_layout, kind, pack["templates"][kind])
                 return web.Response(body=LP.png(image), content_type="image/png",
                                     headers={"Cache-Control": "no-store"})
             if action == "apply":
-                return web.json_response(svc.update_layouts(action, pack))
+                return web.json_response(svc.update_layouts(action, pack, request.query.get("origin", "")))
             raise ValueError("未知版式操作")
         except (ValueError, KeyError, TypeError, OSError, asyncio.IncompleteReadError) as err:
             return web.json_response({"error": str(err)}, status=400)
@@ -2701,9 +3034,24 @@ def make_routes():
         from io import BytesIO
         from PIL import Image
 
-        if request.content_type != "image/png" or request.headers.get("Sec-Fetch-Site") == "cross-site":
+        editor = None
+        key = request.query.get('card')
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            raise web.HTTPForbidden()
+        if request.content_type == 'application/json':
+            import base64
+            body = await request.clone(client_max_size=24 * 1024 * 1024).json()
+            try:
+                data = base64.b64decode(body['image'].split(',')[-1], validate=True)
+                editor = body.get('editor')
+                if not isinstance(editor, dict) or editor.get('version') != 1:
+                    raise ValueError('在线编辑源无效')
+            except (ValueError, KeyError, TypeError):
+                return web.json_response({"ok": False, "error": "在线编辑源无效"}, status=400)
+        elif request.content_type == 'image/png':
+            data = await request.clone(client_max_size=3 * 1024 * 1024).read()
+        else:
             raise web.HTTPUnsupportedMediaType()
-        data = await request.clone(client_max_size=3 * 1024 * 1024).read()
         try:
             with Image.open(BytesIO(data), formats=["PNG"]) as image:
                 if image.size != (CARD_W, CARD_H):
@@ -2721,15 +3069,30 @@ def make_routes():
             return web.json_response({"ok": False, "error": "卡面必须是 528×792 PNG"}, status=400)
         data = LP.png(await asyncio.to_thread(image_tone.panel_preview, source) if area is None else
                       await asyncio.to_thread(image_tone.finish_scene, source, bounds))
-        target = current().cards_dir / "online.png"
-        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as output:
-            temporary = Path(output.name)
-            try:
-                output.write(data)
-                output.close()
-                os.replace(temporary, target)
-            finally:
-                temporary.unlink(missing_ok=True)
+        svc = current()
+        with _RENDER_LOCK:
+            if key and (key not in svc.library or svc.library[key].get('type') != 'online'):
+                return web.json_response({"ok": False, "error": "在线模板已不存在"}, status=400)
+            if editor:
+                try:
+                    editor=svc.retain_online_editor(editor)
+                except (ValueError,TypeError,OSError):
+                    return web.json_response({'ok':False,'error':'原素材无效'},status=400)
+            target = svc.cards_dir / ('online.png' if not key else key.replace(':', '_') + '.png')
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as output:
+                temporary = Path(output.name)
+                try:
+                    output.write(data)
+                    output.close()
+                    os.replace(temporary, target)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            if key:
+                with svc._library_lock:
+                    svc.save_rendered_card({**svc.library[key], 'image':svc.retain_asset(target),'editor':editor},key)
+            else:
+                atomic_json(svc.data_dir / 'online_source.json', editor)
+        _status_cache['at'] = 0
         return web.Response(body=data, content_type="image/png", headers={"Cache-Control": "no-store"})
 
     async def _preview(request):
@@ -2749,11 +3112,17 @@ def make_routes():
                 p = current().render_placeholder("暂时没有可用的图片")
                 return web.FileResponse(p, headers={"Cache-Control": "no-store"})
             return web.Response(body=data, content_type="image/png", headers={"Cache-Control": "no-store"})
-        p = await current().preview(kind, fresh=fresh)
-        if p.suffix.lower() == ".png":
-            return web.FileResponse(p, headers={"Cache-Control": "no-store"})
-        # 照片原图交给浏览器，前端只做预览
-        return web.FileResponse(p, headers={"Cache-Control": "no-store"})
+        if kind not in current().template_labels():
+            return web.json_response({"ok": False, "error": "模板已不存在，请检查计划或刷新页面"}, status=404)
+        def render_bytes():
+            with _RENDER_LOCK:
+                p, _ = current().build_card(kind, consume=False, fresh=fresh)
+                return Path(p).read_bytes()
+        try:
+            data = await asyncio.to_thread(render_bytes)
+        except (ValueError, RuntimeError, OSError) as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=400)
+        return web.Response(body=data, content_type='image/png', headers={"Cache-Control": "no-store"})
 
     async def _send(request):
         try:
@@ -2761,12 +3130,13 @@ def make_routes():
         except Exception:
             body = {}
         kind = (body or {}).get("kind", "summary")
-        if kind not in TEMPLATES:
+        if kind not in current().template_labels():
             return web.json_response({"ok": False, "error": f"未知模板: {kind}"}, status=400)
         svc = current()
         if svc._busy:
             return web.json_response({"ok": False, "error": "正在发送中，稍等"}, status=409)
         # 不 await：传输本身 1~3 分钟，超过 request_timeout 的 30s；前端轮询 /api/card
+        svc._busy = True
         asyncio.create_task(svc.send(kind))
         return web.json_response({"ok": True, "started": True, "kind": kind})
 
@@ -2795,7 +3165,7 @@ def make_routes():
             return web.json_response({"ok": False, "error": str(e)}, status=500)
 
     async def _templates(request):
-        return web.json_response({"ok": True, "templates": TEMPLATES})
+        return web.json_response({"ok": True, "templates": current().template_labels()})
 
     async def _quote(request):
         return web.json_response({"ok": True, "quote": current().daily_quote()})
@@ -2914,6 +3284,9 @@ def make_routes():
 
     return [
         ("GET", "/api/card", _status),
+        ("POST", "/api/card/library", _library),
+        ("POST", "/api/card/history/action", _history_action),
+        ("GET", "/api/card/asset", _asset),
         ("POST", "/api/card/ai/write", _ai_write),
         ("GET", "/api/card/timeline", _timeline),
         ("GET", "/api/card/history/img", _hist_img),
@@ -2934,9 +3307,19 @@ def make_routes():
         ("POST", "/api/card/weather/resolve", _resolve_city),
         ("GET", "/api/card/preview", _preview),
         ("POST", "/api/card/online", _save_online),
+        ("GET", "/api/card/layout/history", _layout_history),
+        ("POST", "/api/card/layout/rollback", _layout_rollback),
+        ("GET", "/api/card/layout/check-update", _layout_check_update),
+        ("GET", "/api/card/layout/catalog", _layout_catalog),
         ("GET", "/api/card/layouts", _layouts),
         ("POST", "/api/card/layouts", _layouts),
         ("POST", "/api/card/send", _send),
+        ("POST", "/api/card/photo/manual", _photo_manual),
+        ("POST", "/api/card/photo/preview", _photo_preview),
+        ("POST", "/api/card/scene/edit", _scene_edit),
+        ("GET", "/api/card/random", _random_get),
+        ("POST", "/api/card/random", _random_set),
+        ("POST", "/api/card/random/now", _random_now),
         ("POST", "/api/card/scan", _scan),
         ("POST", "/api/card/pick-folder", _pick_folder),
         ("POST", "/api/card/schedule/restore", _restore_schedule),

@@ -3,23 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>土豆片 · 卡片控制台</title>
+<title>土豆片 1.0.39 · 卡片控制台</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
 <link rel="stylesheet" href="./online/controls.css">
 <style>
-  :root{--bg:#0d0e11;--panel:#15161a;--panel2:#1c1e24;--line:#2a2d35;--text:#e9eaee;--sub:#9a9daa;--dim:#6d7180;
+  :root{color-scheme:dark;--bg2:#111318;--bg:#0d0e11;--panel:#15161a;--panel2:#1c1e24;--line:#2a2d35;--text:#e9eaee;--sub:#9a9daa;--dim:#6d7180;
         --accent:#4f8cff;--ok:#38c98a;--danger:#ff5c5c;--warm:#ffb020}
-  @media (prefers-color-scheme: light){:root{--bg:#f5f6f9;--panel:#fff;--panel2:#f7f8fb;--line:#e4e6ee;
-        --text:#1a1c22;--sub:#5b6070;--dim:#8b90a0}}
+  @media (prefers-color-scheme: light){:root{color-scheme:light;--bg2:#eef1f7;--bg:#f5f6f9;--panel:#fff;--panel2:#f7f8fb;--line:#e4e6ee;
+        --text:#1a1c22;--sub:#5b6070;--dim:#697084;--ok:#16734d;--danger:#b52828;--accent:#2563d8}}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);
        font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif}
   .online-controls{--scene-ink:var(--text);--scene-panel:var(--panel2)}
   .app{max-width:1560px;margin:0 auto;padding:18px 22px 60px;display:grid;
        grid-template-columns:250px minmax(0,1fr);gap:18px;align-items:start}
-  @media (max-width:980px){.app{grid-template-columns:1fr;padding:12px}}
-  .rail{position:sticky;top:16px;display:flex;flex-direction:column;gap:12px}
-  @media (max-width:980px){.rail{position:static}}
+  @media (max-width:840px){.app{grid-template-columns:minmax(0,1fr);padding:12px}}
+  .rail{min-width:0;position:sticky;top:16px;max-height:calc(100dvh - 32px);overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;display:flex;flex-direction:column;gap:12px;padding-right:4px}
+  @media (max-width:840px){.rail{position:static}}
   .brand{display:flex;align-items:center;gap:10px;padding:4px 6px 10px}
   .brand h1{font-size:17px;margin:0;font-weight:650}
   .brand .dot{width:9px;height:9px;border-radius:50%;background:var(--ok)}
@@ -30,7 +30,8 @@
        color:var(--sub);padding:8px 10px;border-radius:9px;font:inherit;cursor:pointer;font-size:13.5px}
   .nav button:hover{background:var(--panel2);color:var(--text)}
   .nav button.on{background:rgba(79,140,255,.14);color:var(--text);font-weight:600}
-  .nav .ico{width:18px;text-align:center;font-size:13px;opacity:.9}
+  .nav .ico{width:18px;flex:none;text-align:center;font-size:13px;opacity:.9}
+  .nav-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .main{display:flex;flex-direction:column;gap:16px;min-width:0}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
   .card h3{margin:0 0 12px;font-size:14px;font-weight:650;display:flex;align-items:center;gap:8px}
@@ -63,7 +64,7 @@
   button:disabled{opacity:.55;cursor:default}
   .btnrow{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}
   label.f{display:block;font-size:12.5px;color:var(--sub);margin:10px 0 5px}
-  input[type=text],input[type=password],input[type=time],textarea,select{font:inherit;width:100%;
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=hidden]),textarea,select{font:inherit;width:100%;
        background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
   textarea{min-height:88px;resize:vertical}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -101,7 +102,7 @@
   .toast.show{opacity:1}
   .modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;z-index:40;padding:20px}
   .modal.show{display:flex}
-  .modal .box{background:var(--panel);border:1px solid var(--line);border-radius:18px;max-width:720px;width:100%;padding:20px}
+  .modal .box{max-height:calc(100dvh - 40px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px;max-width:720px;width:100%;padding:20px}
   .steps{display:flex;gap:10px;margin:14px 0}
   .step{flex:1;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)}
   .step b{display:block;font-size:11px;color:var(--dim)}
@@ -111,7 +112,86 @@
   .hide{display:none !important}
 
 @media(prefers-reduced-motion:no-preference){button{transition:transform 130ms ease,background-color 160ms ease}button:active{transform:scale(.97)}details[open]>:not(summary){animation:card-reveal 180ms ease-out}@keyframes card-reveal{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}}
+.photo-field-settings{margin-top:18px;padding:16px;border:1px solid var(--line);border-radius:12px}.photo-field-options{display:flex;flex-wrap:wrap;gap:8px 18px;margin:10px 0}.checkline{display:inline-flex;align-items:center;gap:7px;font-size:13px}.photo-field-settings output{float:right;color:var(--sub)}
+
+.photo-workbench{display:grid;grid-template-columns:minmax(340px,1fr) minmax(300px,1fr);gap:24px;margin-top:16px;align-items:start}
+.photo-previews{display:grid;grid-template-columns:1fr 1fr;gap:14px;position:sticky;top:20px}
+.photo-previews figure{margin:0;min-width:0}.photo-previews figcaption{font-size:12px;color:var(--dim);margin:0 0 10px}
+.photo-previews a{display:flex;width:100%;aspect-ratio:2/3;background:var(--bg);border:1px solid var(--line);border-radius:10px;align-items:center;justify-content:center;overflow:hidden}
+#peOriginal{width:100%;height:100%;object-fit:contain;display:block}#peOriginal:not([src]){visibility:hidden}
+#peCanvas{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;cursor:grab;touch-action:none}
+.photo-preview-toggle{display:flex;align-items:center;gap:8px;font-size:13px;margin:12px 0}.photo-preview-toggle input{width:auto}
+.photo-tools details{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}.photo-tools summary{cursor:pointer;font-weight:600;margin-bottom:12px}
+.photo-tools input[type=range]{width:100%}.photo-file{display:flex;align-items:center;gap:10px;font-size:13px}.photo-file input{max-width:240px}
+.tone-reset{float:right;padding:1px 7px;font-size:11px;color:var(--dim)}.tone-presets button[aria-pressed=true]{border-color:var(--accent,#4f85ff);background:#4f85ff26}
+@media(max-width:1050px){.photo-workbench{grid-template-columns:1fr}.photo-previews{position:static;max-width:580px;margin:auto;width:100%}}
 </style>
+
+<style>
+input,textarea,select,button{min-width:0}
+input[type=checkbox],input[type=radio],input[type=range]{accent-color:var(--accent)}
+input[type=checkbox],input[type=radio]{width:17px;height:17px;vertical-align:middle;flex:none;cursor:pointer}
+input[type=range]{appearance:none;-webkit-appearance:none;height:24px;background:transparent;cursor:pointer;margin-left:0;margin-right:0}
+input[type=range]::-webkit-slider-runnable-track{height:5px;background:var(--line);border-radius:5px}
+input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:15px;height:15px;border-radius:50%;background:var(--accent);border:2px solid var(--panel);box-shadow:0 0 0 1px var(--accent);margin-top:-5px}
+input[type=range]::-moz-range-track{height:5px;background:var(--line);border-radius:5px}
+input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--accent);border:2px solid var(--panel)}
+input:focus-visible,textarea:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+input::placeholder,textarea::placeholder{color:var(--dim);opacity:1}
+input[type=file]::file-selector-button{font:inherit;border:0;border-radius:6px;padding:5px 10px;background:var(--panel);color:var(--text);margin-right:10px;cursor:pointer}
+select{cursor:pointer;min-height:42px}
+button{min-height:38px;white-space:nowrap}
+button.primary:hover{filter:brightness(1.08)}
+button.danger{color:var(--danger)}
+.hint{color:var(--sub)}
+label.f>input,label.f>textarea,label.f>select{display:block;margin-top:6px;color:var(--text)}
+.row{flex-wrap:wrap}.row>span:first-child{min-width:0}
+.group{flex-shrink:0;min-width:0;max-width:100%}
+.main>.card>h3{font-size:17px;margin-bottom:16px}
+.preview-box .preview{max-height:calc(100dvh - 205px);width:auto;max-width:100%;object-fit:contain;border-radius:8px;box-shadow:0 5px 22px #0002}
+#editor details,#onlineEditor details{border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:16px 0}
+summary{cursor:pointer;font-weight:600;color:var(--text);padding:4px 0}
+details[open]>summary{margin-bottom:12px}
+.tpl-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
+#tplManageList{display:grid;grid-template-columns:1fr;gap:8px}
+.tplm-row{display:grid;grid-template-columns:18px 24px minmax(100px,1fr) auto auto;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)}
+.tplm-row.dragging{opacity:.45;border-color:var(--accent)}
+.tplm-grip{color:var(--dim);cursor:grab;user-select:none;font-size:20px}
+.tplm-idx{color:var(--dim);font-variant-numeric:tabular-nums;font-size:12px}
+.tplm-name{min-width:0;font-size:14px;overflow-wrap:anywhere}
+.tplm-name small{display:block;font-size:11px;color:var(--sub);margin-top:2px;font-weight:400}
+.tplm-actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tplm-actions button{padding:4px 10px;min-height:32px;font-size:12px;background:var(--panel)}
+.tplm-actions .move-btn{padding:4px;width:32px}
+.tplm-show{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--sub);white-space:nowrap;padding-left:8px;border-left:1px solid var(--line)}
+.history-filters{display:grid;grid-template-columns:minmax(180px,2fr) minmax(110px,1fr) minmax(130px,1fr);gap:12px;margin:16px 0}
+.history-filters label{font-size:12px;color:var(--sub);display:grid;gap:6px}
+.history-filters .date-filter{grid-column:1 / 2}.history-filters button{align-self:end;justify-self:start}
+#histCount{margin:14px 0}
+.hist{display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;padding:16px 0;border-bottom:1px solid var(--line);align-items:start}
+.hist-thumb{width:52px;height:78px;object-fit:cover;border:1px solid var(--line);border-radius:6px;background:var(--panel2);cursor:zoom-in}
+.hist-placeholder{display:grid;place-items:center;cursor:default;color:var(--dim);font-size:22px}
+.hist-body{min-width:0}.hist-title{font-size:14px;font-weight:600;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hist-status{font-size:11px;font-weight:500;border-radius:5px;padding:1px 7px;background:var(--panel2)}
+.hist-time{font-size:12px;color:var(--sub);margin:4px 0;font-variant-numeric:tabular-nums}
+.hist-detail{font-size:12px;color:var(--sub);overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.7}
+.hist-actions{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 0}
+.hist-actions button{padding:4px 10px;font-size:12px;min-height:30px;border-radius:7px;background:transparent}
+.block-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;margin:8px 0;padding:12px;background:var(--panel2);border:1px solid var(--line);border-radius:12px}
+.block-num{font-size:12px;color:var(--dim)}.block-content{min-width:0}.block-type{display:block;font-size:12px;color:var(--sub);margin-bottom:5px}
+.block-actions{display:flex;gap:4px}.block-actions button{width:30px;min-height:32px;padding:3px;border-radius:7px}
+#layoutSettings>details>label,[data-layout-options] label,[data-layout-preview]>label{display:block;font-size:12px;color:var(--sub);margin:14px 0}
+#layoutSettings label input:not([type=checkbox]),#layoutSettings label select{display:block;margin-top:6px}
+#layoutSettings .row{justify-content:flex-start;flex-wrap:wrap;border-bottom:0}
+[data-layout-selected]{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+[data-layout-selected]>label{display:flex;align-items:center;gap:7px;background:var(--panel2);padding:8px 12px;border:1px solid var(--line);border-radius:9px}
+#localFields{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}#localFields label:has(textarea){grid-column:1 / -1}
+#localVersions:not(:empty){margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:1100px){.tplm-row{gap:8px}.tplm-actions{max-width:230px}}
+@media(max-width:840px){.rail{max-height:none;overflow:visible;padding:0}.rail .nav{flex-direction:row;overflow-x:auto;padding-bottom:3px}.rail .nav button,.rail .nav a{width:auto;flex-shrink:0}.rail .group{padding:6px}.rail .group h2{margin:3px 10px 6px}.rail .group:has(#scaleRange)>div{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px}.rail .group:has(#scaleRange) .row{grid-column:1 / -1;margin-top:0!important}.rail .group:has(#scaleRange) input[type=range]{grid-row:2}.rail .group:has(#scaleRange) input#gapRange{grid-column:2}.rail .group:has(#scaleRange)>div>div{margin-top:0!important}.brand{padding-bottom:0}.preview-box .preview{max-height:570px}.card{padding:16px}}
+@media(max-width:600px){.history-filters{grid-template-columns:1fr 1fr}.history-filters .search-filter{grid-column:1 / -1}.history-filters .date-filter{grid-column:auto}.tplm-row{grid-template-columns:16px 20px minmax(0,1fr) auto}.tplm-actions{grid-row:2;grid-column:3 / -1;max-width:none}.tplm-show{grid-column:4;grid-row:1}.block-row{grid-template-columns:20px minmax(0,1fr)}.block-actions{grid-column:2}.sched{grid-template-columns:90px minmax(0,1fr) auto}.sched button:last-child{grid-column:3}.sendpanel{width:calc(100vw - 24px);right:12px;bottom:12px}.hist{gap:10px}#localFields{grid-template-columns:1fr}.app{padding-bottom:28px}}
+</style>
+
 </head>
 <body>
 <div class="app">
@@ -131,14 +211,17 @@
         <button data-panel="device"><span class="ico">◈</span>设备与配对</button>
         <button data-panel="schedule"><span class="ico">◷</span>每日计划</button>
         <button data-panel="photos"><span class="ico">▣</span>照片与壁纸</button>
+        <button data-panel="photoedit"><span class="ico">◨</span>照片编辑</button>
         <button data-panel="ai"><span class="ico">✦</span>AI 生图</button>
         <button data-panel="history"><span class="ico">≡</span>发送历史</button>
+        <button data-panel="tplmanage"><span class="ico">☰</span>模板管理</button>
+        <button data-panel="layoutpack"><span class="ico">▤</span>版式包</button>
+        <button data-panel="random"><span class="ico">🎲</span>随机刷新</button>
         <button data-panel="fav"><span class="ico">☆</span>我的收藏</button>
       </nav>
     </div>
     <div class="group">
       <h2>显示</h2>
-      <div id="layoutSettings" style="padding:8px 10px;margin-bottom:10px"></div>
       <div style="padding:2px 10px 8px">
         <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub)">
           <span>字号</span><span id="scaleVal">110%</span>
@@ -167,6 +250,7 @@
   <main class="main">
     <div class="topline">
       <span class="pill" id="lastPill">还没有发送记录</span>
+      <button id="topRandomBtn" class="primary" onclick="randomNow()" style="margin-left:10px;">🎲 随机推一张</button>
       <span class="quote-line" id="quoteLine" style="margin-left:auto"></span>
     </div>
 
@@ -191,7 +275,7 @@
             <div id="onlinePicker"></div>
             <div id="onlineSaveStatus" class="hint" role="status"></div>
           </div>
-          <details id="imageTone" class="online-controls" hidden></details>
+          <details id="imageTone" class="online-controls" open hidden></details>
         </div>
       </div>
     </section>
@@ -299,6 +383,31 @@
       <img id="bingPrev" style="display:none;max-width:100%;margin-top:10px;border-radius:12px" alt="Bing">
     </section>
 
+
+    <section class="card hide" id="panel-photoedit">
+      <h3>照片编辑</h3>
+      <p class="hint" id="peSourceHint">从完整原图裁切、调色；预览和保存共用同一条处理流程。</p>
+      <div class="btnrow"><label class="photo-file">选择新照片<input type="file" id="peFile" accept="image/*"></label><label class="f" style="flex:1">模板名称<input id="peName" value="照片编辑" maxlength="80"></label></div>
+      <div class="photo-workbench">
+        <div class="photo-previews">
+          <figure><figcaption id="peOriginalLabel">完整原图 · 未调色</figcaption><a id="peOriginalLink" target="_blank" rel="noopener"><img id="peOriginal" alt="完整原图，保留裁切以外的内容"></a><span class="hint" id="peOriginalSize"></span></figure>
+          <figure><figcaption>卡面预览 · 528 × 792</figcaption><canvas id="peCanvas" width="528" height="792" aria-label="裁切与调色后的卡面"></canvas><label class="photo-preview-toggle"><input id="peSixColor" type="checkbox" checked> 六色实显预览</label><span class="hint" id="pePreviewStatus" role="status"></span></figure>
+        </div>
+        <div class="photo-tools">
+          <details open><summary>裁切与构图</summary>
+            <label class="photo-preview-toggle"><input id="peFit" type="checkbox"> 完整放入（留白）</label>
+            <label class="f" for="peZoom">缩放 <output id="peZoomV">1.00</output></label><input id="peZoom" aria-label="缩放" type="range" min="1" max="3" step="0.01" value="1">
+            <label class="f" for="peDx">水平 <output id="peDxV">0.00</output></label><input id="peDx" aria-label="水平" type="range" min="-1" max="1" step="0.01" value="0">
+            <label class="f" for="peDy">垂直 <output id="peDyV">0.00</output></label><input id="peDy" aria-label="垂直" type="range" min="-1" max="1" step="0.01" value="0">
+            <button onclick="peResetCrop()">恢复构图</button>
+          </details>
+          <details id="peTone" class="online-controls" open></details>
+          <div class="btnrow"><button id="peSaveBtn" class="primary" onclick="peSave(false)" disabled>保存为独立模板</button><button id="pePushBtn" onclick="pePush()" disabled>保存并推送</button><button onclick="peReset()">恢复全部</button></div>
+          <p class="hint" id="peStatus" role="status"></p>
+        </div>
+      </div>
+      <p class="hint">左侧始终显示完整素材；拖动卡面平移，滚轮缩放。保存保留原图和参数，历史发送画面另存快照。</p>
+    </section>
     <section class="card hide" id="panel-ai">
       <h3>AI 生图</h3>
       <div class="grid2">
@@ -340,10 +449,71 @@
       <img id="aiPrev" style="display:none;max-width:100%;margin-top:10px;border-radius:12px" alt="AI">
     </section>
 
+    <section class="card hide" id="panel-random">
+      <h3>随机刷新</h3>
+      <div class="hint">配置项与安卓端一致：间隔、时段、工作日/周末、模板范围。顶栏的「🎲 随机推一张」可随时手动触发。</div>
+      <div id="randomCfg" style="padding-top:6px;">
+        <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center;">
+          <label style="display:flex;align-items:center;gap:6px;">
+            <input type="checkbox" id="rndEnabled"> 启用自动随机
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;">
+            每 <input id="rndEvery" type="number" min="5" max="1440" style="width:72px;padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);color:inherit"> 分钟
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;">
+            <input id="rndStart" type="time" value="09:00" style="padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);color:inherit">
+            ~
+            <input id="rndEnd" type="time" value="22:00" style="padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);color:inherit">
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;">
+            <select id="rndDays" style="padding:4px 6px;border-radius:6px;border:1px solid var(--line);background:var(--bg2);color:inherit">
+              <option value="all">每天</option>
+              <option value="workday">工作日</option>
+              <option value="weekend">周末</option>
+            </select>
+          </label>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--dim,#888);">参与随机的模板（不选=除照片轮播外全部）</div>
+        <div id="rndKinds" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;font-size:13px;"></div>
+        <div style="margin-top:12px;display:flex;gap:8px;">
+          <button onclick="saveRandom()">保存随机设置</button>
+          <span id="rndStatus" style="font-size:12px;color:var(--dim,#888);align-self:center;"></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="card hide" id="panel-tplmanage">
+      <h3>模板管理</h3>
+      <div class="hint">调整左侧卡片模板的顺序与显隐；顺序会保存在本机配置里，保存后立即生效。</div>
+      <div class="tpl-toolbar"><button onclick="newLocalCard()">＋ 新增自定义模板</button><button onclick="switchPanel('layoutpack')">＋ 从版式包添加</button></div>
+      <div id="tplManageList" style="margin-top:12px;"></div>
+      <div class="btnrow" style="margin-top:14px">
+        <button class="primary" onclick="saveTplManage()">保存模板设置</button>
+        <button onclick="resetTplManage()">恢复默认顺序</button>
+        <button onclick="tplAddHidden()">显示全部隐藏模板</button>
+      </div>
+      <div class="hint" id="tplManageStatus"></div>
+    </section>
+
+    <section class="card hide" id="panel-layoutpack">
+      <h3>看板版式包</h3>
+      <div class="hint">从 GitHub 或本地 JSON 预览版式，可将所选模板添加为独立条目。替换内置版式只影响包内对应模板。</div>
+      <div id="layoutSettings" style="padding:10px 0"></div>
+      <div class="card" style="margin-top:6px;padding:14px;border:1px solid var(--line);border-radius:12px">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <b>版式包更新</b>
+          <button onclick="checkLayoutUpdate()">获取云端最新版并预览</button>
+          <span id="layoutUpdateMsg" class="hint" style="margin:0"></span>
+        </div>
+        <div style="margin-top:12px"><b>回退历史</b>（最近 30 次应用/回退）</div>
+        <div id="layoutHistory" style="margin-top:8px;font-size:13px;color:var(--sub)"></div>
+      </div>
+    </section>
+
     <section class="card hide" id="panel-fav">
       <h3>我的收藏</h3>
       <div class="hint" style="margin-bottom:10px">
-        收藏的照片可以一键推送；「轮播方式」选「只推收藏」时，计划任务只在收藏里轮播。
+        历史卡片独立收藏，清理发送历史后仍可重推和编辑。照片收藏可用于「只推收藏」轮播。
       </div>
       <div id="favGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px"></div>
     </section>
@@ -353,12 +523,18 @@
       <div class="row" style="margin-bottom:10px">
         <span>保留条数</span>
         <span style="display:flex;gap:8px;align-items:center">
-          <input id="histKeep" type="number" min="10" step="10" style="width:90px">
+          <input id="histKeep" type="number" min="10" max="2000" step="10" style="width:90px">
           <span class="hint" id="histSize">—</span>
           <button onclick="saveHistKeep()">保存</button>
         </span>
       </div>
-      <div id="history"></div>
+      <div class="history-filters">
+        <label class="search-filter">搜索记录<input id="histSearch" type="search" placeholder="名称、文件或错误信息" aria-label="搜索历史" oninput="renderHistory(STATE.history||[])"></label>
+        <label>发送结果<select id="histResult" aria-label="发送结果" onchange="renderHistory(STATE.history||[])"><option value="all">全部结果</option><option value="ok">成功</option><option value="fail">失败</option></select></label>
+        <label>卡片模板<select id="histKind" aria-label="历史模板" onchange="renderHistory(STATE.history||[])"><option value="">全部模板</option></select></label>
+        <label class="date-filter">发送日期<input id="histDate" type="date" aria-label="发送日期" onchange="renderHistory(STATE.history||[])"></label>
+        <button onclick="clearHistoryFilters()">清除筛选</button>
+      </div><div id="histCount" class="hint"></div><div id="history"></div>
     </section>
   </main>
 </div>
@@ -411,27 +587,18 @@
     <div style="display:flex;gap:16px;flex-wrap:wrap">
       <img id="sendImg" style="width:300px;border-radius:10px;border:1px solid #2a2d35">
       <div style="flex:1;min-width:240px">
-        <div class="hint">最后微调只影响这一张，确认后再推送。</div>
+        <div id="sendTuning"><div class="hint">微调保存到当前模板，确认后再推送。行距过大时会自动缩字或省略，避免重叠。</div>
         <div style="display:flex;justify-content:space-between;font-size:12px;color:#8b90a0;margin-top:10px">
           <span>字号</span><span id="sendScaleVal"></span></div>
-        <input type="range" id="sendScale" min="90" max="160" step="5" style="width:100%">
+        <input type="range" id="sendScale" min="80" max="150" step="5" style="width:100%">
         <div style="display:flex;justify-content:space-between;font-size:12px;color:#8b90a0;margin-top:10px">
           <span>行距</span><span id="sendGapVal"></span></div>
-        <input type="range" id="sendGap" min="60" max="180" step="5" style="width:100%">
+        <input type="range" id="sendGap" min="60" max="180" step="5" style="width:100%"></div>
         <div class="btnrow" style="margin-top:16px">
           <button class="primary" onclick="confirmSend()">确认推送</button>
           <button onclick="closeSend()">再等等</button>
         </div>
         <div id="photoFields" style="display:none;margin-top:14px">
-          <div class="hint" style="margin-bottom:6px">信息带显示哪些内容（勾掉就不占高度）</div>
-          <label><input type="checkbox" data-pf="date"> 日期</label>
-          <label style="margin-left:12px"><input type="checkbox" data-pf="time"> 时间</label>
-          <label style="margin-left:12px"><input type="checkbox" data-pf="camera"> 机身</label><br>
-          <label style="margin-top:6px;display:inline-block"><input type="checkbox" data-pf="params"> 拍摄参数</label>
-          <label style="margin-left:12px"><input type="checkbox" data-pf="weather"> 天气</label>
-          <div class="btnrow" style="margin-top:8px">
-            <button onclick="favCurrent()">☆ 收藏当前照片</button>
-          </div>
         </div>
         <div id="sendHint" class="hint"></div>
       </div>
@@ -491,10 +658,16 @@ function renderNav(){
   scenes.dataset.scenes = '1';
   scenes.onclick = () => switchPanel('scenes');
   nav.appendChild(scenes);
-  Object.keys(TPL_LABEL).filter(k => !k.startsWith('online_')).forEach(k => {
+  const order = (STATE.tpl_order || []).filter(k => TPL_LABEL[k]);
+  const hidden = new Set(STATE.tpl_hidden || []);
+  const all = Object.keys(TPL_LABEL);
+  const listed = (order.length ? order.concat(all.filter(k => !order.includes(k))) : all)
+                  .filter(k => !hidden.has(k));
+  listed.forEach(k => {
     const b = document.createElement('button');
     b.dataset.tpl = k;
-    b.innerHTML = `<span class="ico">▤</span>${TPL_LABEL[k]}`;
+    b.title = TPL_LABEL[k];
+    b.innerHTML = `<span class="ico">▤</span><span class="nav-label">${escapeHTML(TPL_LABEL[k])}</span>`;
     b.classList.toggle('on', k === currentTpl && panel === 'tpl');
     b.onclick = () => { currentTpl = k; switchPanel('tpl'); };
     nav.appendChild(b);
@@ -505,8 +678,15 @@ function renderNav(){
 function switchPanel(p){
   window.__panel = p;
   panel = p;
-  ['tpl','scenes','device','schedule','photos','ai','history','fav'].forEach(x =>
-      $('panel-'+x) && $('panel-'+x).classList.toggle('hide', x !== p));
+  // 通用切换：按 .main 下所有 .card 的 id（panel-xxx）决定显隐，
+  // 不再维护固定白名单——新增面板忘记登记时会“点了没内容”。
+  const mainEl = document.querySelector('.main');
+  const panels = mainEl ? mainEl.querySelectorAll(':scope > .card') : [];
+  panels.forEach(el => {
+    const key = (el.id || '').startsWith('panel-') ? el.id.slice(6) : '';
+    const show = key === p;
+    el.classList.toggle('hide', !show);
+  });
   document.querySelectorAll('#tplNav button').forEach(b =>
     b.classList.toggle('on', p === 'tpl' && b.dataset.tpl === currentTpl));
   document.querySelectorAll('#setNav button').forEach(b =>
@@ -522,65 +702,105 @@ document.querySelectorAll('#setNav button').forEach(b => b.onclick = () => switc
 
 // ── 发送前确认：出图 + 最后微调 ──
 let SEND_TPL = null;
+let sendSettingsPending=Promise.resolve();
 function openSend(){
   if ($('tplSend').disabled) return;
   SEND_TPL = currentTpl;
   const mask = $('sendMask');
   mask.style.display = 'flex';
   $('sendTitle').textContent = '发送前确认 · ' + (TPL_LABEL[SEND_TPL] || SEND_TPL);
-  $('sendScale').value = Math.round((STATE.scale || 1) * 100);
-  $('sendGap').value = Math.round((STATE.line_gap || 1) * 100);
+  const own=STATE.library?.[SEND_TPL]?.settings || {scale:(STATE.tpl_scale||{})[SEND_TPL]||1,line_gap:(STATE.tpl_line||{})[SEND_TPL]||1};
+  $('sendTuning').hidden=!hasTypography(SEND_TPL);
+  $('sendScale').value = Math.round((own.scale || 1) * 100);
+  $('sendGap').value = Math.round((own.line_gap || 1) * 100);
   $('sendScaleVal').textContent = $('sendScale').value + '%';
   $('sendGapVal').textContent = $('sendGap').value + '%';
   $('sendHint').textContent = '';
   const pf = $('photoFields');
   pf.style.display = (SEND_TPL === 'photo') ? 'block' : 'none';
-  if (SEND_TPL === 'photo') {
-    const cur = STATE.photo_fields || {};
-    document.querySelectorAll('#photoFields input[data-pf]').forEach(cb => {
-      cb.checked = (cur[cb.dataset.pf] !== false);
-      cb.onchange = async () => {
-        const next = {};
-        document.querySelectorAll('#photoFields input[data-pf]').forEach(x => next[x.dataset.pf] = x.checked);
-        const r = await postJSON('/api/card/config', {photo_fields: next});
-        if (r.ok && r.card) STATE = r.card;
-        refreshSendImg();
-      };
-    });
-  }
+  pf.replaceChildren();
+  if (SEND_TPL === 'photo') mountPhotoFields(pf, true);
   refreshSendImg();
 }
-function closeSend(){ $('sendMask').style.display = 'none'; }
+function closeSend(){ $('sendMask').style.display = 'none'; ++sendPreviewSeq; if(currentTpl==='photo'){renderEditor();preview('photo',false);} }
+let sendPreviewSeq=0,sendPreviewUrl=null;
 async function refreshSendImg(){
-  const img = $('sendImg');
-  const d = await (await fetch(`${API}/api/card/preview?kind=${SEND_TPL}&fresh=0&t=${Date.now()}`)).blob();
-  img.src = URL.createObjectURL(d);
+  const seq=++sendPreviewSeq,kind=SEND_TPL;
+  try{
+    const response=await fetch(`${API}/api/card/preview?kind=${encodeURIComponent(kind)}&fresh=0&t=${Date.now()}`);
+    if(!response.ok)throw Error('生成失败');
+    const data=await response.blob();
+    if(seq!==sendPreviewSeq || kind!==SEND_TPL)return;
+    const url=URL.createObjectURL(data);$('sendImg').src=url;
+    if(sendPreviewUrl)URL.revokeObjectURL(sendPreviewUrl);sendPreviewUrl=url;
+  }catch(e){if(seq===sendPreviewSeq)$('sendHint').textContent='预览失败，请重试：'+e.message;}
 }
 async function applySendTuning(){
   const sc = (+$('sendScale').value) / 100;
   const lg = (+$('sendGap').value) / 100;
   $('sendScaleVal').textContent = $('sendScale').value + '%';
   $('sendGapVal').textContent = $('sendGap').value + '%';
-  const r = await postJSON('/api/card/config', {scale: sc, line_gap: lg});
-  if (r.ok && r.card) STATE = r.card;
+  const entry=STATE.library?.[SEND_TPL];
+  const r = entry ? await postJSON('/api/card/library',{id:SEND_TPL,item:{...entry,settings:{...entry.settings,scale:sc,line_gap:lg}}}) : await postJSON('/api/card/config', {tpl_scale:{...STATE.tpl_scale,[SEND_TPL]:sc},tpl_line:{...STATE.tpl_line,[SEND_TPL]:lg}});
+  if (!r.ok)throw Error(r.error||'微调保存失败');
+  if (r.card) STATE = r.card;
   refreshSendImg();
 }
+function queueSendTuning(){
+  sendSettingsPending=sendSettingsPending.catch(()=>{}).then(applySendTuning);
+  sendSettingsPending.catch(e=>$('sendHint').textContent=e.message);
+}
 async function confirmSend(){
-  if (SEND_TPL === 'online' && !onlineSendReady) return;
+  try{await sendSettingsPending;}catch(e){$('sendHint').textContent='设置未保存，请重新调整后再推送：'+e.message;return;}
+  if ((SEND_TPL === 'online' || STATE.library?.[SEND_TPL]?.type === 'online') && !onlineSendReady) return;
   $('sendHint').textContent = '已提交，正在推送…（进度看顶部状态）';
   const r = await postJSON('/api/card/send', {kind: SEND_TPL});
   if (!r.ok) { $('sendHint').textContent = r.error || '提交失败'; return; }
   setTimeout(closeSend, 800);
 }
 if ($('sendScale')) {
-  $('sendScale').onchange = applySendTuning;
-  $('sendGap').onchange = applySendTuning;
+  $('sendScale').onchange = queueSendTuning;
+  $('sendGap').onchange = queueSendTuning;
   $('sendScale').oninput = () => $('sendScaleVal').textContent = $('sendScale').value + '%';
   $('sendGap').oninput = () => $('sendGapVal').textContent = $('sendGap').value + '%';
 }
 
+function hasTypography(key){
+  const item=STATE.library?.[key];
+  if(item?.type==='image' || item?.type==='online')return false;
+  const kind=item?.kind||key;
+  return !['photo','bing','online','ai','online_music','online_movie','online_series','online_manga','online_acg'].includes(kind);
+}
+function mountPhotoFields(parent,send=false){
+  const options=STATE.photo_fields||{};
+  const section=document.createElement('div');section.className='photo-field-settings';
+  section.innerHTML=`<label class="f">照片信息栏</label><div class="hint">仅显示真实拍摄信息；不补文件日期、不显示天气。无可显示内容时照片铺满。</div>
+    <label class="checkline"><input type="checkbox" data-overlay> 显示信息栏</label>
+    <div class="photo-field-options">${[['date','日期'],['time','时间'],['camera','机身与镜头'],['params','拍摄参数'],['location','拍摄地点']].map(([key,label])=>`<label class="checkline"><input type="checkbox" data-pf="${key}"> ${label}</label>`).join('')}</div>
+    <label class="f">信息栏字号 <output data-pf-value></output><input type="range" data-pf-scale min="80" max="150" step="5" aria-label="信息栏字号"></label>
+    <div class="hint">字号独立于全局与模板排版；地点优先使用照片的 .location / .place 旁注，其次为 EXIF GPS 附近城市。</div>`;
+  const favorite=document.createElement("button");favorite.textContent="☆ 收藏当前照片";favorite.onclick=favCurrent;section.append(favorite);
+  parent.append(section);
+  const overlay=section.querySelector('[data-overlay]'),scale=section.querySelector('[data-pf-scale]'),value=section.querySelector('[data-pf-value]');
+  overlay.checked=STATE.photo_overlay!==false;scale.value=Math.round((options.textScale||.85)*100);value.textContent=scale.value+'%';
+  function enabled(){section.querySelectorAll('[data-pf], [data-pf-scale]').forEach(x=>x.disabled=!overlay.checked);}
+  for(const cb of section.querySelectorAll('[data-pf]'))cb.checked=options[cb.dataset.pf]!==false;
+  enabled();
+  const save=async()=>{
+    enabled();const next={...STATE.photo_fields,textScale:Number(scale.value)/100};
+    for(const cb of section.querySelectorAll('[data-pf]'))next[cb.dataset.pf]=cb.checked;
+    const r=await postJSON('/api/card/config',{photo_fields:next,photo_overlay:overlay.checked});
+    if(!r.ok){toast(r.error||'信息栏保存失败');throw Error(r.error||'信息栏保存失败');}
+    STATE=r.card||STATE;editorDrafts?.delete('photo');$('photoOverlay').checked=overlay.checked;
+    if(send)refreshSendImg();else preview('photo',false);
+  };
+  const submit=()=>{if(send){sendSettingsPending=sendSettingsPending.catch(()=>{}).then(save);sendSettingsPending.catch(e=>$('sendHint').textContent=e.message);}else save().catch(()=>{});};
+  overlay.onchange=submit;scale.onchange=submit;scale.oninput=()=>value.textContent=scale.value+'%';
+  section.querySelectorAll('[data-pf]').forEach(cb=>cb.onchange=submit);
+}
+
 function appendTplTuning(){
-  if (currentTpl === 'online') return;
+  if (!hasTypography(currentTpl)) return;
   const box = $('editor');
   const sc = Math.round(((STATE.tpl_scale || {})[currentTpl] || 1) * 100);
   const lg = Math.round(((STATE.tpl_line || {})[currentTpl] || 1) * 100);
@@ -591,14 +811,14 @@ function appendTplTuning(){
       ${currentTpl === 'photo' ? '<button onclick="favCurrent()">☆ 收藏当前照片</button>' : ''}
     </div>` : '';
   wrap.innerHTML = `
-    <div class="hint" style="margin-top:14px">本模板微调（与全局相乘，只影响「${TPL_LABEL[currentTpl] || currentTpl}」）</div>
+    <div class="hint" style="margin-top:14px">本模板微调（与基础设置相乘，只影响「${TPL_LABEL[currentTpl] || currentTpl}」）</div>
     <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-top:8px">
       <span>本模板字号</span><span id="tsVal">${sc}%</span></div>
-    <input type="range" id="tsRange" min="80" max="120" step="5" value="${sc}" style="width:100%">
+    <input type="range" id="tsRange" min="80" max="150" step="5" value="${sc}" style="width:100%">
     <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--sub);margin-top:8px">
-      <span>本模板行距</span><span id="tlVal">${lg}%</span></div>
-    <input type="range" id="tlRange" min="80" max="120" step="5" value="${lg}" style="width:100%">
-    ${imgBtns}`;
+      <span>本模板行距 / 行间留白</span><span id="tlVal">${lg}%</span></div>
+    <input type="range" id="tlRange" min="60" max="180" step="5" value="${lg}" style="width:100%">
+    <div class="hint">多行文字、列表、三天预报和小时温度图均跟随调整。固定尺寸区域放大到边界后会限制字号或行距，长文字会省略。</div>${imgBtns}`;
   box.appendChild(wrap);
   const ts = $('tsRange'), tl = $('tlRange');
   const save = async () => {
@@ -617,11 +837,12 @@ function appendTplTuning(){
   ts.onchange = save; tl.onchange = save;
 }
 
+const IMAGE_TEMPLATES = new Set(['photo','bing','ai','online_music','online_movie','online_series','online_manga','online_acg']);
 function renderEditor(){
   const box = $('editor');
   $('tplSend').disabled = currentTpl === 'online' && !onlineSendReady;
   $('tplFresh').hidden = currentTpl === 'online';
-  $('imageTone').hidden = !['photo','bing','ai'].includes(currentTpl);
+  $('imageTone').hidden = !IMAGE_TEMPLATES.has(currentTpl);
   $('onlineEditor').hidden = currentTpl !== 'online';
   box.hidden = currentTpl === 'online';
   if (currentTpl === 'online') return;
@@ -651,6 +872,7 @@ function renderEditor(){
   } else if (currentTpl === 'photo' || currentTpl === 'bing'){
     box.innerHTML = `<div class="hint">文件夹、轮播方式和 Bing 开关在左侧「照片与壁纸」里设置。</div>
       <div class="btnrow"><button onclick="switchPanel('photos')">去设置</button></div>`;
+    if(currentTpl==='photo')mountPhotoFields(box);
   } else if (currentTpl === 'quote' || currentTpl === 'poem'){
     box.innerHTML = `<div class="hint">点「换一张预览」会换一条新的${currentTpl==='quote'?'句子':'诗词'}，每天 0 点自动换新。</div>`;
   } else {
@@ -669,7 +891,7 @@ function renderPoemEditor(){
       <span class="switch"><input type="checkbox" id="poemFull"><i></i></span></div>
     <label class="f">赏析（留空自动生成）</label>
     <textarea id="poemNote" rows="6" style="width:100%;box-sizing:border-box"
-      placeholder="写一段 60~100 字的赏析，会印在诗词下方">${(STATE.poem_note||'')}</textarea>
+      placeholder="写一段 60~100 字的赏析，会印在诗词下方">${escapeHTML(STATE.poem_note||'')}</textarea>
     <label class="f">赏析 API（OpenAI 兼容，可留空用模板）</label>
     <input id="pa_endpoint" placeholder="https://api.deepseek.com/v1" style="width:100%;box-sizing:border-box">
     <input id="pa_key" placeholder="API Key" type="password" style="width:100%;box-sizing:border-box;margin-top:6px">
@@ -694,12 +916,12 @@ async function savePoemNote(){
   preview('poem', false);
 }
 
-function renderBlockEditor(){
-  CUSTOM = JSON.parse(JSON.stringify((STATE.custom) || {title:'我的卡片', accent:'red', blocks:[]}));
+function renderBlockEditor(custom){
+  CUSTOM = JSON.parse(JSON.stringify((custom || STATE.custom) || {title:'我的卡片', accent:'red', blocks:[]}));
   const box = $('editor');
   const opts = Object.keys(BLOCK_LABEL).map(k=>`<option value="${k}">${BLOCK_LABEL[k]}</option>`).join('');
   box.innerHTML = `
-    <label class="f">卡片标题</label><input id="c_title" value="${CUSTOM.title||''}">
+    <label class="f">卡片标题</label><input id="c_title" value="${escapeHTML(CUSTOM.title||'')}">
     <label class="f">强调色</label>
     <select id="c_accent">
       <option value="red">红</option><option value="blue">蓝</option>
@@ -721,18 +943,20 @@ function drawBlocks(){
   box.innerHTML = '';
   (CUSTOM.blocks||[]).forEach((b, i) => {
     const row = document.createElement('div');
-    row.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:6px';
-    const txt = (b.type === 'text' || b.type === 'title')
-      ? `<input data-i="${i}" class="btext" value="${(b.text||'').replace(/"/g,'&quot;')}" placeholder="文字" style="flex:1">`
-      : `<span style="flex:1;color:var(--sub);font-size:12.5px">${BLOCK_LABEL[b.type]||b.type}</span>`;
-    row.innerHTML = `${txt}
-      <button onclick="moveBlock(${i},-1)">↑</button>
-      <button onclick="moveBlock(${i},1)">↓</button>
-      <button onclick="delBlock(${i})">×</button>`;
+    row.className = 'block-row';
+    const txt = b.type === 'text'
+      ? `<textarea data-i="${i}" class="btext" rows="3" placeholder="文字（支持换行）" aria-label="文字">${escapeHTML(b.text||'')}</textarea>`
+      : (b.type === 'title' || b.type === 'qr')
+        ? `<input data-i="${i}" class="btext" value="${escapeHTML(b.text||'')}" placeholder="文字" style="flex:1">`
+        : `<span class="hint">使用卡片当前数据</span>`;
+    row.innerHTML = `<span class="block-num">${i+1}</span><div class="block-content"><span class="block-type">${BLOCK_LABEL[b.type]||b.type}</span>${txt}</div>
+      <div class="block-actions"><button onclick="moveBlock(${i},-1)" aria-label="上移积木" ${i===0?'disabled':''}>↑</button>
+      <button onclick="moveBlock(${i},1)" aria-label="下移积木" ${i===(CUSTOM.blocks.length-1)?'disabled':''}>↓</button>
+      <button class="danger" onclick="delBlock(${i})" aria-label="删除积木">×</button></div>`;
     box.appendChild(row);
   });
   box.querySelectorAll('.btext').forEach(inp => {
-    inp.onchange = () => { CUSTOM.blocks[+inp.dataset.i].text = inp.value; };
+    inp.oninput = () => { CUSTOM.blocks[+inp.dataset.i].text = inp.value; };
   });
 }
 function addBlock(){
@@ -750,6 +974,7 @@ async function saveCustom(){
   CUSTOM.title = $('c_title').value.trim() || '我的卡片';
   CUSTOM.accent = $('c_accent').value;
   const d = await postJSON('/api/card/config', {custom: CUSTOM});
+  if(d.ok && typeof editorDrafts!=='undefined')editorDrafts.delete(currentTpl);
   toast(d.ok ? '已保存' : '保存失败');
   load(); preview('custom', true);
 }
@@ -765,9 +990,12 @@ async function toggleStandby(){
   }
 }
 
-async function load(){
-  const c = (await (await fetch(API+'/api/card',{cache:'no-store'})).json()).card;
+async function load({poll=false}={}){
+  const c = (await (await fetch(API+'/api/card?fresh=1',{cache:'no-store'})).json()).card;
   STATE = c;
+  TPL_LABEL = c.templates || TPL_LABEL;
+  renderNav();
+  if (!poll) {
   $('devPill').textContent = c.device_id ? (c.device_name || '已绑定') : '未指定设备';
   $('devPill').className = 'pill ' + (c.device_id ? 'on' : 'off');
   $('devId').textContent = c.device_id || '未绑定（先扫描并选择设备）';
@@ -805,6 +1033,7 @@ async function load(){
     $('aiPrev').style.display = 'block';
     $('aiStatus').textContent = '上次生成：' + (c.ai_last.prompt||'').slice(0,60);
   }
+  }
   if (c.quote) $('quoteLine').textContent = `每日一句：${c.quote.text} — ${c.quote.from||''}`;
   if (c.last){
     $('lastPill').textContent = (c.last.ok?'上次成功 ':'上次失败 ') + fmtTime(c.last.ts);
@@ -818,7 +1047,7 @@ async function load(){
   if (panel !== 'schedule') renderSched(c.schedule||[]);
   renderRestoreBtn();
   renderHistory(c.history||[]);
-  if (panel === 'tpl') { renderEditor(); appendTplTuning(); }
+  if (!poll && panel === 'tpl') { renderEditor(); appendTplTuning(); }
 }
 
 let onlineSendReady = true;
@@ -838,9 +1067,10 @@ function renderSched(list){
   box.innerHTML = '';
   [...list].sort((a, b) => a.time.localeCompare(b.time)).forEach(it => {
     const div = document.createElement('div'); div.className = 'sched';
-    const opts = Object.keys(TPL_LABEL).map(k =>
-      `<option value="${k}"${it.kind===k?' selected':''}>${TPL_LABEL[k]}</option>`).join('');
+    const opts = [...new Set([...Object.keys(TPL_LABEL), it.kind])].map(k =>
+      `<option value="${k}"${it.kind===k?' selected':''}>${escapeHTML(TPL_LABEL[k] || ('模板已删除：'+k))}</option>`).join('');
     div.innerHTML = `<input type="time" value="${it.time}"><select>${opts}</select>
+      <label style="display:flex;gap:4px"><input type="checkbox" class="s-on" ${it.enabled!==false?'checked':''}>启用</label>
       <button onclick="runNow(this.parentNode.querySelector('select').value)">执行</button>
       <button onclick="this.parentNode.remove()">删</button>`;
     box.appendChild(div);
@@ -994,8 +1224,8 @@ function renderItv(){
     div.className = 'sched';
     const selected = it.kinds || [it.kind || 'photo'];
     div.dataset.id = it.id || '';
-    const opts = Object.entries(TPL_LABEL).map(([key, label]) =>
-      `<label><input class="i-kind" type="checkbox" value="${key}"${selected.includes(key) ? ' checked' : ''}> ${label}</label>`).join('');
+    const opts = Object.entries({...TPL_LABEL,...Object.fromEntries(selected.filter(k=>!TPL_LABEL[k]).map(k=>[k,'模板已删除：'+k]))}).map(([key, label]) =>
+      `<label><input class="i-kind" type="checkbox" value="${key}"${selected.includes(key) ? ' checked' : ''}> ${escapeHTML(label)}</label>`).join('');
     const days = [['all','每天'],['workday','工作日'],['weekend','周末']].map(([v,n]) =>
       `<option value="${v}"${(it.days||'all')===v?' selected':''}>${n}</option>`).join('');
     div.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;'
@@ -1063,15 +1293,16 @@ function renderSchedState(){
 
 function addSched(){
   const div = document.createElement('div'); div.className = 'sched';
-  const opts = Object.keys(TPL_LABEL).map(k => `<option value="${k}">${TPL_LABEL[k]}</option>`).join('');
+  const opts = Object.keys(TPL_LABEL).map(k => `<option value="${k}">${escapeHTML(TPL_LABEL[k] || ('模板已删除：'+k))}</option>`).join('');
   div.innerHTML = `<input type="time" value="08:00"><select>${opts}</select>
+    <label style="display:flex;gap:4px"><input type="checkbox" class="s-on" checked>启用</label>
     <button onclick="runNow(this.parentNode.querySelector('select').value)">执行</button>
     <button onclick="this.parentNode.remove()">删</button>`;
   $('schedList').appendChild(div);
 }
 const collectSched = () => [...document.querySelectorAll('#schedList .sched')].map(d => ({
   time: d.querySelector('input[type=time]').value,
-  kind: d.querySelector('select').value, enabled: true })).filter(x=>x.time);
+  kind: d.querySelector('select').value, enabled: d.querySelector('.s-on')?.checked !== false })).filter(x=>x.time);
 function renderRestoreBtn(){
   const b = $('restoreBtn');
   if (!b) return;
@@ -1116,6 +1347,7 @@ async function saveSched(){
 async function saveTodos(){
   const todos = ($('e_todos')?.value || '').split('\n').map(x=>x.trim()).filter(Boolean);
   const d = await postJSON('/api/card/config', {todos});
+  if(d.ok && typeof editorDrafts!=='undefined')editorDrafts.delete(currentTpl);
   toast(d.ok?'待办已保存':'保存失败'); load();
 }
 async function saveCountdowns(){
@@ -1124,12 +1356,14 @@ async function saveCountdowns(){
     return m ? {date:m[1], name:m[2]||'纪念日'} : null;
   }).filter(Boolean);
   const d = await postJSON('/api/card/config', {countdowns});
+  if(d.ok && typeof editorDrafts!=='undefined')editorDrafts.delete(currentTpl);
   toast(d.ok?'纪念日已保存':'保存失败'); load();
 }
 async function saveWeather(){
   const weather = {enabled:true, name:$('e_city').value.trim()||'本地',
     lat: parseFloat($('e_lat').value)||22.5431, lon: parseFloat($('e_lon').value)||114.0579};
   const d = await postJSON('/api/card/config', {weather});
+  if(d.ok && typeof editorDrafts!=='undefined')editorDrafts.delete(currentTpl);
   toast(d.ok?'已保存':'保存失败'); load();
 }
 async function saveContent(){
@@ -1138,6 +1372,7 @@ async function saveContent(){
     recursive:$('recursive').checked,
     bing_enabled:$('bingEnabled').checked, button_photo:$('btnPhoto').checked};
   const d = await postJSON('/api/card/config', body);
+  if(d.ok && typeof editorDrafts!=='undefined')editorDrafts.delete(currentTpl);
   toast(d.ok?'已保存':'保存失败'); load();
 }
 async function saveAi(){
@@ -1203,7 +1438,7 @@ async function send(kind){
   if (!d.ok){ spDone(false, d.error || '启动失败'); return; }
   for (let i=0;i<90;i++){
     await new Promise(r=>setTimeout(r,3000));
-    const c = (await (await fetch(API+'/api/card',{cache:'no-store'})).json()).card;
+    const c = (await (await fetch(API+'/api/card?fresh=1',{cache:'no-store'})).json()).card;
     STATE = c;
     $('spBody').textContent = c.busy ? `正在连接并写入卡片…（已等 ${i*3} 秒）` : '等待结果…';
     if (c.last && (!before || c.last.ts !== before.ts)){
@@ -1332,7 +1567,12 @@ function renderHistory(list){
       <span style="width:130px;color:var(--dim)">${fmtTime(h.ts)}</span>
       <span style="width:80px">${TPL_LABEL[h.kind]||h.kind}</span>
       <span style="flex:1;word-break:break-all">${(h.file||h.message||'').slice(0,70)}</span>
-      <span style="color:var(--dim)">${h.seconds?h.seconds+'s':''}</span></div>`;
+      <span style="color:var(--dim);width:52px;text-align:right">${h.seconds?h.seconds+'s':''}</span>
+      <span class="hist-actions">
+        <button title="重新推送" onclick="histResend('${h.kind}')">重推</button>
+        <button title="再次编辑" onclick="histEdit('${h.kind}')">编辑</button>
+        ${h.kind === 'photo' && h.file ? `<button title="收藏这张照片" onclick="histFav('${String(h.file).replace(/'/g, "\\'")}')">收藏</button>` : ''}
+      </span></div>`;
   }).join('');
   if ($('histKeep')) { $('histKeep').value = STATE.history_keep || 100; }
   if ($('histSize')) {
@@ -1419,12 +1659,13 @@ async function boot(){
   }catch(e){}
   renderNav();
   await load();
+  renderNav();
   const qp = new URLSearchParams(location.search);
   const wantPanel = qp.get('panel');
   const want = qp.get('kind');
   if (want && TPL_LABEL[want] && !want.startsWith('online_')) currentTpl = want;
   switchPanel(wantPanel || 'tpl');
-  setInterval(load, 30000);
+  setInterval(() => load({poll:true}).catch(console.error), 30000);
 }
 window.refreshLayoutCard = kind => {
   if (kind) { currentTpl = kind; switchPanel('tpl'); }
@@ -1435,7 +1676,8 @@ boot();
 <script type="module">
 import { mountLayouts } from './layout-ui.js';
 import { mountOnline } from './online/ui.js';
-import { mountTone, neutral } from './online/tone.js';
+import { mountTone, neutral, tuneImage } from './online/tone.js';
+window.peToneKit={mountTone,neutral,tuneImage};peBind();
 
 const onlineCanvas = document.createElement('canvas');
 onlineCanvas.width = 528;
@@ -1445,11 +1687,13 @@ let onlineSave = Promise.resolve();
 let onlineRevision = 0;
 function setOnlineReady(ready) {
   onlineSendReady = ready;
-  if (currentTpl === 'online') $('tplSend').disabled = !ready;
+  if (currentTpl === 'online' || STATE.library?.[currentTpl]?.type === 'online') $('tplSend').disabled = !ready;
 }
 const initialCardDefaults=await fetch('/api/card').then(r=>r.json()).then(data=>data.card||{}).catch(()=>({}));
 const initialApiProviders=initialCardDefaults.api_preferences||{};
-mountOnline(document.getElementById('onlinePicker'), onlineCanvas, {
+let onlineTarget = null, defaultOnlineEditor = null;
+const onlineDrafts = new Map();
+const onlineController = mountOnline(document.getElementById('onlinePicker'), onlineCanvas, {
   initialProviders:initialApiProviders,
   initialTone:initialCardDefaults.image_tone?.adaptive ? initialCardDefaults.image_tone : undefined,
   onProviderChange:(key,id)=>{
@@ -1457,7 +1701,8 @@ mountOnline(document.getElementById('onlinePicker'), onlineCanvas, {
   },
   showPrompt: false,
   remember: true,
-  onCard: (_canvas, _item, bounds) => {
+  onCard: (_canvas, _item, bounds, editor) => {
+    const targetCard = onlineTarget;
     const revision = ++onlineRevision;
     setOnlineReady(false);
     onlineStatus.textContent = '正在生成六色预览…';
@@ -1467,7 +1712,8 @@ mountOnline(document.getElementById('onlinePicker'), onlineCanvas, {
       const body = await image;
       if (!body) throw new Error('无法生成卡面');
       const area = bounds ? [bounds.x, bounds.y, bounds.width, bounds.height].join(',') : '';
-      const response = await fetch('/api/card/online?art=' + encodeURIComponent(area), { method: 'POST', body });
+      const dataURL = await new Promise(resolve=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.readAsDataURL(body);});
+      const response = await fetch('/api/card/online?art=' + encodeURIComponent(area) + (targetCard ? '&card='+encodeURIComponent(targetCard):''), { method: 'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({image:dataURL,editor}) });
       if (!response.ok) throw new Error('保存失败，请重新生成卡片');
       if (revision !== onlineRevision) return;
       const url = URL.createObjectURL(await response.blob());
@@ -1475,7 +1721,7 @@ mountOnline(document.getElementById('onlinePicker'), onlineCanvas, {
       if (inlinePreview) URL.revokeObjectURL(inlinePreview);
       inlinePreview = url;
       setOnlineReady(true);
-      if (currentTpl === 'online') preview('online');
+      if (currentTpl === 'online' || currentTpl === targetCard) preview(currentTpl);
       onlineStatus.textContent = '';
     }).catch(error => {
       if (revision === onlineRevision) onlineStatus.textContent = error.message;
@@ -1491,6 +1737,20 @@ mountOnline(document.getElementById('onlinePicker'), onlineCanvas, {
     if (currentTpl === 'online') $('previewImg').removeAttribute('src');
   },
 });
+window.editOnlineSnapshot = async (item,key,force=false) => {
+  if (onlineTarget === key && !force) return;
+  if (force) onlineDrafts.delete(key);
+  if (!onlineTarget) defaultOnlineEditor=onlineController.getEditor();
+  else if (!force) onlineDrafts.set(onlineTarget,onlineController.getEditor());
+  onlineTarget=key;setOnlineReady(false);
+  try {await onlineController.restoreEditor(onlineDrafts.has(key)?onlineDrafts.get(key):item.editor);} catch(e) {onlineStatus.textContent=e.message;}
+};
+window.useDefaultOnline = async () => {
+  if (!onlineTarget) return;
+  onlineDrafts.set(onlineTarget,onlineController.getEditor());
+  onlineTarget=null;setOnlineReady(false);
+  await onlineController.restoreEditor(defaultOnlineEditor,false);
+};
 const imageTone = $('imageTone');
 let toneTimer;
 let toneSave = Promise.resolve();
@@ -1501,7 +1761,7 @@ fetch('/api/card').then(response => response.json()).then(data => {
       toneSave = toneSave.then(async () => {
         const result = await postJSON('/api/card/config', { image_tone: tone });
         if (!result.ok) throw new Error(result.error || '调色保存失败');
-        if (['photo','bing','ai'].includes(currentTpl)) preview(currentTpl);
+        if (IMAGE_TEMPLATES.has(currentTpl)) preview(currentTpl, false);
       }).catch(error => toast(error.message));
     }, 125);
   });
@@ -1510,10 +1770,11 @@ fetch('/api/card').then(response => response.json()).then(data => {
   });
 }).catch(error => toast(error.message));
 
-async function layoutRequest(action, body, kind) {
+async function layoutRequest(action, body, kind, origin) {
   const query = new URLSearchParams();
   if (action) query.set('action', action);
   if (kind) query.set('kind', kind);
+  if (origin) query.set('origin', origin);
   const response = await fetch('/api/card/layouts?' + query, action ? {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body || ''
   } : {});
@@ -1525,6 +1786,12 @@ async function layoutRequest(action, body, kind) {
 }
 
 mountLayouts(document.getElementById('layoutSettings'), {
+  catalog: async fresh => {
+    const response = await fetch('/api/card/layout/catalog' + (fresh ? '?fresh=1' : ''));
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw Error(data.error || '读取云端目录失败');
+    return data;
+  },
   read: () => layoutRequest(),
   fetch: link => layoutRequest('fetch', link),
   parse: raw => JSON.parse(raw.replace(/^\uFEFF/, '')),
@@ -1537,9 +1804,198 @@ mountLayouts(document.getElementById('layoutSettings'), {
     image.alt = '版式预览';
     return () => image;
   },
-  update: (action, pending) => layoutRequest(action, pending ? JSON.stringify(pending) : ''),
-  changed: kind => window.refreshLayoutCard(kind),
+  add: async (pack, kinds, origin) => {
+    const r = await postJSON('/api/card/library', {action:'import', pack, kinds, origin});
+    if (!r.ok) throw Error(r.error || '添加失败');
+    STATE = r.card; TPL_LABEL = STATE.templates; renderNav();
+    return r.ids;
+  },
+  update: (action, pending, origin) => layoutRequest(action, pending ? JSON.stringify(pending) : '', undefined, origin),
+  changed: async kind => {await load();await loadLayoutHistory();window.refreshLayoutCard(kind);},
 });
 </script>
+
+<script>
+// ── 随机刷新（配置项与安卓端一致：间隔/时段/工作日/模板范围）──
+const RND_KINDS = [
+  ['summary','每日总结'],['todo','今日待办'],['weather','天气看板'],['calendar','日历'],
+  ['quote','每日一句'],['poem','每日诗词'],['progress','时间进度'],['countdown','倒计时'],
+  ['bing','Bing 壁纸'],['custom','自定义']
+];
+function rndEl(id){ return document.getElementById(id); }
+function toggleRandomCfg(){
+  const box = rndEl('randomCfg');
+  box.style.display = box.style.display === 'none' ? 'block' : 'none';
+  if (box.style.display === 'block') loadRandom();
+}
+async function loadRandom(){
+  const r = await fetch('/api/card/random'); const d = await r.json();
+  const c = d.config || {};
+  rndEl('rndEnabled').checked = !!c.enabled;
+  rndEl('rndEvery').value = c.everyMin || 120;
+  rndEl('rndStart').value = c.start || '09:00';
+  rndEl('rndEnd').value = c.end || '22:00';
+  rndEl('rndDays').value = c.days || 'all';
+  const picked = new Set(c.kinds || []);
+  rndEl('rndKinds').innerHTML = Object.entries(TPL_LABEL).filter(([k])=>k!=='photo'&&k!=='online').map(([k,n]) =>
+    `<label style="display:flex;align-items:center;gap:5px;"><input type="checkbox" value="${k}" ${picked.has(k)?'checked':''}>${escapeHTML(n)}</label>`).join('');
+}
+async function saveRandom(){
+  const kinds = Array.from(rndEl('rndKinds').querySelectorAll('input:checked')).map(i => i.value);
+  const body = {
+    enabled: rndEl('rndEnabled').checked,
+    everyMin: Number(rndEl('rndEvery').value) || 120,
+    start: rndEl('rndStart').value || '09:00',
+    end: rndEl('rndEnd').value || '22:00',
+    days: rndEl('rndDays').value,
+    kinds,
+  };
+  const r = await fetch('/api/card/random', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+  const d = await r.json();
+  rndEl('rndStatus').textContent = d.ok ? '已保存，自动随机会按设置执行' : ('保存失败：' + (d.error||''));
+}
+async function randomNow(){
+  const btn = rndEl('topRandomBtn') || rndEl('randomNowBtn');
+  btn.disabled = true; const old = btn.textContent; btn.textContent = '正在随机推送…';
+  try {
+    const r = await fetch('/api/card/random/now', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+    const d = await r.json();
+    btn.textContent = d.ok ? ('已推送：' + (d.kind || '')) : '推送失败';
+  } catch(e) { btn.textContent = '推送失败'; }
+  setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 3000);
+}
+</script>
+
+
+<script src="./photo-editor.js"></script>
+
+
+<script>
+// ── 模板管理：排序 + 显隐（参考安卓端列表管理）──
+let TPL_MANAGE = [];
+function tplManageLoad(){
+  const order = (STATE.tpl_order || []).filter(k => TPL_LABEL[k]);
+  const hidden = new Set(STATE.tpl_hidden || []);
+  const all = Object.keys(TPL_LABEL);
+  TPL_MANAGE = (order.length ? order.concat(all.filter(k => !order.includes(k))) : all)
+    .map(k => ({ k, name: TPL_LABEL[k], hidden: hidden.has(k) }));
+  renderTplManage();
+}
+function renderTplManage(){
+  const box = document.getElementById('tplManageList');
+  if (!box) return;
+  box.innerHTML = TPL_MANAGE.map((row, i) => `
+    <div class="tplm-row" draggable="true" data-i="${i}"
+         ondragstart="tplDragStart(event,${i})" ondragover="tplDragOver(event)"
+         ondrop="tplDrop(event,${i})" ondragend="tplDragEnd(event)">
+      <span class="tplm-grip" title="拖动排序">⠿</span>
+      <span class="tplm-idx">${i + 1}</span>
+      <span class="tplm-name">${escapeHTML(row.name)}<small>${row.k.startsWith('card:') ? '独立模板' : '内置模板'}</small></span>
+      <div class="tplm-actions">
+      <button class="move-btn" onclick="tplMove(${i},-1)" aria-label="上移 ${escapeHTML(row.name)}" ${i===0 ? 'disabled' : ''}>↑</button><button class="move-btn" onclick="tplMove(${i},1)" aria-label="下移 ${escapeHTML(row.name)}" ${i===TPL_MANAGE.length-1 ? 'disabled' : ''}>↓</button>
+      ${row.k.startsWith('card:') ? `<button onclick="editLocalCard('${row.k}')">编辑</button><button onclick="duplicateLocalCard('${row.k}')">复制</button><button class="danger" onclick="deleteLocalCard('${row.k}')">删除</button>` : ''}
+      </div><label class="tplm-show">
+        <input type="checkbox" ${row.hidden ? '' : 'checked'} onchange="tplToggle(${i}, this.checked)"> 显示
+      </label>
+    </div>`).join('');
+}
+let TPL_DRAG = null;
+function tplDragStart(e, i){ TPL_DRAG = i; e.dataTransfer.effectAllowed='move'; e.currentTarget.classList.add('dragging'); }
+function tplDragOver(e){ e.preventDefault(); e.dataTransfer.dropEffect='move'; }
+function tplDragEnd(e){ e.currentTarget.classList.remove('dragging'); TPL_DRAG = null; }
+function tplDrop(e, i){
+  e.preventDefault();
+  if (TPL_DRAG === null || TPL_DRAG === i) return;
+  const moved = TPL_MANAGE.splice(TPL_DRAG, 1)[0];
+  TPL_MANAGE.splice(i, 0, moved);
+  TPL_DRAG = null;
+  renderTplManage();
+}
+function tplMove(i, dir){
+  const j = i + dir;
+  if (j < 0 || j >= TPL_MANAGE.length) return;
+  const t = TPL_MANAGE[i]; TPL_MANAGE[i] = TPL_MANAGE[j]; TPL_MANAGE[j] = t;
+  renderTplManage();
+}
+function tplToggle(i, on){ TPL_MANAGE[i].hidden = !on; renderTplManage(); }
+async function saveTplManage(){
+  const order = TPL_MANAGE.map(r => r.k);
+  const hidden = TPL_MANAGE.filter(r => r.hidden).map(r => r.k);
+  const r = await postJSON('/api/card/config', { tpl_order: order, tpl_hidden: hidden });
+  const st = document.getElementById('tplManageStatus');
+  if (r.ok) { STATE = r.card || STATE; st.textContent = '已保存，左侧顺序已更新'; renderNav(); }
+  else st.textContent = '保存失败：' + (r.error || '');
+}
+function resetTplManage(){
+  TPL_MANAGE.forEach(r => r.hidden = false);
+  const def = Object.keys(TPL_LABEL);
+  TPL_MANAGE = def.map(k => ({ k, name: TPL_LABEL[k], hidden: false }));
+  renderTplManage();
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const b = document.querySelector('button[data-panel="tplmanage"]');
+  if (b) b.addEventListener('click', () => setTimeout(tplManageLoad, 20));
+});
+</script>
+
+
+<script>
+async function histResend(kind){
+  if (!kind) return;
+  const r = await postJSON('/api/card/send', { kind });
+  toast(r.ok ? '已开始重推：' + (TPL_LABEL[kind] || kind) : ('重推失败：' + (r.error || '')));
+}
+function histEdit(kind){
+  if (!kind || !TPL_LABEL[kind]) return;
+  currentTpl = kind; switchPanel('tpl');
+}
+async function histFav(path){
+  const r = await postJSON('/api/card/fav', { action: 'add', path });
+  toast(r.ok ? '已加入收藏' : ('收藏失败：' + (r.error || '')));
+}
+</script>
+
+
+<script>
+// ── 版式包：在线更新检查 + 历史回退 ──
+async function checkLayoutUpdate(){
+  document.getElementById('layoutUpdateMsg').textContent = '在上方查看新版预览，确认后应用；获取失败时保留当前版式。';
+  document.getElementById('layoutSettings').dispatchEvent(new CustomEvent('layout-fetch'));
+}
+async function loadLayoutHistory(){
+  const box = document.getElementById('layoutHistory');
+  if (!box) return;
+  const r = await fetch('/api/card/layout/history');
+  const d = await r.json();
+  const items = (d.items || []).slice().reverse();
+  if (!items.length) { box.textContent = '还没有历史记录（应用一次版式包后就会出现）'; return; }
+  box.innerHTML = items.map((it, i) => {
+    const idx = items.length - 1 - i;   // 后端索引（正序）
+    const t = new Date(it.ts * 1000).toLocaleString('zh-CN', {hour12:false});
+    return `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)">
+      <span style="width:130px;color:var(--dim)">${t}</span>
+      <span style="flex:1">${it.label || '版式'}</span>
+      <button onclick="rollbackLayout(${idx})">回退到这里</button>
+    </div>`;
+  }).join('');
+}
+async function rollbackLayout(index){
+  const r = await postJSON('/api/card/layout/rollback', { index });
+  toast(r.ok ? '已回退' : ('回退失败：' + (r.error || '')));
+  loadLayoutHistory();
+}
+function tplAddHidden(){
+  if (!TPL_MANAGE.length) tplManageLoad();
+  TPL_MANAGE.forEach(r => r.hidden = false);
+  renderTplManage();
+  toast('已显示全部模板，记得点「保存模板设置」');
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const b = document.querySelector('button[data-panel="layoutpack"]');
+  if (b) b.addEventListener('click', () => setTimeout(loadLayoutHistory, 30));
+});
+</script>
+
+<script src="./card-local.js"></script>
 </body>
 </html>
