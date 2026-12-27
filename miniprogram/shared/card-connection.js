@@ -11,19 +11,20 @@ const DATA = [0xfef2, 0xfdf2];
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function openCardConnection(device, log = console.log, onState = () => {}, options = {}) {
-  if (!device?.gatt) throw new Error('请先在网页选择卡片');
+  if (!device?.gatt) throw new Error('请在设置中选择墨水屏');
   const operationTimeout = options.operationTimeout ?? 25000;
   const replyTimeout = options.replyTimeout ?? 5000;
   const retryPause = options.retryPause ?? 1200;
   for (let attempt = 0; attempt < 2; attempt++) {
-    let ctrl, listener, closed = false, subscribed = false, stage = '连接卡片';
+    let ctrl, listener, closing, closed = false, subscribed = false, stage = '连接卡片';
     const close = async () => {
-      if (closed) return;
+      if (closed) return closing;
       closed = true;
       if (ctrl && listener) ctrl.removeEventListener('characteristicvaluechanged', listener);
       // Disconnect also cancels the subscription. No new GATT operation is
       // queued after an unfinished pairing/read/write times out.
-      try { await device.gatt.disconnect(); } catch {}
+      closing = Promise.resolve().then(() => device.gatt.disconnect());
+      return closing;
     };
     const step = async (name, operation) => {
       stage = name;
@@ -32,7 +33,9 @@ export async function openCardConnection(device, log = console.log, onState = ()
       let timeout;
       const work = Promise.resolve().then(operation);
       // A late connect result must not leave a hidden connection after timeout.
-      work.then(() => { if (closed) { try { device.gatt.disconnect(); } catch {} } }, () => {});
+      work.then(() => {
+        if (closed) Promise.resolve().then(() => device.gatt.disconnect()).catch(() => {});
+      }, () => {});
       try {
         return await Promise.race([work, new Promise((_, reject) => {
           timeout = setTimeout(() => reject(new DOMException(`${name}超时`, 'TimeoutError')), operationTimeout);
@@ -40,11 +43,14 @@ export async function openCardConnection(device, log = console.log, onState = ()
       } finally { clearTimeout(timeout); }
     };
     try {
+      options.onPhase?.(attempt ? 'reconnecting' : 'connecting');
       const server = await step('连接卡片；如出现配对窗口请完成确认', () => device.gatt.connected ? device.gatt : device.gatt.connect());
+      let battery;
+      options.onPhase?.('verifying');
       // The upstream secure firmware verifies encryption through Battery Level
       // BEFORE using the image control service. Never ignore authentication errors.
       try {
-        const battery = await step('读取电量特征 180F/2A19，验证认证', async () => {
+        battery = await step('读取电量特征 180F/2A19，验证认证', async () => {
           const service = await server.getPrimaryService(0x180f);
           const characteristic = await service.getCharacteristic(0x2a19);
           const value = await characteristic.readValue();
@@ -59,6 +65,7 @@ export async function openCardConnection(device, log = console.log, onState = ()
         if (options.pairingOnly) throw new Error('设备未提供 180F/2A19，无法用电量读取验证配对', { cause: error });
         log('未找到电量特征，继续检查传图服务');
       }
+      options.onPhase?.('discovering', battery);
       let data;
       for (let i = 0; i < SERVICES.length; i++) {
         try {
@@ -80,6 +87,7 @@ export async function openCardConnection(device, log = console.log, onState = ()
         else replyError = '卡片拒绝分块查询';
       };
       ctrl.addEventListener('characteristicvaluechanged', listener);
+      options.onPhase?.('checking', battery);
       await step('订阅卡片通知，等待系统完成准备', () => ctrl.startNotifications());
       subscribed = true;
       await sleep(300);
@@ -99,15 +107,21 @@ export async function openCardConnection(device, log = console.log, onState = ()
       listener = null;
       onState('连接验证通过，可以发送');
       log(`✅ 已收到卡片回执，分块数据 ${blockSize} B；此状态不代表已读取系统配对信息`);
-      return { device, ctrl, data, blockSize, subscribed, close };
+      return { device, ctrl, data, blockSize, battery, subscribed, close };
     } catch (error) {
       await close();
       log(`连接准备失败（${stage}）：${error.name || 'Error'}: ${error.message || error}`);
       const details = [error.name, error.message].join(' ');
       const retryable = !/TimeoutError|SecurityError|NotAllowedError|authentication|authorization|encryption|already in progress/i.test(details)
         && /NetworkError|GATT|断开/i.test(details);
-      if (!retryable || attempt === 1) throw new Error(`${stage}失败：${error.message || error}`, { cause: error });
-      log('已释放连接，按原项目流程等待 1.2 秒后重新准备；尚未发送图片');
+      if (!retryable || attempt === 1) {
+        if (error.discoveryTimeout) throw new Error('未能发现传图服务。请确认其他设备已结束传输，唤醒卡片后重新扫描。');
+        if (/10003|权限|蓝牙已关闭|模拟器/.test(error.message)) throw error;
+        const help = error.name === 'TimeoutError' ? '，请唤醒卡片后重试' : '';
+        throw new Error(`${stage}失败：${error.message || error}${help}`, { cause: error });
+      }
+      options.onPhase?.('reconnecting');
+      log('连接已释放，稍后重试');
       await sleep(retryPause);
     }
   }

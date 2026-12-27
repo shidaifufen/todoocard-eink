@@ -10,7 +10,8 @@ import java.net.URLEncoder
 /** Public GitHub layout files only; uses no account credentials. */
 internal object LayoutDownload {
     private const val LAYOUT_ROOT = "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts"
-    data class Scene(val title: String, val group: String, val description: String, val url: String) {
+    data class Scene(val title: String, val group: String, val description: String, val url: String,
+        val branch: String = url, val version: String = "", val versionName: String = "") {
         val searchText: String
             get() {
                 val aliases = when (url.substringAfterLast('/')) {
@@ -18,7 +19,7 @@ internal object LayoutDownload {
                     "history-note.json" -> "历史上的今天 历史上的今日"
                     else -> ""
                 }
-                return "$title $description $group $url $aliases"
+                return "$title $branch $version $versionName $description $group $url $aliases"
             }
     }
     private val hosts = setOf("github.com", "raw.githubusercontent.com", "objects.githubusercontent.com",
@@ -80,9 +81,10 @@ internal object LayoutDownload {
         return LayoutPack.parse(raw)
     }
 
-    fun scenes(): List<Scene> = parseSceneCatalog(downloadWithFallback(URI("$LAYOUT_ROOT/scenes/README.md")))
+    fun scenes(): List<Scene> = parseSceneCatalog(downloadWithFallback(URI("$LAYOUT_ROOT/catalog.json")))
 
     internal fun parseSceneCatalog(markdown: String): List<Scene> {
+        if(markdown.trimStart().startsWith("{")) return parseVersionedCatalog(markdown)
         var group = ""
         val row = Regex("""\|\s*\[([^\]]+)]\(((?:\.\./)?[a-z0-9-]+\.json)\)\s*\|(?:[^|]*\|)?\s*([^|]+)\|\s*""")
         val scenes = markdown.lineSequence().mapNotNull { line ->
@@ -92,6 +94,35 @@ internal object LayoutDownload {
             Scene(title, group, description.trim(), "$LAYOUT_ROOT/$file")
         }.distinctBy { it.url }.toList()
         check(scenes.isNotEmpty()) { "云端暂无可用看板" }
+        return scenes
+    }
+
+    internal fun parseVersionedCatalog(source: String): List<Scene> {
+        val catalog=org.json.JSONObject(source)
+        require(catalog.optInt("catalogVersion")==1) { "云端版式目录版本不受支持" }
+        val scenes = buildList<Scene> {
+            val categories=catalog.optJSONArray("categories") ?: return@buildList
+            for(categoryIndex in 0 until categories.length()) {
+                val category=categories.optJSONObject(categoryIndex) ?: continue
+                val title=category.optString("title").ifBlank { "看板" }
+                val branches=category.optJSONArray("branches") ?: continue
+                for(branchIndex in 0 until branches.length()) {
+                    val branch=branches.optJSONObject(branchIndex) ?: continue
+                    val name=branch.optString("title").ifBlank { branch.optString("id") }
+                    val branchId=branch.optString("id",name)
+                    val versions=branch.optJSONArray("versions") ?: continue
+                    for(versionIndex in 0 until versions.length()) {
+                        val version=versions.optJSONObject(versionIndex) ?: continue
+                        val url=version.optString("url")
+                        if(!url.startsWith("https://raw.githubusercontent.com/shidaifufen/todoocard-eink/") ||
+                            "/layouts/" !in url || url.contains("@") || url.contains("#")) continue
+                        add(Scene(title=name,group=title,description=branch.optString("description"),url=url,branch=branchId,
+                            version=version.optString("id"),versionName=version.optString("name")))
+                    }
+                }
+            }
+        }.distinctBy { it.url }
+        check(scenes.isNotEmpty()) { "云端版式目录没有可用版本" }
         return scenes
     }
 

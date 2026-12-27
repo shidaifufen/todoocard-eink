@@ -470,7 +470,7 @@ object Render {
             M, conditionsBaseline, conditions)
         fill(M, heroBottom, W - M, heroBottom + 5f, YELLOW)
         val cells = listOf("最高" to card.weatherHigh, "最低" to card.weatherLow,
-            "AQI·美标" to card.weatherAqi)
+            "AQI" to card.weatherAqi)
         val cellWidth = (W - 2 * M) / 3f
         cells.forEachIndexed { index, (label, value) ->
             val x = M + index * cellWidth
@@ -528,7 +528,7 @@ object Render {
         val color = when { aqi == null -> WHITE; aqi <= 50 -> GREEN; aqi <= 100 -> YELLOW; else -> RED }
         val ink = if (color == RED) WHITE else BLACK
         cell(316f, 104f, right, splitAQI, color)
-        drawText("空气 AQI·美标", 328f, 135f, paint(17f, ink, true))
+        drawText("空气 AQI", 328f, 135f, paint(17f, ink, true))
         drawText(card.weatherAqi.ifBlank { "--" }, 328f, splitAQI - 25f, paint(46f, ink, true))
         cell(316f, splitAQI + 2f, right, forecastY)
         drawText("湿度 ${card.weatherHumidity.ifBlank { "--" }}%", 328f, splitAQI + (forecastY - splitAQI) * .39f, paint(20f))

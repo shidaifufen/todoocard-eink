@@ -1,0 +1,83 @@
+.signal {
+  --signal:var(--muted);
+  box-sizing:border-box;
+  background:var(--surface);
+  color:var(--ink);
+  padding:15rpx 22rpx;
+  margin-bottom:20rpx;
+  border:1rpx solid var(--line);
+  border-radius:28rpx;
+  box-shadow:0 4rpx 14rpx rgba(19,63,52,.025);
+}
+.signal-idle { --signal:var(--muted); }
+.signal-bad { --signal:var(--danger); }
+.signal-working { --signal:var(--working); }
+.signal-waiting { --signal:var(--warning); }
+.signal-good { --signal:var(--success); }
+button.signal-main {
+  width:100%;
+  margin:0;
+  padding:0;
+  gap:18rpx;
+  min-height:78rpx;
+  background:transparent;
+  justify-content:flex-start;
+  text-align:left;
+  font-weight:400;
+  line-height:1.4;
+}
+.screen-icon {width:78rpx;height:78rpx;flex:none;}
+.signal-text {flex:1;min-width:0;}
+.signal-title {color:var(--ink);font-weight:680;font-size:28rpx;text-overflow:ellipsis;overflow:hidden;}
+.signal-line,.line-title,.device-action,.scan-heading {display:flex;align-items:center;gap:12rpx;}
+.line-title {overflow:hidden;white-space:nowrap;}
+.signal-line {color:var(--signal);font-size:23rpx;line-height:1.45;flex-wrap:wrap;row-gap:0;margin-top:3rpx;white-space:normal;}
+.signal-dot {width:13rpx;height:13rpx;flex:none;background:var(--signal);border-radius:50%;}
+.signal-idle .signal-dot {box-sizing:border-box;border:3rpx solid var(--muted);background:transparent;}
+.device-action {color:var(--accent);font-weight:600;flex:none;font-size:25rpx;padding:12rpx 5rpx 12rpx 0;}
+.checked-time,.battery {font-size:22rpx;color:var(--muted);font-variant-numeric:tabular-nums;}
+.battery {font-weight:550;flex:none;}
+.signal-full {padding:26rpx;}
+.signal-full .screen-icon {width:104rpx;height:104rpx;}
+.signal-full .signal-title {font-size:34rpx;}
+.signal-full .signal-line {font-size:25rpx;}
+.signal-full button.signal-main {gap:20rpx;}
+.device-detail,.error-summary,.guide {
+  margin-top:20rpx;
+  padding:18rpx 22rpx;
+  border-radius:18rpx;
+  color:var(--muted);
+  background:var(--bg);
+  line-height:1.6;
+  font-size:25rpx;
+  overflow-wrap:anywhere;
+  word-break:break-word;
+}
+.signal-bad .device-detail,.error-summary {background:var(--danger-bg);color:var(--danger);}
+.error-summary {margin:10rpx 0 2rpx;font-size:23rpx;}
+.signal-good .device-detail {color:var(--success);background:var(--tint);}
+.device-detail text,.guide text {display:block;}
+.device-detail text + text,.guide text + text {margin-top:8rpx;}
+.repair-title {font-size:28rpx;font-weight:650;}
+.guide {border-top:1rpx solid var(--line);border-radius:0;padding:16rpx 0 0;background:transparent;}
+.device-buttons {margin-top:20rpx;flex-wrap:wrap;}
+.device-buttons button {font-size:26rpx;padding:0 12rpx;}
+.scan-heading {justify-content:space-between;color:var(--muted);margin-top:20rpx;line-height:1.5;font-size:24rpx;}
+.scan-row {min-height:102rpx;}
+.signal .progress {margin-bottom:0;}
+@media (prefers-reduced-motion:no-preference) {
+  .signal-working .signal-dot {animation:blink 1.4s ease-in-out infinite;}
+  @keyframes blink {50%{opacity:.35;}}
+}
+.image-editing .signal {flex:none;margin-bottom:10rpx;padding:8rpx 16rpx;border-radius:20rpx;}
+.image-editing button.signal-main {min-height:48rpx;}
+.image-editing .screen-icon {display:none;}
+.image-editing .signal-text {display:flex;align-items:center;gap:12rpx;}
+.image-editing .line-title {flex-shrink:1;}
+.image-editing .signal-line {flex-shrink:0;white-space:nowrap;margin:0;}
+.image-editing .checked-time,.image-editing .battery {display:none;}
+.image-editing .signal-title {font-size:23rpx;}
+.image-editing .device-action {padding-block:4rpx;font-size:23rpx;}
+
+.signal-compact {position:relative;z-index:0;}
+.image-editing .signal-compact {position:static;}

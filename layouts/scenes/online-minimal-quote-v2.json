@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "name": "极简引文 · v2",
+  "requires": [
+    "text-v2"
+  ],
+  "templates": {
+    "quote": {
+      "name": "极简引文",
+      "sources": [
+        "quote"
+      ],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 792,
+          "fill": "black"
+        },
+        {
+          "type": "text",
+          "x": 36,
+          "y": 30,
+          "width": 460,
+          "height": 44,
+          "text": "{{date}}   {{week}}",
+          "textSize": 22,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "rect",
+          "x": 36,
+          "y": 104,
+          "width": 88,
+          "height": 8,
+          "fill": "yellow"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 156,
+          "width": 460,
+          "height": 450,
+          "text": "{{quote}}",
+          "textSize": 42,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": true,
+          "wrap": true,
+          "verticalAlign": "center",
+          "lineHeight": 1.48
+        },
+        {
+          "type": "rect",
+          "x": 34,
+          "y": 662,
+          "width": 460,
+          "height": 2,
+          "fill": "yellow"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 692,
+          "width": 460,
+          "height": 62,
+          "text": "{{quoteBy}}",
+          "textSize": 24,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center",
+          "align": "right"
+        }
+      ]
+    }
+  }
+}

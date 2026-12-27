@@ -11,6 +11,41 @@ BASE = 'https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layout
 _cache = {}
 
 def parse_catalog(text):
+    try:
+        source = json.loads(text)
+    except (TypeError, json.JSONDecodeError):
+        source = None
+    if isinstance(source, dict) and source.get('catalogVersion') == 1:
+        result = []
+        seen = set()
+        for category in source.get('categories', []):
+            if not isinstance(category, dict):
+                continue
+            for branch in category.get('branches', []):
+                if not isinstance(branch, dict):
+                    continue
+                for version in branch.get('versions', []):
+                    if not isinstance(version, dict):
+                        continue
+                    url = LP.github_url(version.get('url', ''))
+                    if not url.startswith('https://raw.githubusercontent.com/shidaifufen/todoocard-eink/') or '/layouts/' not in url or url in seen:
+                        continue
+                    seen.add(url)
+                    result.append({
+                        'name': branch.get('title', branch.get('id', '看板')),
+                        'title': branch.get('title', branch.get('id', '看板')),
+                        'kind': branch.get('kind', ''),
+                        'group': category.get('title', branch.get('group', '')),
+                        'category': category.get('id', ''),
+                        'categoryTitle': category.get('title', ''),
+                        'description': branch.get('description', ''),
+                        'branch': branch.get('id', ''),
+                        'branchTitle': branch.get('title', ''),
+                        'version': version.get('id', ''),
+                        'versionName': version.get('name', version.get('id', '')),
+                        'url': url,
+                    })
+        return result
     result = []
     seen = set()
     for line in text.splitlines():
@@ -29,7 +64,7 @@ def catalog(force=False):
     if _cache.get('at', 0) > time.monotonic() - 1200 and not force:
         return _cache['value']
     try:
-        address = BASE+'README.md' + ('?refresh='+str(time.time_ns()) if force else '')
+        address = BASE.removesuffix('scenes/')+'catalog.json' + ('?refresh='+str(time.time_ns()) if force else '')
         request = urllib.request.Request(address, headers={'User-Agent':'TodooCard-Catalog','Cache-Control':'no-cache'})
         with urllib.request.build_opener(LP.GitHubRedirect()).open(request, timeout=6) as response:
             raw = response.read(256*1024+1)
@@ -44,5 +79,8 @@ def catalog(force=False):
     except (OSError, ValueError) as error:
         items = (_cache.get('value') or {}).get('items')
         if not items:
+            local = Path(__file__).parent/'web/online/catalog.json'
+            items = parse_catalog(local.read_text('utf-8')) if local.exists() else []
+        if not items:
             items = json.loads((Path(__file__).parent/'web/online/cloud-layouts.json').read_text('utf-8'))
-        return dict(ok=True, items=items, cached=True, notice='目录联网失败，显示本地目录；获取具体版式仍需联网。')
+        return dict(ok=True, items=items, cached=True, notice='显示本地目录，实时看板需联网。')

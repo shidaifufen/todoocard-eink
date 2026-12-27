@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "name": "桌面名片 · v2",
+  "requires": [
+    "text-v2"
+  ],
+  "templates": {
+    "custom": {
+      "name": "桌面名片",
+      "sources": [],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 202,
+          "fill": "blue"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 46,
+          "width": 460,
+          "height": 114,
+          "text": "{{customTitle}}",
+          "textSize": 53,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 245,
+          "width": 460,
+          "height": 405,
+          "text": "{{customText}}",
+          "textSize": 28,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": false,
+          "wrap": true,
+          "verticalAlign": "center",
+          "lineHeight": 1.48
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 690,
+          "width": 464,
+          "height": 2,
+          "fill": "black"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 708,
+          "width": 460,
+          "height": 46,
+          "text": "{{date}}",
+          "textSize": 21,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "blue",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center",
+          "align": "right"
+        }
+      ]
+    }
+  }
+}

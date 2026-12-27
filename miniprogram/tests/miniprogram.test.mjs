@@ -6,7 +6,7 @@ import {duePlans} from '../lib/store.js';
 import {parsePack,githubFile} from '../shared/layout-pack.js';
 import {hasHan,stripSeparators} from '../shared/text.js';
 
-function bluetooth({mtu=247,failBattery=false,disconnectAt=-1}={}) {
+function bluetooth({mtu=247,failBattery=false,disconnectAt=-1,connectionError}={}) {
   const full = value => '0000'+value+'-0000-1000-8000-00805f9b34fb';
   const deviceId = 'FF:FF:00:12:34:56';
   const control = full('fef1');
@@ -19,7 +19,11 @@ function bluetooth({mtu=247,failBattery=false,disconnectAt=-1}={}) {
   };
   globalThis.wx={
     getDeviceInfo:()=>({platform:'android'}), openBluetoothAdapter:ok(),
-    createBLEConnection:({success})=>{operations.push('connect');success();},
+    createBLEConnection:({success,fail})=>{
+      operations.push('connect');
+      if (connectionError) fail(connectionError);
+      else success();
+    },
     closeBLEConnection:({success})=>{operations.push('disconnect');success();},
     setBLEMTU:({success,mtu})=>{operations.push('mtu:'+mtu);success();},
     getBLEMTU:ok({mtu}),
@@ -179,6 +183,26 @@ test('Bluetooth initialization explains simulator, switch and permission failure
   assert.equal(fake.operations.length, 0);
 });
 
+test('iPhone 10003 stale pairing error gives repair steps before any BLE write', async () => {
+  const fake=bluetooth({connectionError:{errCode:10003,
+    errMsg:'createBLEConnection:fail Peer removed pairing information'}});
+  wx.getDeviceInfo=()=>({platform:'ios'});
+  const states=[];
+  await assert.rejects(verify(fake.device,()=>{},step=>states.push(step)), error=>{
+    assert.match(error.message,/旧蓝牙配对记录与卡片不一致.*10003|卡片与手机的旧蓝牙配对记录不一致.*10003/);
+    assert.match(error.message,/设置 → 蓝牙/);
+    assert.match(error.message,/忽略此设备/);
+    assert.match(error.message,/长按卡片背面按钮约 5 秒唤醒/);
+    assert.match(error.message,/重新扫描并选择卡片/);
+    assert.match(error.message,/系统配对提示时点“配对”/);
+    assert.doesNotMatch(error.message,/FF:FF:00:12:34:56/);
+    return true;
+  });
+  assert.deepEqual(states,['连接卡片；如出现配对窗口请完成确认']);
+  assert.deepEqual(fake.operations,['connect']);
+  assert.equal(fake.chars.size,0);
+});
+
 test('Scan startup failure releases the listener and can be retried', async () => {
   const fake = bluetooth();
   const startDiscovery = wx.startBluetoothDevicesDiscovery;
@@ -197,7 +221,7 @@ test('Scan can reuse an already-open adapter when WeChat reports it is available
   wx.getBluetoothAdapterState = ({ success }) => success({ available, discovering: false });
   assert.equal((await scanCards(() => {}, false, 0)).length, 1);
   available = false;
-  await assert.rejects(scanCards(() => {}, false, 0), /初始化蓝牙失败.*already opened/);
+  await assert.rejects(scanCards(() => {}, false, 0), /模拟器暂时无法访问蓝牙/);
   assert.equal(fake.scanner.size, 0);
 });
 

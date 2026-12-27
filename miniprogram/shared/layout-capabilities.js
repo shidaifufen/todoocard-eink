@@ -1,3 +1,5 @@
+import {drawTextBox} from './typography.js';
+import {drawForecast} from './weather-charts.js';
 // Optional portable extensions; legacy nodes keep their original rendering path.
 export const features = ['text-v2', 'chart-v2', 'layout-adjustments', 'viewport'];
 export const textKeys = 'baseline verticalAlign overflow minTextSize maxTextSize fontFamily lineGap'.split(' ');
@@ -53,46 +55,19 @@ export function requiredFeatures(template){
     if(n.type==='forecastBars'&&chartKeys.some(k=>own(n,k)))f.add('chart-v2');
   }return [...f];
 }
-export function writeTextV2(ctx,n,text,w,h,ink,scale,spacing,rowsOf){
-  const minimum=n.minTextSize??10, mode=n.overflow??(n.shrink===false?'clip':'shrink');
-  let size=clamp((n.textSize??24)*clamp(scale,.8,1.5),minimum,n.maxTextSize??240),rows,step,ascent,descent;
-  const measure=s=>ctx.measureText(s).width;
-  function calculate(){
-    ctx.font=(n.bold?'700 ':'400 ')+size+'px '+(n.fontFamily==='mono'?'monospace':'"PingFang SC","Microsoft YaHei",sans-serif');
-    const m=ctx.measureText('国Ag');ascent=m.fontBoundingBoxAscent??size*1.05615234;descent=m.fontBoundingBoxDescent??size*.2709961;
-    step=n.lineGap? n.lineGap*clamp(spacing,.8,1.6):Math.max(ascent+descent,size*(n.lineHeight??1.4)*clamp(spacing,.8,1.6));
-    rows=rowsOf(text,measure,w,n.wrap!==false);
-  }
-  calculate();
-  const fits=()=>rows.every(r=>measure(r)<=w)&&(n.baseline??ascent)+(rows.length-1)*step+descent<=h&&(!own(n,'baseline')||n.baseline-ascent>=0);
-  while(mode==='shrink'&&size>minimum&&!fits()){size=Math.max(minimum,size-1);calculate();}
-  const extent=ascent+descent+(rows.length-1)*step;
-  const baseline=n.baseline??ascent+Math.max(0,h-extent)*({top:0,center:.5,bottom:1}[n.verticalAlign||'top']);
-  const count=Math.max(0,Math.floor((h-baseline-(mode==='clip'?0:descent))/step)+1);
-  ctx.textBaseline='alphabetic';ctx.textAlign=n.align||'left';ctx.fillStyle=ink;
-  const x={left:0,center:w/2,right:w}[ctx.textAlign];
-  rows.slice(0,count).forEach((original,i)=>{
-    let row=original;
-    if(mode!=='clip'&&(measure(row)>w||i===count-1&&rows.length>count)){
-      const points=Array.from(row);while(points.length&&measure(points.join('')+'…')>w)points.pop();
-      row=measure('…')<=w?points.join('')+'…':'';
-    }ctx.fillText(row,x,baseline+i*step);
+
+export function writeTextV2(ctx, node, text, width, height, ink, scale, spacing) {
+  return drawTextBox(ctx, text, 0, 0, width, height, {
+    size:(node.textSize ?? 24) * clamp(scale,.8,1.5),
+    minimum:node.minTextSize, maximum:node.maxTextSize, bold:node.bold,
+    mono:node.fontFamily === 'mono', wrap:node.wrap, ink, align:node.align,
+    baseline:node.baseline, verticalAlign:node.verticalAlign,
+    lineHeight:node.lineHeight, lineGap:node.lineGap, spacing,
+    mode:node.overflow ?? (node.shrink === false ? 'clip' : 'shrink'),
   });
 }
-export function forecastV2(ctx,n,st,w,h,ink,scale,spacing,black){
-  const size=clamp((n.textSize??20)*clamp(scale,.8,1.5),n.minTextSize??18,n.maxTextSize??240);
-  ctx.font='700 '+size+'px "PingFang SC","Microsoft YaHei",sans-serif';ctx.fillStyle=black;ctx.textBaseline='alphabetic';ctx.textAlign='left';
-  const first=n.firstBaseline??Math.max(18,20*scale), desired=n.rowGap??Math.max(22,27*spacing*((st.elementSpacing||100)/100));
-  const gap=Math.max(1,Math.min(desired,(h-first-5)/2));
-  const days=(st.weather?.daily3||[]).filter(v=>Number.isFinite(v.lo)&&Number.isFinite(v.hi)).slice(0,3);
-  if(!days.length){ctx.fillText('刷新天气后显示三天预报',0,first);return;}
-  const lo=Math.min(...days.map(v=>v.lo)),hi=Math.max(...days.map(v=>v.hi)),span=Math.max(1,hi-lo);
-  const values=days.map(v=>v.lo+'~'+v.hi+'°'),valueWidth=Math.max(...values.map(v=>ctx.measureText(v).width));
-  const labelWidth=w*(n.labelFraction??.39),start=labelWidth+9,valueStart=w-valueWidth,barWidth=Math.max(6,valueStart-start-12);
-  days.forEach((v,i)=>{const y=first+i*gap;let label=v.label+' '+v.text;
-    while(label.length>1&&ctx.measureText(label).width>labelWidth)label=label.slice(0,-1);
-    ctx.fillStyle=black;ctx.fillText(label,0,y);ctx.fillText(values[i],valueStart,y);
-    const a=start+(v.lo-lo)*(barWidth-5)/span,b=start+(v.hi-lo)*(barWidth-5)/span;
-    ctx.fillStyle=ink;ctx.fillRect(a,y-3-(n.barHeight??9),Math.max(5,b-a),n.barHeight??9);
-  });
+
+export function forecastV2(ctx, node, state, width, height, ink, scale, spacing) {
+  return drawForecast(ctx, state.weather?.daily3, width, height, ink, scale, spacing,
+    (state.elementSpacing || 100) / 100, node);
 }

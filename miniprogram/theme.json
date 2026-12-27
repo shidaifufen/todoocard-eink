@@ -1,10 +1,10 @@
 {
   "light": {
-    "bar": "#f4f6f1",
+    "bar": "#f4f7f5",
     "ink": "black"
   },
   "dark": {
-    "bar": "#14221e",
+    "bar": "#101c19",
     "ink": "white"
   }
 }

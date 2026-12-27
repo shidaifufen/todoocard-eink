@@ -5,6 +5,8 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.net.URI
 
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [34])
 class LayoutDownloadTest {
     @Test fun officialSceneIndexSupportsBothTableFormatsAndIgnoresExternalLinks() {
         val scenes = LayoutDownload.parseSceneCatalog("""
@@ -54,5 +56,28 @@ class LayoutDownloadTest {
         assertEquals("https://api.github.com/repos/owner/repo/contents/layouts/default.json?ref=main",
             LayoutDownload.apiFallback(LayoutDownload.resolve("https://github.com/owner/repo/raw/refs/heads/main/layouts/default.json")).toString())
         assertNull(LayoutDownload.apiFallback(URI("https://github.com/owner/repo/releases/download/v1/default.json")))
+    }
+
+    @Test fun versionedCatalogKeepsCategoriesBranchesAndPinnedVersionsSelectable() {
+        val rows=LayoutDownload.parseVersionedCatalog("""{
+          "catalogVersion":1,"categories":[{"id":"weather","title":"天气","branches":[
+            {"id":"weather-dashboard","title":"天气 · 大字卡","description":"天气分区排版","versions":[
+              {"id":"v2","name":"清晰天气 · v2","url":"https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/weather-dashboard-v2.json"},
+              {"id":"v1","name":"经典布局 · v1","url":"https://raw.githubusercontent.com/shidaifufen/todoocard-eink/v1.0.39-macos/layouts/scenes/online-weather-field.json"},
+              {"id":"bad","name":"外部","url":"https://example.com/layout.json"}
+            ]}
+          ]}]}""")
+        assertEquals(2,rows.size)
+        assertEquals("天气",rows.first().group)
+        assertEquals("weather-dashboard",rows.first().branch)
+        assertEquals("v2",rows.first().version)
+        assertEquals("清晰天气 · v2",rows.first().versionName)
+        val pack = LayoutPack.parse(java.io.File("../../layouts/scenes/weather-dashboard-v2.json").readText())
+        val (old, id) = CloudBoards.add(emptyList(), pack, rows.last().url)
+        val (next, sameId) = CloudBoards.add(old, pack, rows.first().url, rows.map { it.url }.toSet())
+        assertEquals(id, sameId)
+        assertEquals(rows.first().url, next.single().origin)
+        assertTrue(rows[0].url.contains("weather-dashboard-v2.json"))
+        assertTrue(rows[1].url.contains("v1.0.39-macos"))
     }
 }

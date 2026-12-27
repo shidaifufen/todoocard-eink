@@ -36,10 +36,25 @@ struct WorkspaceView: View {
         }
         .tint(.primary)
         .preferredColorScheme(theme == "light" ? .light : theme == "dark" ? .dark : nil)
+        .sheet(item: $model.layoutPreview) { card in
+            NavigationStack {
+                ScrollView { preview(card).padding() }
+                    .navigationTitle(card.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("取消") { model.layoutPreview = nil }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("使用此版本") { model.applyLayoutPreview(card) }
+                        }
+                    }
+            }
+        }
         .sheet(isPresented: $showDevices) { devicePicker }
         .sheet(isPresented: $showMediaSearch) { mediaSearch }
         .sheet(isPresented: $showLyricsPicker) { lyricsPicker }
-        .onAppear { model.importSharedPhotoIfAvailable() }
+        .onAppear { model.importSharedPhotoIfAvailable(); Task { await model.loadLayoutCatalog() } }
         .onChange(of: scenePhase) { phase in if phase == .active { model.importSharedPhotoIfAvailable() } }
         .onOpenURL { url in
             if url.scheme == "todocard", url.host == "shuffle" {
@@ -166,7 +181,27 @@ struct WorkspaceView: View {
                             Button("恢复默认") { resetImageAdjustments() }
                         }
                     }
-                    Section("导入云端看板") {
+                    Section("官方看板目录") {
+                        if model.layoutCategories.isEmpty {
+                            Text(model.layoutCatalogMessage.isEmpty ? "正在读取版本目录…" : model.layoutCatalogMessage)
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Picker("卡片类型", selection: Binding(get: { model.layoutCategoryID }, set: model.chooseLayoutCategory)) {
+                                ForEach(model.layoutCategories) { category in Text(category.title).tag(category.id) }
+                            }
+                            Picker("样式分支", selection: Binding(get: { model.layoutBranchID }, set: model.chooseLayoutBranch)) {
+                                ForEach(model.layoutBranches) { branch in Text(branch.title).tag(branch.id) }
+                            }
+                            Picker("版本", selection: Binding(get: { model.layoutVersionID }, set: model.chooseLayoutVersion)) {
+                                ForEach(model.layoutVersions) { version in Text(version.name).tag(version.id) }
+                            }
+                            Button { Task { await model.importSelectedLayoutVersion() } } label: {
+                                Label(model.loading ? "正在获取…" : "预览并添加所选版本", systemImage: "arrow.down.doc")
+                            }.disabled(model.selectedLayoutVersion == nil || model.loading)
+                        }
+                        Button("刷新官方目录") { Task { await model.loadLayoutCatalog(force: true) } }.disabled(model.loading)
+                    }
+                    Section("导入自定义看板") {
                         TextField("GitHub 文件链接或 raw 链接", text: $cloudURL).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
                         Button { Task { await model.importCloudCard(from: cloudURL) } } label: { Label(model.loading ? "导入中…" : "导入", systemImage: "arrow.down.doc") }.disabled(cloudURL.isEmpty || model.loading)
                         Text("导入 JSON 看板配置并保存为本地副本。").font(.caption).foregroundStyle(.secondary)

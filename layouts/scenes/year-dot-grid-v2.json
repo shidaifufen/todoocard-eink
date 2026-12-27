@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "name": "年度点阵 · v2",
+  "requires": [
+    "text-v2"
+  ],
+  "templates": {
+    "progress": {
+      "name": "年度点阵",
+      "sources": [],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 130,
+          "fill": "black"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 16,
+          "width": 464,
+          "height": 58,
+          "text": "{{year}} 年进度",
+          "textSize": 38,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 79,
+          "width": 460,
+          "height": 35,
+          "text": "{{date}}   {{week}}",
+          "textSize": 21,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 178,
+          "width": 464,
+          "height": 184,
+          "text": "{{yearPercent}}%",
+          "textSize": 126,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "blue",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "block",
+          "blockType": "dots",
+          "x": 34,
+          "y": 407,
+          "width": 460,
+          "height": 105,
+          "color": "blue"
+        },
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 600,
+          "width": 528,
+          "height": 192,
+          "fill": "yellow"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 630,
+          "width": 464,
+          "height": 112,
+          "text": "{{month}} 月 {{day}} 日",
+          "textSize": 58,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        }
+      ]
+    }
+  }
+}

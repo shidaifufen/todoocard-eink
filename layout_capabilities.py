@@ -116,7 +116,7 @@ def forecast(d,n,weather,w,h,ink,scale,spacing,R):
     if not count:return
     days,labels,values=days[:count],labels[:count],values[:count]
     first=clamp(n.get('firstBaseline',top),top,max(top,h-bottom-max(0,count-1)*(glyph+3)))
-    desired=n.get('rowGap',h/(count+.65))*spacing
+    desired=n['rowGap'] if 'rowGap' in n.get('adjustments', {}) else n.get('rowGap',h/(count+.65))*spacing
     gap=clamp(desired,glyph+3,(h-first-bottom)/max(1,count-1)) if count>1 else 0
     value_start=w-value_width
     label_width=min(w*n.get('labelFraction',.39),max(0,value_start-42))
@@ -161,7 +161,7 @@ def weather_hours(d,weather,w,h,ink,scale,spacing,R):
     ceiling=glyph*2+gap+5
     span=max(0,floor-ceiling)
     points=[((i+.5)*cell,ceiling+span*(1-(v['temp']-lo)/(hi-lo))) for i,v in enumerate(hours)]
-    if len(points)>1:d.line(points,fill=ink,width=3)
+    if len(points)>1:d.line(points,fill=ink,width=2)
     for i,((x,y),v) in enumerate(zip(points,hours)):
         d.ellipse((x-3,y-3,x+3,y+3),fill=R.RED)
         text=ellipsis(temps[i],font,cell-6)

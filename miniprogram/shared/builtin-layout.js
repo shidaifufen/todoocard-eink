@@ -1,4 +1,4 @@
-// Weather boards from layouts/default.json.
+// Built-in weather frames for the 528 × 792 display.
 export const builtinWeather = {
   "weather": {
     "name": "天气看板",
@@ -57,9 +57,9 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 32,
-        "y": 131,
+        "y": 107,
         "width": 310,
-        "height": 138,
+        "height": 120,
         "text": "{{weatherTemp}}°",
         "textSize": 116,
         "color": "red",
@@ -69,7 +69,7 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 32,
-        "y": 272,
+        "y": 237,
         "width": 330,
         "height": 44,
         "text": "{{weatherText}}",
@@ -81,14 +81,14 @@ export const builtinWeather = {
       {
         "type": "weatherIcon",
         "x": 371,
-        "y": 165,
+        "y": 118,
         "width": 116,
         "height": 116
       },
       {
         "type": "rect",
         "x": 32,
-        "y": 335,
+        "y": 291,
         "width": 464,
         "height": 8,
         "fill": "yellow"
@@ -96,9 +96,9 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 32,
-        "y": 374,
+        "y": 311,
         "width": 145,
-        "height": 29,
+        "height": 32,
         "text": "最高",
         "textSize": 20,
         "color": "black"
@@ -106,9 +106,9 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 32,
-        "y": 405,
+        "y": 351,
         "width": 145,
-        "height": 49,
+        "height": 51,
         "text": "{{weatherHigh}}°",
         "textSize": 37,
         "color": "black",
@@ -118,7 +118,7 @@ export const builtinWeather = {
       {
         "type": "rect",
         "x": 32,
-        "y": 465,
+        "y": 411,
         "width": 32,
         "height": 7,
         "fill": "red"
@@ -126,9 +126,9 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 186.66666666666666,
-        "y": 374,
+        "y": 311,
         "width": 145,
-        "height": 29,
+        "height": 32,
         "text": "最低",
         "textSize": 20,
         "color": "black"
@@ -136,9 +136,9 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 186.66666666666666,
-        "y": 405,
+        "y": 351,
         "width": 145,
-        "height": 49,
+        "height": 51,
         "text": "{{weatherLow}}°",
         "textSize": 37,
         "color": "black",
@@ -148,7 +148,7 @@ export const builtinWeather = {
       {
         "type": "rect",
         "x": 186.66666666666666,
-        "y": 465,
+        "y": 411,
         "width": 32,
         "height": 7,
         "fill": "blue"
@@ -156,19 +156,19 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 341.3333333333333,
-        "y": 374,
+        "y": 311,
         "width": 145,
-        "height": 29,
-        "text": "AQI·美标",
+        "height": 32,
+        "text": "AQI",
         "textSize": 20,
         "color": "black"
       },
       {
         "type": "text",
         "x": 341.3333333333333,
-        "y": 405,
+        "y": 351,
         "width": 145,
-        "height": 49,
+        "height": 51,
         "text": "{{weatherAqi}}",
         "textSize": 37,
         "color": "green",
@@ -178,7 +178,7 @@ export const builtinWeather = {
       {
         "type": "rect",
         "x": 341.3333333333333,
-        "y": 465,
+        "y": 411,
         "width": 32,
         "height": 7,
         "fill": "green"
@@ -186,7 +186,7 @@ export const builtinWeather = {
       {
         "type": "rect",
         "x": 32,
-        "y": 495,
+        "y": 430,
         "width": 464,
         "height": 2,
         "fill": "black"
@@ -194,16 +194,16 @@ export const builtinWeather = {
       {
         "type": "weatherHours",
         "x": 32,
-        "y": 505,
+        "y": 442,
         "width": 464,
-        "height": 122
+        "height": 143
       },
       {
         "type": "text",
         "x": 32,
-        "y": 631,
+        "y": 596,
         "width": 464,
-        "height": 31,
+        "height": 32,
         "text": "未来三天 · 气温范围",
         "textSize": 21,
         "color": "black",
@@ -212,17 +212,17 @@ export const builtinWeather = {
       {
         "type": "forecastBars",
         "x": 32,
-        "y": 661,
+        "y": 636,
         "width": 464,
-        "height": 79
+        "height": 109
       },
       {
         "type": "text",
         "x": 32,
-        "y": 744,
+        "y": 753,
         "width": 464,
-        "height": 28,
-        "text": "Open-Meteo · {{weatherUpdated}}",
+        "height": 27,
+        "text": "{{weatherSource}} · {{weatherUpdated}}",
         "textSize": 16,
         "color": "black"
       }
@@ -240,9 +240,7 @@ export const builtinWeather = {
         "y": 32,
         "width": 464,
         "height": 84,
-        "fill": "white",
-        "border": "black",
-        "borderWidth": 2
+        "fill": "white"
       },
       {
         "type": "rect",
@@ -250,16 +248,14 @@ export const builtinWeather = {
         "y": 32,
         "width": 186,
         "height": 84,
-        "fill": "yellow",
-        "border": "black",
-        "borderWidth": 2
+        "fill": "yellow"
       },
       {
         "type": "text",
         "x": 46,
-        "y": 42,
+        "y": 39,
         "width": 248,
-        "height": 40,
+        "height": 36,
         "text": "{{weatherCity}}",
         "textSize": 29,
         "color": "black",
@@ -269,9 +265,9 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 46,
-        "y": 81,
+        "y": 80,
         "width": 248,
-        "height": 25,
+        "height": 28,
         "text": "色块天气",
         "textSize": 17,
         "color": "black"
@@ -279,9 +275,9 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 330,
-        "y": 40,
+        "y": 39,
         "width": 150,
-        "height": 34,
+        "height": 30,
         "text": "{{week}}",
         "textSize": 25,
         "color": "black",
@@ -290,9 +286,9 @@ export const builtinWeather = {
       {
         "type": "text",
         "x": 330,
-        "y": 73,
+        "y": 75,
         "width": 150,
-        "height": 34,
+        "height": 33,
         "text": "{{time}}",
         "textSize": 26,
         "color": "black"
@@ -303,9 +299,7 @@ export const builtinWeather = {
         "y": 116,
         "width": 278,
         "height": 250,
-        "fill": "white",
-        "border": "black",
-        "borderWidth": 2
+        "fill": "white"
       },
       {
         "type": "rect",
@@ -313,9 +307,7 @@ export const builtinWeather = {
         "y": 116,
         "width": 186,
         "height": 132,
-        "fill": "aqiColor",
-        "border": "black",
-        "borderWidth": 2
+        "fill": "aqiColor"
       },
       {
         "type": "rect",
@@ -323,15 +315,13 @@ export const builtinWeather = {
         "y": 248,
         "width": 186,
         "height": 118,
-        "fill": "white",
-        "border": "black",
-        "borderWidth": 2
+        "fill": "white"
       },
       {
         "type": "text",
         "x": 48,
         "y": 145,
-        "width": 246,
+        "width": 189,
         "height": 107,
         "text": "{{weatherTemp}}°",
         "textSize": 88,
@@ -374,7 +364,7 @@ export const builtinWeather = {
         "y": 126,
         "width": 162,
         "height": 28,
-        "text": "空气 AQI·美标",
+        "text": "空气 AQI",
         "textSize": 17,
         "color": "aqiInk",
         "bold": true
@@ -415,9 +405,7 @@ export const builtinWeather = {
         "y": 366,
         "width": 464,
         "height": 167,
-        "fill": "white",
-        "border": "black",
-        "borderWidth": 2
+        "fill": "white"
       },
       {
         "type": "text",
@@ -435,7 +423,7 @@ export const builtinWeather = {
         "x": 46,
         "y": 416,
         "width": 436,
-        "height": 101
+        "height": 110
       },
       {
         "type": "rect",
@@ -443,9 +431,7 @@ export const builtinWeather = {
         "y": 533,
         "width": 232,
         "height": 187,
-        "fill": "blue",
-        "border": "black",
-        "borderWidth": 2
+        "fill": "blue"
       },
       {
         "type": "rect",
@@ -453,9 +439,7 @@ export const builtinWeather = {
         "y": 533,
         "width": 232,
         "height": 187,
-        "fill": "white",
-        "border": "black",
-        "borderWidth": 2
+        "fill": "white"
       },
       {
         "type": "text",
@@ -472,7 +456,7 @@ export const builtinWeather = {
         "type": "text",
         "x": 46,
         "y": 587,
-        "width": 50,
+        "width": 52,
         "height": 27,
         "text": "日出",
         "textSize": 17,
@@ -492,7 +476,7 @@ export const builtinWeather = {
         "type": "text",
         "x": 46,
         "y": 652,
-        "width": 50,
+        "width": 52,
         "height": 27,
         "text": "日落",
         "textSize": 17,
@@ -524,7 +508,7 @@ export const builtinWeather = {
         "x": 278,
         "y": 584,
         "width": 200,
-        "height": 70,
+        "height": 78,
         "text": "{{wearAdvice}}",
         "textSize": 20,
         "color": "black"
@@ -545,9 +529,7 @@ export const builtinWeather = {
         "y": 720,
         "width": 464,
         "height": 40,
-        "fill": "white",
-        "border": "black",
-        "borderWidth": 2
+        "fill": "white"
       },
       {
         "type": "text",
@@ -555,9 +537,97 @@ export const builtinWeather = {
         "y": 727,
         "width": 436,
         "height": 27,
-        "text": "Open-Meteo · 城市天气与空气质量",
+        "text": "{{weatherSource}} · 城市天气与空气质量",
         "textSize": 16,
         "color": "black"
+      },
+      {
+        "type": "rect",
+        "x": 32,
+        "y": 32,
+        "width": 464,
+        "height": 2,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 32,
+        "y": 758,
+        "width": 464,
+        "height": 2,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 32,
+        "y": 34,
+        "width": 2,
+        "height": 724,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 494,
+        "y": 34,
+        "width": 2,
+        "height": 724,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 34,
+        "y": 115,
+        "width": 460,
+        "height": 2,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 311,
+        "y": 247,
+        "width": 183,
+        "height": 2,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 34,
+        "y": 365,
+        "width": 460,
+        "height": 2,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 34,
+        "y": 532,
+        "width": 460,
+        "height": 2,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 34,
+        "y": 719,
+        "width": 460,
+        "height": 2,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 309,
+        "y": 34,
+        "width": 2,
+        "height": 331,
+        "fill": "black"
+      },
+      {
+        "type": "rect",
+        "x": 263,
+        "y": 534,
+        "width": 2,
+        "height": 185,
+        "fill": "black"
       }
     ]
   }

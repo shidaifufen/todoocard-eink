@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 1,
+  "name": "清晰天气 · v2",
+  "requires": [
+    "text-v2",
+    "chart-v2",
+    "layout-adjustments"
+  ],
+  "templates": {
+    "weather": {
+      "name": "清晰天气",
+      "sources": [
+        "weather"
+      ],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 116,
+          "fill": "blue"
+        },
+        {
+          "type": "text",
+          "x": 30,
+          "y": 16,
+          "width": 468,
+          "height": 46,
+          "text": "{{weatherCity}}",
+          "textSize": 38,
+          "color": "white",
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "shrink"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 66,
+          "width": 460,
+          "height": 32,
+          "text": "{{date}}  ·  {{week}}",
+          "textSize": 19,
+          "color": "white",
+          "minTextSize": 18,
+          "overflow": "shrink"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 135,
+          "width": 310,
+          "height": 110,
+          "text": "{{weatherTemp}}°",
+          "textSize": 96,
+          "color": "blue",
+          "bold": true,
+          "minTextSize": 48,
+          "maxTextSize": 108,
+          "overflow": "shrink"
+        },
+        {
+          "type": "weatherIcon",
+          "x": 370,
+          "y": 143,
+          "width": 118,
+          "height": 118
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 251,
+          "width": 464,
+          "height": 45,
+          "text": "{{weatherText}}  ·  {{weatherLow}}° 至 {{weatherHigh}}°",
+          "textSize": 27,
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "shrink"
+        },
+        {
+          "type": "rect",
+          "x": 28,
+          "y": 316,
+          "width": 472,
+          "height": 71,
+          "fill": "yellow"
+        },
+        {
+          "type": "text",
+          "x": 42,
+          "y": 331,
+          "width": 445,
+          "height": 40,
+          "text": "体感 {{weatherFeels}}°   湿度 {{weatherHumidity}}%   AQI {{weatherAqi}}",
+          "textSize": 22,
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "shrink"
+        },
+        {
+          "type": "weatherHours",
+          "x": 30,
+          "y": 409,
+          "width": 468,
+          "height": 136,
+          "color": "blue"
+        },
+        {
+          "type": "rect",
+          "x": 30,
+          "y": 557,
+          "width": 468,
+          "height": 2,
+          "fill": "black"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 569,
+          "width": 460,
+          "height": 38,
+          "text": "未来三天 · 气温范围",
+          "textSize": 24,
+          "bold": true,
+          "minTextSize": 18,
+          "overflow": "shrink"
+        },
+        {
+          "type": "forecastBars",
+          "x": 32,
+          "y": 613,
+          "width": 462,
+          "height": 108,
+          "color": "blue",
+          "textSize": 24,
+          "minTextSize": 18,
+          "maxTextSize": 30,
+          "labelFraction": 0.38,
+          "rowGap": 34,
+          "adjustments": {"rowGap": {"lineSpacing": 12, "min": 31, "max": 36}}
+        },
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 741,
+          "width": 528,
+          "height": 51,
+          "fill": "blue"
+        },
+        {
+          "type": "text",
+          "x": 30,
+          "y": 751,
+          "width": 468,
+          "height": 32,
+          "text": "日出 {{weatherSunrise}}  ·  日落 {{weatherSunset}}  ·  {{weatherSource}}",
+          "textSize": 18,
+          "minTextSize": 18,
+          "color": "white",
+          "overflow": "shrink"
+        }
+      ]
+    }
+  }
+}

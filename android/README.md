@@ -2,7 +2,9 @@
 
 TodooCard / T3 六色墨水屏的**原生安卓客户端**：Compose UI、原生 BLE、前台服务 + WorkManager 后台推送、系统照片选择器读相册。
 
-> 状态：**v0.1 骨架**。已实现「选照片 → 六色打包 → BLE 直推」与协议常量化；模板渲染、定时策略、相册批量仍待补齐。
+## 1.8.40 版
+
+打开「卡片 → 云端看板 → 官方场景」，按类型筛选，点击样式下的版本查看预览。确认切换后，计划沿用原看板 ID。打开「我的看板 → 版式更新 / 历史」可恢复个人修改。应用内提供官方目录和静态版式副本，实时资讯需联网。
 
 ## 兼容性
 
@@ -19,8 +21,8 @@ TodooCard / T3 六色墨水屏的**原生安卓客户端**：Compose UI、原生
 
 没有本地 Android SDK 也能出包——用 GitHub Actions：
 
-1. 仓库 → Actions → `build-apk` → Run workflow
-2. 下载产物 `todocard-debug-apk`（debug 签名，可直接安装）
+1. 打开仓库的 Actions，选择 build-android 运行签名构建。
+2. 检查测试、固定签名、模拟器启动和覆盖升级结果。签名 APK 位于 todocard-release-apk，发行操作见 [签名说明](SIGNING.md)。
 
 本地构建（需 JDK 17 + Android SDK 35）：
 
@@ -38,11 +40,3 @@ gradle assembleDebug
 - **BLE 协议**：`BleClient.kt` 实现服务/特征发现、通知订阅、命令 01/03、数据块 `[idx LE32]+chunk`、回执 `05 00 <idx>` / `05 08`
 - **相册**：系统照片选择器（Photo Picker），Android 13+ 无需存储权限
 - **后台**：`PushService`（前台服务 + 常驻通知）+ `PushWorker`（WorkManager 周期任务）
-
-## 待办（按优先级）
-
-1. 模板渲染（14 个模板的 Compose Canvas 版，或内嵌渲染器）
-2. 定时策略：工作日/周末、间隔推送、免打扰时段
-3. 相册批量与收藏、轮播牌堆
-4. 图片压缩包（QuickLZ level-3）——legacy 包 218 KB 传输慢，压缩后约 21 KB
-5. 首次连接的系统配对引导

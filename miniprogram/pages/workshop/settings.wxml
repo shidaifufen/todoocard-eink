@@ -1,0 +1,112 @@
+<view wx:if="{{nav === 'settings'}}">
+  <view wx:if="{{status}}" class="status settings-status" aria-role="status">{{status}}</view>
+  <view class="surface preferences">
+    <view class="setting-section">
+      <button class="section-button" data-id="source" bindtap="toggleSettings" aria-expanded="{{settingsGroup === 'source'}}">
+        <view class="setting-icon"><image class="small-icon" src="/assets/source.svg"/></view>
+        <text class="grow">内容与数据源</text><text class="setting-value">{{online ? city : '离线'}}</text>
+        <view class="arrow {{settingsGroup === 'source' ? 'arrow-up' : ''}}"></view>
+      </button>
+      <view wx:if="{{settingsGroup === 'source'}}" class="setting-body">
+      <view class="setting-row"><text>默认联网更新</text><switch color="#12836d" checked="{{online}}" data-key="online" bindchange="settingsInput"/></view>
+      <text class="label">天气城市</text><input class="field" value="{{city}}" data-key="city" bindblur="settingsInput" placeholder="北京"/>
+      </view>
+    </view>
+    <view class="setting-section">
+      <button class="section-button" data-id="layout" bindtap="toggleSettings" aria-expanded="{{settingsGroup === 'layout'}}">
+        <view class="setting-icon"><image class="small-icon" src="/assets/type.svg"/></view>
+        <text class="grow">文字与排版</text><text class="setting-value">字号 {{scale}}%</text>
+        <view class="arrow {{settingsGroup === 'layout' ? 'arrow-up' : ''}}"></view>
+      </button>
+      <view wx:if="{{settingsGroup === 'layout'}}" class="setting-body">
+      <text class="quick-label">快速套用排版</text>
+      <view class="layout-quick-presets settings-layout-presets">
+        <button wx:for="{{layoutQuickPresets}}" wx:key="id" class="layout-quick {{layoutPresetId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="applyLayoutPreset">
+          <text>{{item.name}}</text><text class="layout-quick-description">{{item.description}}</text>
+        </button>
+      </view>
+      <text class="layout-scale-hint">看板字号下限 140%，可继续放大调整。</text>
+      <view class="setting-row"><text>默认文字大小</text><text>{{scale}}%</text></view><slider activeColor="#148570" block-size="20" min="140" max="150" value="{{scale}}" data-key="scale" bindchange="settingsInput"/>
+      <view class="setting-row"><text>默认行间距</text><text>{{spacing}}%</text></view><slider activeColor="#148570" block-size="20" min="75" max="150" value="{{spacing}}" data-key="spacing" bindchange="settingsInput"/>
+      <view class="setting-row"><text>默认元素间距</text><text>{{elementSpacing}}%</text></view><slider activeColor="#148570" block-size="20" min="70" max="140" value="{{elementSpacing}}" data-key="elementSpacing" bindchange="settingsInput"/>
+      <view class="setting-row"><text>默认文字杂色吸附</text><text>{{textSnap}}%</text></view><slider activeColor="#148570" block-size="20" min="0" max="100" value="{{textSnap}}" data-key="textSnap" bindchange="settingsInput"/>
+      </view>
+    </view>
+    <view class="setting-section">
+      <button class="section-button" data-id="caption" bindtap="toggleSettings" aria-expanded="{{settingsGroup === 'caption'}}">
+        <view class="setting-icon"><image class="small-icon" src="/assets/photos.svg"/></view>
+        <text class="grow">照片信息带</text><text class="setting-value">{{caption ? '开启' : '关闭'}}</text>
+        <view class="arrow {{settingsGroup === 'caption' ? 'arrow-up' : ''}}"></view>
+      </button>
+      <view wx:if="{{settingsGroup === 'caption'}}" class="setting-body">
+      <view class="setting-row"><text>照片信息带</text><switch color="#12836d" checked="{{caption}}" data-key="caption" bindchange="settingsInput"/></view>
+      <block wx:if="{{caption}}">
+        <view class="setting-row" wx:for="{{captionLabels}}" wx:key="id"><text>{{item.name}}</text><switch color="#12836d" checked="{{captionFields[item.id] !== false}}" data-id="{{item.id}}" bindchange="setCaptionField"/></view>
+        <view class="setting-row"><text>信息带字号</text><text>{{captionSize}}%</text></view><slider activeColor="#148570" block-size="20" min="80" max="150" value="{{captionSize}}" data-key="captionSize" bindchange="settingsInput"/>
+        <view class="setting-row"><text>联网解析拍摄城市</text><switch color="#12836d" checked="{{lookupCity}}" data-key="lookupCity" bindchange="settingsInput"/></view>
+      </block>
+      </view>
+    </view>
+    <view class="setting-section">
+      <button class="section-button" data-id="tone" bindtap="toggleSettings" aria-expanded="{{settingsGroup === 'tone'}}">
+        <view class="setting-icon"><image class="small-icon" src="/assets/tone.svg"/></view>
+        <text class="grow">调色预设</text><text class="setting-value">{{photoAdaptive ? '自适应' : '手动'}}</text>
+        <view class="arrow {{settingsGroup === 'tone' ? 'arrow-up' : ''}}"></view>
+      </button>
+      <view wx:if="{{settingsGroup === 'tone'}}" class="setting-body">
+      <view class="setting-row"><text>新照片默认自适应</text><switch color="#12836d" checked="{{photoAdaptive}}" data-key="photoAdaptive" bindchange="settingsInput"/></view>
+      <view class="setting-row"><text>新在线图片默认自适应</text><switch color="#12836d" checked="{{sceneAdaptive}}" data-key="sceneAdaptive" bindchange="settingsInput"/></view>
+      <view class="default-tone-presets">
+        <text class="quick-label">新照片默认快速套用</text>
+        <scroll-view scroll-x class="chip-scroll"><view class="chips">
+          <button wx:for="{{defaultTonePresets}}" wx:key="id" class="chip {{(item.id === 'adaptive' && photoAdaptive) || (item.id !== 'adaptive' && !photoAdaptive && photoPreset === item.id) ? 'active' : ''}}" data-id="{{item.id}}" data-target="photo" bindtap="setDefaultTonePreset">{{item.name}}</button>
+        </view></scroll-view>
+        <text class="quick-label">在线图片默认快速套用</text>
+        <scroll-view scroll-x class="chip-scroll"><view class="chips">
+          <button wx:for="{{defaultTonePresets}}" wx:key="id" class="chip {{(item.id === 'adaptive' && sceneAdaptive) || (item.id !== 'adaptive' && !sceneAdaptive && scenePreset === item.id) ? 'active' : ''}}" data-id="{{item.id}}" data-target="scene" bindtap="setDefaultTonePreset">{{item.name}}</button>
+        </view></scroll-view>
+      </view>
+      <text class="subtitle">本地分析明暗与色彩，自动生成调色参数。关闭时沿用下方预设；计划推图使用相同设置。</text>
+      <scroll-view scroll-x class="chip-scroll"><view class="chips">
+        <button wx:for="{{presets}}" wx:key="id" class="chip {{presetEditor && presetId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="showPreset">{{item.name}}</button>
+      </view></scroll-view>
+      <block wx:if="{{presetEditor}}">
+        <view wx:for="{{adjustmentFields}}" wx:key="id"><view class="setting-row"><text>{{item.name}}</text><text>{{previewTone[item.id]}}</text></view>
+          <slider activeColor="#148570" block-size="20" min="{{item.min}}" max="{{item.max}}" value="{{previewTone[item.id]}}" data-id="{{item.id}}" bindchange="toneChange"/></view>
+        <view class="row preset-actions"><button class="quiet small grow" bindtap="defaultPreset" data-key="photoPreset">照片默认</button><button class="quiet small grow" bindtap="defaultPreset" data-key="scenePreset">场景默认</button><button class="quiet small grow" bindtap="resetPreset">恢复默认</button></view>
+        <button class="text-button" bindtap="savePreset">保存参数</button>
+      </block>
+      </view>
+    </view>
+    <view class="setting-section">
+      <button class="section-button" data-id="packs" bindtap="toggleSettings" aria-expanded="{{settingsGroup === 'packs'}}">
+        <view class="setting-icon"><image class="small-icon" src="/assets/grid.svg"/></view>
+        <text class="grow">看板版式包</text><text class="setting-value">{{layoutUpdate ? '有更新' : layoutName}}</text>
+        <view class="arrow {{settingsGroup === 'packs' ? 'arrow-up' : ''}}"></view>
+      </button>
+      <view wx:if="{{settingsGroup === 'packs'}}" class="setting-body">
+      <input class="field" value="{{layoutLink}}" data-key="layoutLink" bindblur="settingsInput" placeholder="公开 GitHub JSON 链接"/>
+      <view class="setting-row"><text>打开设置时检查更新</text><switch color="#12836d" checked="{{autoLayout}}" data-key="autoLayout" bindchange="settingsInput"/></view>
+      <view class="row multi"><button class="quiet small" bindtap="checkLayout" loading="{{layoutLoading}}" disabled="{{layoutLoading}}">检查更新</button><button class="quiet small" bindtap="importLayout">导入文件</button>
+        <button wx:if="{{layoutUpdate}}" class="primary small" bindtap="previewUpdate">预览云端更新</button></view>
+      <view wx:if="{{layoutVersions.length}}" class="label">历史版本</view>
+      <button wx:for="{{layoutVersions}}" wx:key="index" class="result" data-index="{{index}}" bindtap="previewVersion">
+        <text>{{item.pack.name}}</text><text class="subtitle">{{item.at}} · 预览 ›</text></button>
+      </view>
+    </view>
+    <view class="setting-section">
+      <button class="section-button" data-id="about" bindtap="toggleSettings" aria-expanded="{{settingsGroup === 'about'}}">
+        <view class="setting-icon"><image class="small-icon" src="/assets/storage.svg"/></view>
+        <text class="grow">关于与存储</text><text class="setting-value">{{storageInfo.bytes || '0'}} MB</text>
+        <view class="arrow {{settingsGroup === 'about' ? 'arrow-up' : ''}}"></view>
+      </button>
+      <view wx:if="{{settingsGroup === 'about'}}" class="setting-body">
+      <text class="subtitle">土豆片 1.2.9</text>
+      <text class="subtitle">已保存文件 {{storageInfo.bytes || '0'}} MB · 照片 {{storageInfo.photos || 0}} 张 · 历史 {{storageInfo.history || 0}} 条</text>
+      <view class="row"><button class="quiet small grow" bindtap="storageUsage">刷新用量</button>
+      <button class="quiet small grow danger" bindtap="clearHistory" disabled="{{busy}}">清理发送历史</button></view>
+      <text class="subtitle">微信限制小程序后台定时与系统小组件；自动计划仅在前台运行。</text>
+      </view>
+    </view>
+  </view>
+</view>

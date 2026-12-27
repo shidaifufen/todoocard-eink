@@ -73,7 +73,17 @@ internal fun CloudBoardManager(
 
     fun fetch(url: String) = runAction {
         val origin = LayoutDownload.resolve(url).toString()
-        val pack = previewCache[origin] ?: withContext(Dispatchers.IO) { LayoutDownload.fetch(origin) }
+        val pack = previewCache[origin] ?: withContext(Dispatchers.IO) {
+            try { LayoutDownload.fetch(origin) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                val snapshots=ctx.assets.open("online/layout-snapshots.json").bufferedReader().use {
+                    org.json.JSONObject(it.readText())
+                }
+                val bundled=snapshots.optJSONObject(origin) ?: throw failure
+                LayoutPack.parse(bundled.toString())
+            }
+        }
         if (catalog.orEmpty().any { it.url == origin }) previewCache[origin] = pack
         preview = pack to origin
     }
@@ -91,7 +101,13 @@ internal fun CloudBoardManager(
         if (page != 1 || catalog != null) return@LaunchedEffect
         catalogError = ""
         try {
-            catalog = withContext(Dispatchers.IO) { LayoutDownload.scenes() }
+            catalog = withContext(Dispatchers.IO) {
+                try { LayoutDownload.scenes() }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (failure: Exception) {
+                    LayoutDownload.parseVersionedCatalog(ctx.assets.open("online/catalog.json").bufferedReader().use { it.readText() })
+                }
+            }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -101,10 +117,14 @@ internal fun CloudBoardManager(
 
     val pending = preview
     if (pending != null) {
+        val style = catalog.orEmpty().find { it.url == pending.second }
+        val origins = if (style == null) setOf(pending.second) else catalog.orEmpty()
+            .filter { it.branch == style.branch && it.group == style.group }.map { it.url }.toSet()
+        val existingVersions = boards.filter { it.origin in origins && it.kind in pending.first.templates }
         LayoutPreview(pending.first, onDismiss = { if (!working) preview = null }, onApply = { pack ->
             runAction {
                 val updated = withContext(Dispatchers.Default) {
-                    CloudBoards.add(boards, pack, pending.second).first.map { board->
+                    CloudBoards.add(boards, pack, pending.second, origins).first.map { board->
                         if(board.origin==pending.second && board.kind in pack.templates) board.copy(sourceVersion=CardLayoutVersions.version(pending.first.templates.getValue(board.kind))) else board
                     }
                 }
@@ -114,10 +134,10 @@ internal fun CloudBoardManager(
                         (pending.second.isNotBlank() || board.title == if (pack.templates.size == 1) pack.name else pack.templates[board.kind]?.name)
                 }.map { it.id })
                 preview = null
-                confirmation = "已添加到侧栏"
+                confirmation = if (existingVersions.isEmpty()) "已添加到侧栏" else "已更新所选版本"
             }
-        }, actionLabel = "应用所选卡片", independent = true, saving = working, saveError = error,
-            comparePack=boards.filter {it.origin==pending.second && it.kind in pending.first.templates}.takeIf{it.isNotEmpty()}?.let { existing->
+        }, actionLabel = if (existingVersions.isEmpty()) "添加所选卡片" else "切换到此版本", independent = true, saving = working, saveError = error,
+            comparePack=existingVersions.takeIf{it.isNotEmpty()}?.let { existing->
                 LayoutPack.parse(org.json.JSONObject().put("schemaVersion",1).put("name","当前版式").put("templates",org.json.JSONObject().apply {
                     existing.forEach{put(it.kind,org.json.JSONObject(it.template.json))}
                 }).toString())
@@ -203,16 +223,23 @@ internal fun CloudBoardManager(
                                         Text(group, style = MaterialTheme.typography.titleSmall,
                                             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                                     }
-                                    items(scenes, key = { it.url }) { scene ->
-                                        val added = boards.any { it.origin == scene.url }
-                                        ListItem(
-                                            headlineContent = { Text(scene.title) },
-                                            supportingContent = {
-                                                Text(scene.description, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            },
-                                            trailingContent = { Text(if (added) "已添加" else "预览", color = StudioGreen) },
-                                            modifier = Modifier.clickable(enabled = !working) { fetch(scene.url) },
-                                        )
+                                    items(scenes.groupBy { it.branch }.values.toList(),
+                                        key = { group + "-" + it.first().branch }) { versions ->
+                                        val style = versions.first()
+                                        Text(style.title, style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.padding(top = 12.dp))
+                                        Text(style.description, style = MaterialTheme.typography.bodySmall,
+                                            color = StudioMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        Row(Modifier.horizontalScroll(rememberScrollState()),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            versions.forEach { scene ->
+                                                val installed = boards.any { it.origin == scene.url }
+                                                FilterChip(selected = installed, enabled = !working,
+                                                    onClick = { fetch(scene.url) },
+                                                    label = { Text(scene.versionName.ifBlank { "预览" } +
+                                                        if (installed) " · 已添加" else "") })
+                                            }
+                                        }
                                         HorizontalDivider()
                                     }
                                 }

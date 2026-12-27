@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {parsePack} from '../shared/layout-pack.js';
-import {sidebar,moveCard,withDeadline} from '../lib/boards.js';
+import {fetchBoard,sidebar,moveCard,withDeadline} from '../lib/boards.js';
 const require=createRequire(import.meta.url),{resolveBoard}=require('../cloudfunctions/todocardContent/board-engine.js');
 const manifest=JSON.parse(await readFile(new URL('../../layouts/boards/community-note.json',import.meta.url),'utf8'));
 test('API board binds user fields, JSON paths and keeps defaults on acquisition failure',async()=>{
@@ -32,6 +32,27 @@ test('Acquisition deadlines reject stalled work',async()=>{
  await assert.rejects(withDeadline(new Promise(()=>{}),15),/超时/);
 });
 let page;globalThis.Page=definition=>page=definition;await import('../pages/workshop/index.js');
+test('Independent custom JSON board refreshes its static GitHub source and keeps the same card id',async()=>{
+ const previous=globalThis.wx;
+ const pack={schemaVersion:1,name:'自定义卡片',templates:{custom:{name:'当前看板',nodes:[{type:'text',text:'原版内容',x:24,y:24,width:480,height:72,textSize:34}]}}};
+ const updated={...pack,templates:{custom:{...pack.templates.custom,nodes:[{...pack.templates.custom.nodes[0],text:'{{weatherCity}} · {{weatherText}}'}]}}};
+ let requests=0;
+ globalThis.wx={request({success}){success({statusCode:502,data:{}});},cloud:{callFunction:async({data})=>{
+   if(data.action==='weather')return {result:{ok:true,data:{weather:{temp:21}}}};
+   requests++;
+   return {result:{ok:true,data:JSON.stringify(updated)}};
+ }}};
+ try {
+  const originalBoard={id:'custom-1',kind:'custom',origin:'https://raw.githubusercontent.com/example/card/main/layout.json',pack};
+  const ctx={state:{boards:[originalBoard],boardValues:{},city:'深圳'},commit(patch){Object.assign(this.state,patch);}};
+  const result=await page.updateBoard.call(ctx,originalBoard);
+  assert.equal(requests,1);
+  assert.equal(result.boards[0].id,'custom-1');
+  assert.equal(result.weather.temp,21);
+  assert.equal(result.boards[0].origin,originalBoard.origin);
+  assert.match(result.boards[0].pack.templates.custom.nodes[0].text,/weatherText/);
+ } finally {globalThis.wx=previous;}
+});
 test('History snapshots keep original content without copying settings or private keys',()=>{
  const snapshot=page.cardSnapshot({weather:{temp:20},scale:135,ai:{key:'secret'},device:{id:'private'},plans:[1],boards:[2],quote:'原句'});
  assert.deepEqual(snapshot,{weather:{temp:20},quote:'原句',scale:135});

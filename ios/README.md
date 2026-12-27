@@ -10,6 +10,7 @@ Native SwiftUI client for preparing, editing, and sending six-color cards to Tod
 - iOS Photos picker, image crop zoom/pan, exposure/contrast/saturation, speckle snap, full card preview, and manual send.
 - iOS share extension for importing images from other apps, plus a random-card home-screen widget that opens the app and attempts the configured foreground push.
 - Cloud template import with editable custom fields, configurable card nodes, and user-defined HTTPS JSON feeds with field bindings.
+- Official layouts use a three-level picker for card type, style branch, and pinned version from the shared public catalog. The chosen release can be previewed and imported as a local copy.
 - CoreBluetooth discovery, secure connection check, D-profile transfer, block acknowledgements, transfer progress, and failure/success history.
 - Fixed-time plans with category selection, random selection, weekday selection, local reminders, and foreground execution. iOS cannot guarantee scheduled Bluetooth sends while the app is suspended; reminders open the app for the transfer.
 - System/light/dark appearance, default card selection, and local settings.

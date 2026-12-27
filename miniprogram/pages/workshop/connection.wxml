@@ -1,0 +1,57 @@
+<template name="connection">
+  <view class="signal signal-{{link.tone}} {{settings ? 'signal-full' : 'signal-compact'}}">
+    <button class="signal-main" bindtap="openDevice" aria-label="{{link.title + '，' + link.label + (settings ? '，连接帮助' : '，管理设备')}}">
+      <image class="screen-icon" src="/assets/device.svg" mode="aspectFit"/>
+      <view class="signal-text" aria-role="status">
+        <view class="line-title">
+          <text class="signal-title">{{link.title}}</text>
+          <text class="battery" wx:if="{{link.battery !== null && link.battery !== undefined}}">{{link.battery}}%</text>
+        </view>
+        <view class="signal-line">
+          <view class="signal-dot"></view>
+          <text>{{link.label}}{{link.phase === 'transferring' ? ' ' + progress + '%' : ''}}</text>
+          <text wx:if="{{link.time}}" class="checked-time">{{link.time}}</text>
+        </view>
+      </view>
+      <view class="device-action">{{settings ? (connectionHelp ? '收起帮助' : '连接帮助') : link.action}}<view class="arrow {{settings && connectionHelp ? 'arrow-up' : ''}}"></view></view>
+    </button>
+    <view wx:if="{{link.phase === 'transferring' || link.phase === 'confirming'}}" class="progress"><view style="width:{{progress}}%"></view></view>
+    <block wx:if="{{settings}}">
+      <view class="device-detail" aria-role="status">
+        <block wx:if="{{link.repair}}">
+          <text class="repair-title">这台卡片需要重新配对</text>
+          <text wx:if="{{isAndroid}}">在系统蓝牙设置中找到卡片，取消配对。</text>
+          <text wx:else>打开 iPhone 的「设置 → 蓝牙」，点卡片旁的 ⓘ，选择「忽略此设备」。列表里找不到时直接进行下一步。</text>
+          <text>长按背面按钮约 5 秒至指示灯快闪。回到这里重新扫描，选中卡片，在系统弹窗点「配对」。</text>
+        </block>
+        <text wx:else>{{link.detail}}</text>
+      </view>
+      <view wx:if="{{connectionHelp}}" class="guide">
+        <text>1　开启手机蓝牙，允许微信使用蓝牙。</text>
+        <text>2　结束其他设备上的传输，长按背面按钮约 5 秒至指示灯快闪。</text>
+        <text>3　扫描后点选你的卡片，按系统提示配对。</text>
+        <text>4　看到「连接验证通过」后回到卡片页推送。</text>
+      </view>
+      <view class="row device-buttons">
+        <button wx:if="{{scanPermission}}" class="primary grow" open-type="openSetting" bindopensetting="scanAfterSettings">打开权限设置</button>
+        <button wx:elif="{{link.active || busy}}" class="quiet grow" disabled loading>{{scanning ? '正在扫描' : pairing ? '正在验证' : '正在推送'}}</button>
+        <block wx:else>
+          <button wx:if="{{device && link.ready}}" class="primary grow" data-id="cards" bindtap="navTo">回到卡片</button>
+          <button wx:if="{{device && !link.repair}}" class="{{link.ready || link.phase === 'transportMissing' ? 'primary' : 'quiet'}} grow" bindtap="pair">{{link.action}}</button>
+          <button class="{{device && !link.repair ? 'quiet' : 'primary'}} grow" bindtap="scan">{{device && !link.repair ? (link.phase === 'transportMissing' ? '重新扫描' : '更换设备') : '重新扫描'}}</button>
+          <button wx:if="{{scanEmpty && !device}}" class="quiet grow" bindtap="scanAll">查找所有设备</button>
+        </block>
+      </view>
+      <view wx:if="{{scanStatus}}" class="scan-heading"><text>{{scanStatus}}</text>
+        <button wx:if="{{scanEmpty && device && !scanning}}" class="text-button" bindtap="scanAll">查看全部</button>
+      </view>
+      <scroll-view wx:if="{{devices.length}}" scroll-y class="result-list" style="height:{{devices.length > 3 ? 340 : devices.length * 106}}rpx">
+        <button class="result scan-row" wx:for="{{devices}}" wx:key="id" data-id="{{item.id}}" bindtap="selectDevice" disabled="{{busy}}">
+          <view class="grow"><text>{{item.name}}</text><text class="subtitle">{{item.rssi}} dBm{{item.id === device.id ? ' · 已选择' : ''}}</text></view>
+          <text class="ok">连接并验证</text><view class="arrow"></view>
+        </button>
+      </scroll-view>
+    </block>
+    <view wx:elif="{{link.error && !photoControls}}" class="error-summary">{{link.repair ? '配对信息已失效，请到设备设置重新配对。' : link.detail}}</view>
+  </view>
+</template>

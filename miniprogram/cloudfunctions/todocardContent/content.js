@@ -156,11 +156,11 @@ async function fetchContent(url, options) {
   }
 }
 
-function cached(records, key, seconds, query) {
+function cached(records, key, seconds, query, limit = 48) {
   const current = records.get(key);
   if (current && Date.now() < current.until) return current.value;
   records.delete(key);
-  if (records.size >= 48) records.delete(records.keys().next().value);
+  if (records.size >= limit) records.delete(records.keys().next().value);
   const entry = { until: Date.now() + seconds * 1000 };
   entry.value = query().catch(error => {
     if (records.get(key) === entry) records.delete(key);
@@ -204,7 +204,7 @@ function publicLookup(host,options,done) {
   });
 }
 
-function createHandler({ getCaller, upload, fetch = fetchContent }) {
+function createHandler({ getCaller, upload, fetch = fetchContent, imageResponse }) {
   const cache = new Map();
   const images = new Map();
   let dictionary;
@@ -304,17 +304,22 @@ function createHandler({ getCaller, upload, fetch = fetchContent }) {
           data=value.map(row=>({...row,requestProvider:info}));break;
         }
         case 'catalog': {
-          const {bytes}=await fetch(new URL('https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/README.md'),{limit:256*KiB});
-          const rows=[];let group='';
-          for(const line of bytes.toString('utf8').split('\n')) {
-            if(line.startsWith('## ')){group=line.slice(3).trim();continue;}
-            const match=line.match(/^\|\s*\[([^\]]+)\]\(([^)]+\.json)\)\s*\|(.*)/);
-            if(!match)continue;
-            const url=new URL(match[2],'https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/');
-            if(!url.href.startsWith('https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/'))continue;
-            rows.push({title:match[1],url:url.href,group,description:match[3].replace(/\|/g,' · ').trim()});
+          let directory;
+          try {
+            const {bytes}=await fetch(new URL('https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/catalog.json'),{limit:256*KiB});
+            directory=JSON.parse(bytes.toString('utf8'));
+            if (directory.catalogVersion !== 1 || !Array.isArray(directory.categories) || !directory.categories.length)
+              throw new Error('云端目录数据无效');
+          } catch {
+            directory=JSON.parse(readFileSync(join(__dirname,'catalog.json'),'utf8'));
           }
-          data=rows;break;
+          data=(directory.categories||[]).flatMap(category=>(category.branches||[]).flatMap(branch=>
+            (branch.versions||[]).map(version=>({
+              title:branch.title,category:category.id,categoryTitle:category.title,
+              branch:branch.id,branchTitle:branch.title,version:version.id,versionName:version.name,
+              url:version.url,group:category.title,description:branch.description||`${category.title} · ${branch.title}`,
+            }))));
+          break;
         }
 
         case 'request': {
@@ -337,13 +342,14 @@ function createHandler({ getCaller, upload, fetch = fetchContent }) {
           if (!imageHost(url)) throw new ContentError('图片来源未配置');
           data = await cached(images, url.href, 21600, async () => {
             const { bytes, type } = await fetch(url, { limit: 4 * 1024 * KiB, redirect: imageHost, referer:url.hostname.includes('126.net')?'https://music.163.com/':url.hostname.includes('doubanio.com')?'https://movie.douban.com/':undefined });
-            const extension = imageTypes[type];
+            const extension = Object.hasOwn(imageTypes, type) ? imageTypes[type] : null;
             if (!extension || !bytes.length) throw new ContentError('数据源返回的图片格式不受支持');
+            if (imageResponse) return { bytes, type: 'image/' + (extension === 'jpg' ? 'jpeg' : extension) };
             const hash = createHash('sha256').update(bytes).digest('hex');
             const result = await upload({ cloudPath: 'public-media/' + hash + '.' + extension, fileContent: bytes });
             if (!result.fileID) throw new Error('Image upload did not return a file ID');
             return { fileID: result.fileID };
-          });
+          }, imageResponse ? 12 : 48);
           break;
         }
         case 'idioms': {

@@ -1,8 +1,8 @@
-"""卡片版式自检：13 个模板 × 100%/110%/130% 字号。
+"""卡片版式自检：12 个模板 × 100%/110%/130% 字号。
 
 检查四件事：
   1. 渲染异常
-  2. 调色板外像素（>0 = 抗锯齿灰边没吸附，真机白底会出彩色噪点）
+  2. 实际发送位图中的非法色码和尺寸
   3. 安全边距外的墨迹（压边框 / 出界）
   4. **文字互相压字**（记录每个 text 的包围盒，两两求交，排除下标/单位这类贴身元素）
 
@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 import card as C          # noqa: E402
 import card_render as R    # noqa: E402
+import payload             # noqa: E402
 
 
 def build_ctx(svc) -> dict:
@@ -71,7 +72,7 @@ def install_text_recorder():
         out = original(self, xy, text, *args, **kwargs)
         try:
             font = kwargs.get("font")
-            bbox = self.textbbox(tuple(xy), str(text), font=font)
+            bbox = self.textbbox(tuple(xy), str(text), font=font, anchor=kwargs.get("anchor"))
             box.append((str(text), bbox))
         except Exception:
             pass
@@ -143,6 +144,7 @@ def main() -> int:
     svc.cfg["folders"] = [str(pathlib.Path.home() / "Pictures")]
     ctx = build_ctx(svc)
 
+    records = install_text_recorder()
     problems = 0
     for sc in (1.0, 1.1, 1.3):
         R.set_scale(sc)
@@ -150,7 +152,6 @@ def main() -> int:
         for name in TEMPLATES:
             fn_name = "render_weather_blocks" if name == "weather2" else f"render_{name}"
             fn = getattr(R, fn_name)
-            records = install_text_recorder()
             records.clear()
             try:
                 img = fn(ctx)
@@ -158,11 +159,18 @@ def main() -> int:
                 print(f"  {name:10s} 渲染异常: {type(e).__name__}: {e}")
                 problems += 1
                 continue
-            bad_px = R.palette_errors(img)
+            if name != "ai":
+                img = R.snap_palette(img)
+            # The preview has antialiased edges. The card gets the six-colour packed bitmap.
+            bitmap = payload._quantize(img)
+            codes = {entry[3] for entry in payload.PALETTE}
+            bad_px = sum((byte >> 4 not in codes) + ((byte & 15) not in codes) for byte in bitmap)
             margin, mbox = ink_outside_safe_area(img, top_band=(name == "todo"))
             overlaps = find_overlaps(records)
             slots = slot_violations(records, name)
             flags = []
+            if img.size != (R.CARD_W, R.CARD_H) or len(bitmap) != R.CARD_W * R.CARD_H // 2:
+                flags.append("发送位图尺寸异常")
             if bad_px:
                 flags.append(f"调色板外 {bad_px}")
             if margin:

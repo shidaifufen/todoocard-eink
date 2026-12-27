@@ -3,8 +3,10 @@ import {optionsFor,preferredFor,usageText} from '../../shared/providers.js';
 import {materialInbox} from '../../lib/materials.js';
 import {importPhotoFiles} from '../../lib/photo-import.js';
 import {adaptive} from '../../shared/adaptive-tone.js';
-import {fetchBoard,isLive,sidebar,moveCard,withDeadline} from '../../lib/boards.js';
-import {cloudContent,publicImage} from '../../shared/miniplatform.js';
+import {catalog as bundledCatalog} from '../../lib/bundled-layouts.js';
+import {catalogChoices,flattenCatalog} from '../../lib/layout-catalog.js';
+import {fetchBoard,isLive,boardSources,selectedPack,sidebar,moveCard,withDeadline} from '../../lib/boards.js';
+import {cloudContent} from '../../shared/miniplatform.js';
 import * as templates from '../../shared/templates.js';
 import {buildPayloads,W,H} from '../../shared/payload.js';
 import {fetchPack,parsePack,renderPack,needsWeather} from '../../shared/layout-pack.js';
@@ -13,11 +15,15 @@ import {paint} from '../../shared/render.js';
 import {builtinWeather} from '../../shared/builtin-layout.js';
 import {analyzeCover,finishGraphics} from '../../shared/tone.js';
 import {call,message} from '../../shared/miniplatform.js';
-import {scanCards,verify,push} from '../../lib/bluetooth.js';
+import {push} from '../../lib/bluetooth.js';
+import {deviceActions,deviceView,friendlyFailure} from './device.js';
+import {planActions,planRows,historyRows,freshPlan} from './plans.js';
+import {currentTheme,watchTheme} from '../../lib/system-theme.js';
 import {refreshContent,fetchArtwork} from '../../lib/content.js';
-import {image,previewFile,remoteImage,drawPhoto,panel,resolveCity,rememberFile} from '../../lib/images.js';
-import {cards,cardName,presets,presetTone,imageTone,adjustmentFields,feedKinds,load,save,newCrop,duePlans,stamp,clock} from '../../lib/store.js';
+import {image,previewFile,loadArtwork,drawPhoto,panel,resolveCity,rememberFile} from '../../lib/images.js';
+import {cards,cardName,presets,presetTone,imageTone,adjustmentFields,feedKinds,load,save,newCrop,stamp,clock,minimumCardScale} from '../../lib/store.js';
 
+const bundledRows = flattenCatalog(bundledCatalog);
 const painters = {
   summary: templates.drawSummary, quote: templates.drawQuote, todo: templates.drawTodo,
   progress: templates.drawProgress, calendar: templates.drawCalendar, countdown: templates.drawCountdown,
@@ -32,49 +38,77 @@ const blockTypes = [
   ['countdown','倒计时',108], ['text','自定义文字',118], ['qr','二维码',160], ['rule','分隔线',10],
 ].map(([id,name,height]) => ({id,name,height}));
 const blockName = id => blockTypes.find(block => block.id === id).name;
-const pickedKinds = selection => Object.fromEntries(selection.map(id => [id, true]));
-const freshPlan = () => ({id:'',enabled:true,start:clock(new Date()),end:'22:00',interval:0,days:'all',kinds:['summary']});
 const trimLines = input => input.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
 const lyricRows = lines => lines.map((text,index) => ({text,index}));
 const discardFile = path => {
   if (path) wx.getFileSystemManager().removeSavedFile({filePath:path,fail() {}});
 };
 const photoKinds = ['photo','bing'];
+const toneQuickPresets = presets.map(({id,name}) => ({id,name}));
+const defaultTonePresets = [{id:'adaptive',name:'自适应'},...toneQuickPresets];
+const layoutQuickPresets = [
+  {id:'compact',name:'紧凑',description:'短行距 · 紧凑留白',scale:minimumCardScale,spacing:88,elementSpacing:84,textSnap:45},
+  {id:'balanced',name:'均衡',description:'字号与留白适中',scale:145,spacing:100,elementSpacing:100,textSnap:45},
+  {id:'spacious',name:'舒展',description:'较大字号 · 宽行距',scale:150,spacing:118,elementSpacing:112,textSnap:45},
+];
+const matchingLayoutPreset = state => layoutQuickPresets.find(preset =>
+  preset.scale === state.scale && preset.spacing === state.spacing &&
+  preset.elementSpacing === state.elementSpacing && preset.textSnap === state.textSnap)?.id || '';
+const musicLayoutPresets = [
+  {id:'cover',name:'大封面',description:'只显示封面',font:140,auto:false},
+  {id:'coverLine',name:'封面＋一句',description:'突出一句歌词',font:125,auto:false},
+  {id:'lyrics',name:'封面＋歌词',description:'歌词自动排满',font:110,auto:true},
+];
 
 Page({
+  ...deviceActions,
+  ...planActions,
   data: {
+    tabs:[{id:'cards',name:'卡片'},{id:'photos',name:'相册'},{id:'plans',name:'计划'},{id:'settings',name:'设置'}],
+    toneQuickPresets, defaultTonePresets, layoutQuickPresets, musicLayoutPresets,
+    link:deviceView(null, 'idle'), systemTheme:'light', pairing:false, connectionHelp:false,
+    settingsGroup:'', sourcesOpen:false, sourceSummary:'',
     nav:'cards', cards, sceneKinds:scenes, planCards, presets, adjustmentFields, blockTypes,
     kind:'summary', title:'每日总结', ready:false, busy:false, fetching:false, importingPhotos:false, status:'', progress:0,
-    searchCards:'',sorting:false,addingCards:false,cloudManager:false,cloudTab:'catalog',catalog:[],catalogQuery:'',
+    searchCards:'',sorting:false,addingCards:false,cloudManager:false,catalogQuery:'',catalogChoices:{},catalogNotice:'',catalogLoading:false,boardLoading:false,
     fieldEditor:false,boardFields:[],storageInfo:null,providerRows:[],
     drawer:false, editor:false, layoutEditor:false, photoControls:false, historyItem:null,
     artworkBusy:false, editorTools:[], editorTool:'tone',
     scene:'music', sceneTitle:'音乐封面', sceneResults:[], sceneItem:null, lyrics:[], lyricRows:[], lyricStart:-1, lyricEnd:-1,
     lyricMode:'cover', query:'', devices:[], scanning:false, scanEmpty:false, scanStatus:'', scanPermission:false, crop:newCrop(),
     presetId:'natural', previewTone:{}, sixColors:true, edit:{}, planEditor:false, plan:freshPlan(),
-    previewPack:null, packKinds:[], packKind:'', refreshable:true,
+    previewPack:null, packKinds:[], packKind:'', refreshable:true, previewLoading:true, previewError:'',
     captionLabels:[{id:'date',name:'日期'},{id:'time',name:'时间'},{id:'camera',name:'机型'},
       {id:'params',name:'参数'},{id:'location',name:'城市'}],
   },
   onLoad() {
+    this.updateSystemTheme();
+    this.stopTheme = watchTheme(wx, systemTheme => this.setData({systemTheme}));
     this.state = load();
+    this.setupDevice();
     this.renderQueue = Promise.resolve();
     this.seenScene = new Set(this.state.seenScene || []);
     this.sceneSequence = 0;
     this.feedSequence = 0;
-    if(!sidebar(this.state,cards,scenes).some(c=>c.id===this.state.kind))this.state.kind=sidebar(this.state,cards,scenes)[0]?.id||'online';
+    const firstCard = sidebar(this.state,cards,scenes)[0]?.id || 'online';
+    this.state.kind = firstCard;
+    const initialScene = firstCard.startsWith('scene:') ? firstCard.slice(6)
+      : this.state.sceneItem?.kind || 'music';
+    const initialSceneItem = this.state.sceneCache?.[initialScene] ||
+      (this.state.sceneItem?.kind === initialScene ? this.state.sceneItem : null);
     this.applyView();
     this.setData({
       sceneShortcut:this.state.kind.startsWith('scene:'),isCustomBoard:!!this.board(this.state.kind)?.manifest,kind:this.state.kind, title:this.kindName(this.state.kind), imageKind:photoKinds.includes(this.state.kind),
       refreshable:this.canRefresh(this.state.kind),
       tone:imageTone(this.state,this.state.kind==='online'||this.state.kind.startsWith('scene:')), photo:this.currentPhoto(),
+      tonePresetId:this.state.kind==='photo' ? this.state.photoPreset : this.state.scenePreset,
       draftScale:this.state.scale, draftSpacing:this.state.spacing,draftElement:this.state.elementSpacing,draftSnap:this.state.textSnap, sceneFont:this.state.sceneFont || 140,
       previewTone:presetTone(this.state,this.state.photoPreset), presetId:this.state.photoPreset,
-      sceneItem:this.state.sceneItem || null, scene:this.state.sceneItem?.kind || 'music',
-      sceneTitle:kinds[this.state.sceneItem?.kind || 'music'].name,
-      lyrics:this.state.sceneItem?.lyrics || [], lyricRows:lyricRows(this.state.sceneItem?.lyrics || []),
-      lyricStart:this.state.sceneItem?.start ?? -1,
-      lyricEnd:this.state.sceneItem?.end ?? -1, lyricMode:this.state.sceneItem?.mode || 'cover',
+      sceneItem:initialSceneItem, scene:initialScene,
+      sceneTitle:kinds[initialScene].name,
+      lyrics:initialSceneItem?.lyrics || [], lyricRows:lyricRows(initialSceneItem?.lyrics || []),
+      lyricStart:initialSceneItem?.start ?? -1,
+      lyricEnd:initialSceneItem?.end ?? -1, lyricMode:initialSceneItem?.mode || 'cover',
     });
     this.updateProviderRows();
     this.updateImageEditor();
@@ -91,6 +125,9 @@ Page({
   },
   onShow() {
     this.visible = true;
+    this.updateSystemTheme();
+    if (wx.getSystemSetting?.().bluetoothEnabled === false) this.adapterListener({available:false});
+    else if (this.bluetoothOff) this.adapterListener({available:true});
     clearInterval(this.timer);
     this.consumeMaterials();
     this.timer = setInterval(() => {
@@ -98,8 +135,17 @@ Page({
       else this.checkSchedule();
     },5000);
   },
-  onHide() { this.visible=false; clearInterval(this.timer); },
-  onUnload() { this.visible=false; this.unloaded=true; this.stopMaterials?.(); clearInterval(this.timer); clearTimeout(this.drawTimer); this.canvas=null; },
+  onHide() {
+    this.visible=false;
+    this.stopScan?.();
+    this.pendingSelection=null;
+    clearInterval(this.timer);
+  },
+  onUnload() { this.visible=false; this.unloaded=true; this.releaseDevice(); this.stopTheme?.(); this.stopMaterials?.(); clearInterval(this.timer); clearTimeout(this.drawTimer); clearTimeout(this.previewWatchdog); this.canvas=null; },
+
+  updateSystemTheme() {
+    this.setData({systemTheme:currentTheme(wx)});
+  },
 
   applyView() {
     const {photos, plans, history, layout, layouts, device, photoPreset, scenePreset, autoLayout, lookupCity,
@@ -108,24 +154,24 @@ Page({
     const hiddenChoices=[...cards,...scenes.map(c=>({id:'scene:'+c.id,name:c.name})),...(this.state.boards||[]).map(b=>({id:'board:'+b.id,name:b.pack.name}))];
     const installed=new Set(currentCards.map(c=>c.id));
     this.setData({cards:currentCards.filter(c=>c.name.includes(this.data.searchCards||'')),availableCards:hiddenChoices.filter(c=>!installed.has(c.id)),
-      planCards:[...planCards,...(this.state.boards||[]).map(b=>({id:'board:'+b.id,name:b.pack.name}))],photos, plans:plans.slice().sort((a,b) => a.start.localeCompare(b.start)).map(plan => ({
-      ...plan,names:plan.kinds.map(id=>this.kindName(id)).join('、'),
-    })), history, layoutName:layout?.name || '内置版式', layoutVersions:layouts,
+      planCards:[...planCards,...(this.state.boards||[]).map(b=>({id:'board:'+b.id,name:b.pack.name}))],photos, photoId:this.state.photoId, plans:planRows(plans, id => this.kindName(id)),
+      enabledPlans:plans.filter(plan => plan.enabled).length, history:historyRows(history), layoutName:layout?.name || '内置版式', layoutVersions:layouts,
       device, photoPreset,scenePreset,photoAdaptive:!!this.state.photoAdaptive,sceneAdaptive:!!this.state.sceneAdaptive, autoLayout,lookupCity,city,online,caption,captionSize,elementSpacing:this.state.elementSpacing,textSnap:this.state.textSnap,
-      captionFields:captionFields || {},scale,spacing, layoutLink});
+      captionFields:captionFields || {},scale,spacing,layoutPresetId:matchingLayoutPreset(this.state), layoutLink});
     this.updateProviderRows();
   },
   commit(patch, updateView = true) {
     if(patch.providerUsage)patch={...patch,providerUsage:{...this.state.providerUsage,...patch.providerUsage}};
-    Object.assign(this.state,patch);
-    save(this.state);
+    const next = {...this.state, ...patch};
+    save(next);
+    this.state = next;
     if (updateView) this.applyView();
   },
   providerKeys(kind=this.data.kind) {
     if(kind==='online'||kind.startsWith('scene:'))return [this.data.scene];
     if(kind==='summary')return ['weather','quote'];
     const board=this.board(kind);
-    if(board)return [...new Set(board.pack.templates[board.kind].sources||[])];
+    if(board)return boardSources(board.pack.templates[board.kind]);
     if(kind==='weather2'||kind==='custom'&&this.state.customBlocks?.includes('weather'))return ['weather'];
     if(['weather','quote','poem'].includes(kind))return [kind];
     return [];
@@ -138,7 +184,13 @@ Page({
       const info=online?this.data.sceneItem?.kind===key?this.data.sceneItem.requestProvider:null:this.state.providerUsage?.[key];
       return {key,label:names[key]||'封面接口',options,index,selectedName:options[index]?.name||'自动选择',used:usageText(info)};
     }).filter(row=>row.options.length>2);
-    this.setData({providerRows:rows});
+    const sourceSummary = rows.map(row => row.used.replace(/^当前来源：|^已使用备用接口：/,'').split('（')[0] || row.selectedName);
+    this.setData({providerRows:rows, sourceSummary:[...new Set(sourceSummary)].join(' · ')});
+  },
+  toggleSources() { this.setData({sourcesOpen:!this.data.sourcesOpen}); },
+  toggleSettings({currentTarget:{dataset:{id}}}) {
+    const open = this.data.settingsGroup === id ? '' : id;
+    this.setData({settingsGroup:open, presetEditor:open === 'tone' && this.data.presetEditor});
   },
   chooseProvider({detail,currentTarget:{dataset:{key}}}) {
     const selected=optionsFor(key)[Number(detail.value)];if(!selected)return;
@@ -159,7 +211,7 @@ Page({
   currentPhoto() { if(this.editingPhoto)return this.editingPhoto;return this.state.photos.find(photo => photo.id === this.state.photoId) || null; },
   canRefresh(kind) {
     const board=this.board(kind);
-    if(board)return !!board.manifest||isLive(board.origin)||!!board.pack.templates[board.kind]?.sources?.length;
+    if(board)return !!board.manifest || !!board.origin || boardSources(board.pack.templates[board.kind]).length > 0;
     if(kind.startsWith('scene:'))return true;
     const template=this.state.layout?.templates[kind];
     if (kind === 'custom' && this.state.customBlocks?.includes('weather')) return true;
@@ -182,6 +234,7 @@ Page({
     finally { this.setData({artworkBusy:false}); }
   },
   async autoRefresh() {
+    if (this.data.kind === 'online') return;
     if (!this.state.online || !this.canRefresh(this.data.kind)) return;
     if(this.board())return this.refresh(true);
     if(this.data.kind.startsWith('scene:')){const saved=this.state.sceneCache?.[this.data.kind.slice(6)];if(!saved||Date.now()-(saved.savedAt||0)>1200000)return this.refresh(true);return;}
@@ -193,11 +246,21 @@ Page({
   async refresh(quiet = false) {
     const board=this.board();
     if(board) {
-      if(this.data.fetching)return;
+      if (this.data.fetching) return;
+      const sequence = ++this.feedSequence;
       this.setData({fetching:true});
-      try {await this.updateBoard(board);this.redraw();this.setData({status:'已刷新云端看板'});}
-      catch(error){this.setData({status:'更新失败，保留上次内容：'+message(error)});}
-      finally{this.setData({fetching:false});}return;
+      try {
+        const patch = await this.updateBoard(board,{commit:false,refreshLayout:quiet !== true});
+        if (sequence !== this.feedSequence) return;
+        this.commit(patch);
+        this.redraw();
+        this.setData({title:this.kindName(this.data.kind),status:quiet === true ? '' : '已刷新云端看板'});
+      } catch (error) {
+        if (sequence === this.feedSequence) this.setData({status:'更新失败，保留上次内容：'+message(error)});
+      } finally {
+        if (sequence === this.feedSequence) this.setData({fetching:false});
+      }
+      return;
     }
     if(this.data.kind.startsWith('scene:'))return this.randomScene();
     if (this.data.fetching || this.data.busy || !this.canRefresh(this.data.kind)) return;
@@ -217,12 +280,24 @@ Page({
     } finally { this.setData({fetching:false}); }
   },
   refreshNow() { return this.refresh(); },
-  navTo({currentTarget:{dataset:{id}}}) {
-    if (id === this.data.nav) return;
-    this.setData({nav:id,drawer:false,historyItem:null,...(!this.data.busy && {status:''})}, () => {
+  navTo({currentTarget:{dataset:{id}}}) { this.goTo(id); },
+  goTo(id) {
+    if (this.data.busy) return wx.showToast({title:'请等待当前操作完成',icon:'none'});
+    if (id === this.data.nav) return wx.pageScrollTo({scrollTop:0,duration:150});
+    if (id !== 'settings') {
+      this.stopScan?.();
+      this.pendingSelection = null;
+      this.pendingBoard = null;
+    }
+    this.setData({nav:id,drawer:false,historyItem:null,previewPack:null,pendingIndependent:false,presetEditor:false,
+      ...(id === 'cards' ? {previewLoading:true,previewError:''} : {}),...(!this.data.busy && {status:''})}, () => {
       wx.pageScrollTo({scrollTop:0,duration:0});
       if (id === 'cards' || id === 'settings') this.redraw();
     });
+    if (id === 'cards' && this.refreshCity) {
+      this.refreshCity = false;
+      this.autoRefresh();
+    }
     if(id==='settings')this.storageUsage();
     if (id === 'settings' && this.state.autoLayout && !this.checkedLayout) {
       this.checkedLayout = true;
@@ -259,50 +334,135 @@ Page({
     this.commit({cardOrder:moved});
   },
   dragCardEnd(){this.sortDrag=null;this.sortRows=null;this.setData({draggingCard:false});},
-  async openCloud(){this.setData({cloudManager:true,drawer:false});if(this.data.catalog.length)return;await this.refreshCatalog();},
-  closeCloud(){this.setData({cloudManager:false});},
-  async refreshCatalog(){
-    this.setData({catalogLoading:true});
-    try {const rows=await cloudContent('catalog');this.catalog=rows;this.filterCatalog();}
-    catch(error){this.setData({status:message(error)});}
-    finally{this.setData({catalogLoading:false});}
+  openCloud() {
+    this.setData({cloudManager:true,drawer:false,boardError:'',boardLink:this.state.layoutLink});
+    if (this.catalog) return;
+    this.catalog = bundledRows;
+    this.filterCatalog();
+    return this.refreshCatalog();
   },
-  catalogInput({detail}){this.setData({catalogQuery:detail.value});this.filterCatalog();},
-  filterCatalog(){const q=this.data.catalogQuery||'';this.setData({catalog:(this.catalog||[]).filter(c=>(c.title+c.group+c.description).includes(q))});},
-  async chooseCloud({currentTarget:{dataset:{url}}}){return this.importBoardLink(url);},
-  async importBoardLink(url=this.state.layoutLink) {
-    if(typeof url!=='string')url=this.state.layoutLink;
-    if(this.data.catalogLoading)return;
-    this.setData({catalogLoading:true});
-    try {const result=await fetchBoard(url);this.pendingBoard=result;await this.openPreview(result.pack);this.setData({nav:'settings',cloudManager:false,pendingIndependent:true,status:result.errors?.length?'资料暂未更新，预览默认值：'+result.errors.join(' · '):''});}
-    catch(error){this.setData({status:message(error)});}
-    finally{this.setData({catalogLoading:false});}
+  closeCloud() {
+    this.boardRequest = null;
+    this.setData({cloudManager:false,boardLoading:false});
   },
-  async addBoard(result) {
-    const existing=(this.state.boards||[]).find(b=>result.origin&&b.origin===result.origin);
-    const id=existing?.id||Date.now().toString(36);
-    const board={...result,id,kind:Object.keys(result.pack.templates)[0]};
-    this.commit({boards:[...(this.state.boards||[]).filter(b=>b.id!==id),board],hiddenCards:(this.state.hiddenCards||[]).filter(k=>k!=='board:'+id)});
-    this.pendingBoard=null;this.setData({previewPack:null,pendingIndependent:false,cloudManager:false});
+  async refreshCatalog() {
+    if (this.data.catalogLoading) return;
+    this.setData({catalogLoading:true});
+    try {
+      const rows = await cloudContent('catalog');
+      // Older gateways still return flat README rows without version metadata.
+      if (!Array.isArray(rows) || !rows.length || !rows.every(row =>
+        row?.category && row.categoryTitle && row.branch && row.version && row.url)) {
+        throw Error('在线目录尚未提供版本信息');
+      }
+      this.catalog = rows;
+      this.setData({catalogNotice:''});
+    } catch (error) {
+      this.catalog = this.catalog || bundledRows;
+      this.setData({catalogNotice:this.catalog === bundledRows ? '使用内置目录，实时看板需联网' : '更新失败，沿用上次目录'});
+    } finally {
+      this.filterCatalog();
+      this.setData({catalogLoading:false});
+    }
+  },
+  catalogInput({detail}) {
+    this.setData({catalogQuery:detail.value});
+    this.filterCatalog();
+  },
+  filterCatalog(selection) {
+    const current = selection || this.data.catalogChoices?.selected || this.state.catalogSelection || {};
+    const choices = catalogChoices(this.catalog,this.data.catalogQuery,current);
+    this.setData({catalogChoices:choices,boardError:''});
+  },
+  chooseCatalogCategory({detail}) {
+    const category = this.data.catalogChoices.categories[Number(detail.value)];
+    if (category) this.filterCatalog({category:category.id});
+  },
+  chooseCatalogBranch({detail}) {
+    const {branches,selected} = this.data.catalogChoices;
+    const branch = branches[Number(detail.value)];
+    if (branch) this.filterCatalog({category:selected.category,branch:branch.id});
+  },
+  chooseCatalogVersion({detail}) {
+    const version = this.data.catalogChoices.versions[Number(detail.value)];
+    if (version) this.filterCatalog(version);
+  },
+  chooseCloud() {
+    const selected = this.data.catalogChoices.selected;
+    if (selected) return this.importBoardLink(selected.url);
+  },
+  boardLinkInput({detail}) { this.setData({boardLink:detail.value,boardError:''}); },
+  async importBoardLink(url) {
+    if (this.data.boardLoading) return;
+    const custom = typeof url !== 'string';
+    const link = (custom ? this.data.boardLink || '' : url).trim();
+    if (!link) return this.setData({boardError:'请粘贴 GitHub JSON 文件链接'});
+    const request = {};
+    this.boardRequest = request;
+    this.setData({boardLoading:true,boardError:''});
+    try {
+      const result = await withDeadline(fetchBoard(link),20000);
+      if (this.boardRequest !== request) return;
+      if (custom) this.commit({layoutLink:link},false);
+      this.pendingBoard = result;
+      const status = result.bundled ? '网络不可用，预览内置版本' :
+        result.errors?.length ? '资料暂未更新，预览默认值：'+result.errors.join(' · ') : '';
+      this.setData({nav:'settings',cloudManager:false,pendingIndependent:true,status});
+      this.openPreview(result.pack);
+    } catch (error) {
+      if (this.boardRequest === request) this.setData({boardError:message(error)});
+    } finally {
+      if (this.boardRequest === request) this.setData({boardLoading:false});
+    }
+  },
+  addBoard(result, kind = this.data.packKind || Object.keys(result.pack.templates)[0]) {
+    const rows = this.catalog || bundledRows;
+    const selection = rows.find(row => row.url === result.origin);
+    const boards = this.state.boards || [];
+    const existing = boards.find(board => {
+      if (!result.origin || board.kind !== kind) return false;
+      if (result.origin === board.origin) return true;
+      if (!selection) return false;
+      const previous = board.branch ? board : rows.find(row => row.url === board.origin);
+      return previous?.category === selection.category && previous.branch === selection.branch;
+    });
+    let id = existing?.id || Date.now().toString(36);
+    if (!existing) while (boards.some(board => board.id === id)) id += '-1';
+    const style = selection ? {category:selection.category,branch:selection.branch,version:selection.version} : {};
+    const board = {...result,...style,id,kind,pack:selectedPack(result.pack,kind)};
+    this.commit({
+      boards:existing ? boards.map(item => item.id === id ? board : item) : [...boards,board],
+      hiddenCards:(this.state.hiddenCards || []).filter(key => key !== 'board:'+id),
+      ...(selection && {catalogSelection:{...style,url:selection.url}}),
+    });
+    this.pendingBoard = null;
+    this.setData({previewPack:null,pendingIndependent:false,cloudManager:false});
     this.openKind('board:'+id);
   },
-  async updateBoard(board, {commit=true}={}) {
-    let resolved=board; const patch={};
-    if(board.origin&&(isLive(board.origin)||board.manifest)) {
-      const next=await fetchBoard(board.origin,this.state.boardValues?.[board.id]||{});
-      if(next.errors?.length)throw Error(next.errors.join(' · '));
-      resolved={...board,...next};
-    } else if(board.manifest) {
-      const next=await cloudContent('board',{manifest:board.manifest,values:this.state.boardValues?.[board.id]||{}});
-      if(next.errors?.length)throw Error(next.errors.join(' · '));
-      resolved={...board,...next};
+  async updateBoard(board, {commit=true,refreshLayout=true}={}) {
+    const values = this.state.boardValues?.[board.id] || {};
+    let resolved = board;
+    const patch = {};
+    let next;
+    if (board.origin && (refreshLayout || isLive(board.origin) || board.manifest)) {
+      next = await fetchBoard(board.origin,values,{allowBundled:false});
+    } else if (board.manifest) {
+      next = await cloudContent('board',{manifest:board.manifest,values});
+      next.pack = parsePack(JSON.stringify(next.pack));
     }
-    const current=resolved;
-    for(const source of current.pack.templates[current.kind].sources||[]) {
-      if(['weather','quote','poem','history'].includes(source)){const next=await refreshContent(source,this.state);Object.assign(patch,{...next,providerUsage:{...patch.providerUsage,...next.providerUsage}});}
+    if (next) {
+      if (next.errors?.length) throw Error(next.errors.join(' · '));
+      resolved = {...board,...next,bundled:false,pack:selectedPack(next.pack,board.kind)};
     }
-    const result={...patch,boards:this.state.boards.map(b=>b.id===board.id?resolved:b)};
-    if(commit)this.commit(result);return result;
+    for (const source of boardSources(resolved.pack.templates[board.kind])) {
+      if (!['weather','quote','poem','history'].includes(source)) continue;
+      const content = await refreshContent(source,this.state);
+      Object.assign(patch,content,{providerUsage:{...patch.providerUsage,...content.providerUsage}});
+    }
+    if (this.state.boards.find(item => item.id === board.id) !== board) throw Error('看板已变更，请重试');
+    const result = {...patch,boards:this.state.boards.map(item => item.id === board.id ? resolved : item)};
+    if (commit) this.commit(result);
+    return result;
   },
   editBoardFields() {
     const board=this.board();if(!board?.manifest)return;
@@ -321,7 +481,7 @@ Page({
     const applied=options.appliedTone||options.tone||this.data.tone;
     const tone=applied?{...applied,adaptive:false}:applied;
     if(photoKinds.includes(kind))return {type:'photo',photo:options.photo||this.imageCard(kind),crop:options.scheduled?newCrop():this.data.crop,tone};
-    if(kind==='online'||kind.startsWith('scene:'))return {type:'scene',item:options.scene||this.state.sceneItem,
+    if(kind==='online'||kind.startsWith('scene:'))return {type:'scene',item:options.scene||this.data.sceneItem||this.state.sceneItem,
       tone,theme:this.state.sceneTheme,ink:this.state.sceneInk,font:this.data.sceneFont};
     const content=this.cardSnapshot(this.state);
     return {type:'card',kind,content,board:this.board(kind)};
@@ -366,26 +526,48 @@ Page({
 
   keepOpen() {},
   toggleDrawer() { this.setData({drawer:!this.data.drawer}); },
-  selectKind({currentTarget:{dataset:{id}}}) { if(!this.data.sorting)this.openKind(id); },
+  selectKind({currentTarget:{dataset:{id}}}) { if(!this.data.sorting && !this.data.busy)this.openKind(id); },
   openKind(id,{refresh=true}={}) {
     if (id === 'ai') return;
-    this.feedSequence++;this.sceneSequence++;this.setData({sceneLoading:false});
+    this.feedSequence++;this.sceneSequence++;this.setData({sceneLoading:false,fetching:false});
     if(id!=='photo')this.editingPhoto=null;
+    this.pendingBoard=null;
     this.commit({kind:id},false);
-    this.setData({nav:'cards',drawer:false,kind:id,title:this.kindName(id),refreshable:this.canRefresh(id),editor:false,photoControls:false,
+    this.setData({nav:'cards',drawer:false,previewPack:null,presetEditor:false,pendingIndependent:false,layoutEditor:false,sourcesOpen:false,previewLoading:true,previewError:'',kind:id,title:this.kindName(id),refreshable:this.canRefresh(id),editor:false,photoControls:false,
       ...(!this.data.busy && {status:''}),
       imageKind:photoKinds.includes(id),sceneShortcut:id.startsWith('scene:'),isCustomBoard:!!this.board(id)?.manifest,
       draftScale:this.state.scale,draftSpacing:this.state.spacing,draftElement:this.state.elementSpacing,draftSnap:this.state.textSnap,
-      tone:imageTone(this.state,id==='online'||id.startsWith('scene:')),toneNote:''},
+      tone:imageTone(this.state,id==='online'||id.startsWith('scene:')),
+      tonePresetId:id==='photo' ? this.state.photoPreset : id==='online'||id.startsWith('scene:') ? this.state.scenePreset : '',toneNote:''},
     () => wx.pageScrollTo({scrollTop:0,duration:0}));
     if(id.startsWith('scene:')) {
       const category=id.slice(6),saved=this.state.sceneCache?.[category];
       this.setData({scene:category,sceneTitle:kinds[category].name,sceneItem:saved||null,lyrics:saved?.lyrics||[],lyricRows:lyricRows(saved?.lyrics||[]),lyricMode:saved?.mode||'cover',lyricStart:saved?.start??-1,lyricEnd:saved?.end??-1});
+    } else if (id === 'online') {
+      const current=this.data.scene || this.state.sceneItem?.kind || 'music';
+      const saved=this.state.sceneCache?.[current] ||
+        (this.state.sceneItem?.kind === current ? this.state.sceneItem : null);
+      this.setData({scene:current,sceneTitle:kinds[current].name,sceneItem:saved,
+        lyrics:saved?.lyrics||[],lyricRows:lyricRows(saved?.lyrics||[]),lyricMode:saved?.mode||'cover',
+        lyricStart:saved?.start??-1,lyricEnd:saved?.end??-1});
     }
     this.updateProviderRows();
     this.updateImageEditor();
     this.redraw();
     if(refresh)this.autoRefresh();
+  },
+  retryPreview() {
+    this.setData({previewLoading:true,previewError:''});
+    const {kind,scene,sceneItem} = this.data;
+    if (!this.data.previewPack && scene === 'acg' && sceneItem && (kind === 'online' || kind === 'scene:acg')) {
+      const cached = this.state.sceneCache?.acg;
+      if (cached) this.commit({sceneCache:{...this.state.sceneCache,acg:{...cached,savedAt:0}}},false);
+      this.artwork = null;
+      this.artworkUrl = null;
+      this.coverTheme = null;
+      return this.randomScene();
+    }
+    this.redraw();
   },
   queueRender(operation) {
     const work = this.renderQueue.catch(() => {}).then(() => {
@@ -400,16 +582,55 @@ Page({
     clearTimeout(this.drawTimer);
     const {nav,previewPack,presetEditor}=this.data;
     if (!this.canvas || this.data.busy || (nav !== 'cards' && !(nav === 'settings' && (previewPack || presetEditor)))) return;
+    const generation = (this.renderGeneration || 0) + 1;
+    this.renderGeneration = generation;
+    clearTimeout(this.previewWatchdog);
+    this.previewWatchdog=setTimeout(() => {
+      if (generation !== this.renderGeneration || !this.canvas || this.unloaded) return;
+      const ctx=this.canvas.getContext('2d');
+      ctx.save();
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+      this.drawEmpty(ctx,this.data.title+'预览超时，请重试');
+      ctx.restore();
+      this.setData({ready:true,previewLoading:false,previewError:'内容生成超过 20 秒，可检查网络后重试。'});
+    },20000);
     this.drawTimer=setTimeout(() => {
       this.drawTimer=null;
-      if (this.data.busy) return;
+      if (this.data.busy) {
+        if (generation === this.renderGeneration) {
+          clearTimeout(this.previewWatchdog);
+          this.setData({previewLoading:false,previewError:'当前推送正在进行，推送结束后会恢复预览。'});
+        }
+        return;
+      }
       if (this.previewQueued) { this.previewDirty=true; return; }
       this.previewQueued=true;
-      this.queueRender(() => this.draw(this.data.kind,{pack:this.data.previewPack})).then(() => {
-        this.setData({ready:true});
-      }).catch(error => this.setData({ready:true,status:message(error)})).finally(() => {
+      const kind=this.data.kind, pack=this.data.previewPack;
+      const draw = this.queueRender(() => this.draw(kind,{pack}));
+      draw.then(() => {
+        if (generation !== this.renderGeneration) return;
+        if (!pack && kind === 'online' && !this.data.sceneShortcut && !this.data.sceneItem) {
+          this.drawEmpty(this.canvas.getContext('2d'),'搜索或抽一张在线卡片');
+        }
+        this.setData({ready:true,previewLoading:false,previewError:''});
+      }).catch(error => {
+        if (generation !== this.renderGeneration || !this.canvas) return;
+        const ctx=this.canvas.getContext('2d');
+        ctx.save();
+        ctx.fillStyle='#fff';
+        ctx.fillRect(0,0,W,H);
+        this.drawEmpty(ctx,this.data.title+'暂时无法预览');
+        ctx.restore();
+        this.setData({ready:true,previewLoading:false,previewError:message(error)});
+      }).finally(() => {
+        if (generation === this.renderGeneration) clearTimeout(this.previewWatchdog);
         this.previewQueued=false;
-        if (this.previewDirty && !this.unloaded) { this.previewDirty=false; this.redraw(true); }
+        if (this.previewDirty && !this.unloaded) {
+          this.previewDirty=false;
+          this.redraw(true);
+        } else if (generation === this.renderGeneration && this.data.previewLoading) {
+          this.setData({ready:true,previewLoading:false,previewError:'预览渲染已中断，请重试'});
+        }
       });
     },live ? 70 : 100);
   },
@@ -443,17 +664,22 @@ Page({
         if (!item) return this.drawEmpty(ctx,'搜索或抽一张在线卡片');
         const sceneKind=item.kind || this.data.scene;
         this.decodedPhoto=null;
-        if (this.artworkUrl !== (item.artwork || '')) {
+        if (!this.artwork || this.artworkUrl !== (item.artwork || item.localArtwork || '')) {
           this.artwork=null;
           this.coverTheme=null;
           this.artworkUrl=null;
-          if(item.artwork&&!item.localArtwork) {
-            const path=await publicImage(item.artwork).catch(error=>item.artworkFallback?publicImage(item.artworkFallback):Promise.reject(error));
-            item.localArtwork=await rememberFile(path);
-            if(!options.scheduled && this.data.sceneItem?.id===item.id && this.data.scene===sceneKind){this.setData({sceneItem:{...item}});this.saveScene();}
+          if (item.artwork || item.localArtwork) {
+            const loaded=await loadArtwork(canvas,item);
+            this.artwork=loaded.bitmap;
+            if (item.localArtwork !== loaded.path) {
+              item.localArtwork=loaded.path;
+              if (!options.scheduled && this.data.sceneItem?.id===item.id && this.data.scene===sceneKind && this.data.sceneItem.artwork===item.artwork) {
+                this.setData({sceneItem:{...this.data.sceneItem,localArtwork:loaded.path}});
+                this.saveScene();
+              }
+            }
           }
-          this.artwork=item.localArtwork?await image(canvas,item.localArtwork):null;
-          this.artworkUrl = item.artwork || '';
+          this.artworkUrl = item.artwork || item.localArtwork || '';
           if (this.artwork && wx.createOffscreenCanvas) {
             try { this.coverTheme=analyzeCover(this.artwork,wx.createOffscreenCanvas({type:'2d',width:128,height:128})); }
             catch { /* The cover is still usable without automatic color analysis. */ }
@@ -581,10 +807,30 @@ Page({
     });
   },
   changeLayout({detail,currentTarget:{dataset:{key}}}) {
-    this.setData({[key]:detail.value});
+    this.setData({[key]:detail.value,layoutPresetId:''});
     const globalKey={draftScale:'scale',draftSpacing:'spacing',draftElement:'elementSpacing',draftSnap:'textSnap',sceneFont:'sceneFont'}[key];
-    if(globalKey)this.commit({[globalKey]:detail.value},false);
+    if(globalKey)this.commit({[globalKey]:detail.value});
     this.redraw();
+  },
+  applyLayoutPreset({currentTarget:{dataset:{id}}}) {
+    if (this.data.busy) return;
+    const preset=layoutQuickPresets.find(item=>item.id===id);
+    if (!preset) return;
+    const {scale,spacing,elementSpacing,textSnap}=preset;
+    this.commit({scale,spacing,elementSpacing,textSnap});
+    this.setData({draftScale:scale,draftSpacing:spacing,draftElement:elementSpacing,draftSnap:textSnap,
+      layoutPresetId:id,status:'已应用「'+preset.name+'」排版，可继续微调'});
+    this.redraw();
+  },
+  setDefaultTonePreset({currentTarget:{dataset:{id,target}}}) {
+    if (this.data.busy) return;
+    const prefix=target==='scene'?'scene':'photo';
+    const adaptiveKey=prefix+'Adaptive';
+    const presetKey=prefix+'Preset';
+    const preset=defaultTonePresets.find(item=>item.id===id);
+    if (!preset) return;
+    this.commit(id==='adaptive' ? {[adaptiveKey]:true} : {[adaptiveKey]:false,[presetKey]:id});
+    this.setData({status:(target==='scene'?'在线图片':'新照片')+'默认已设为「'+preset.name+'」'});
   },
   async addPhotos() {
     if (this.data.busy || this.data.importingPhotos) return;
@@ -645,7 +891,10 @@ Page({
   choosePhoto({currentTarget:{dataset:{id}}}) {
     this.editingPhoto=null;
     const photo=this.state.photos.find(entry=>entry.id === id);
-    if (photo) this.showPhoto(photo,true);
+    if (photo && !this.data.busy && !this.data.importingPhotos) {
+      this.showPhoto(photo,true);
+      this.togglePhoto();
+    }
   },
   showPhoto(photo, open) {
     this.commit({photoId:photo.id});
@@ -671,6 +920,7 @@ Page({
     const candidates=this.state.photos.filter(photo=>photo.id !== this.state.photoId);
     const photos=candidates.length ? candidates : this.state.photos;
     if (!photos.length) { this.setData({status:'先添加照片再抽取'}); return; }
+    this.editingPhoto=null;
     this.showPhoto(photos[Math.floor(Math.random()*photos.length)],true);
   },
   async removePhoto({currentTarget:{dataset:{id}}}) {
@@ -712,17 +962,27 @@ Page({
   toneChange({detail,currentTarget:{dataset:{id}}}, live = false) {
     if (this.data.nav === 'settings') {
       this.setData({['previewTone.'+id]:detail.value});
-    } else this.setData({['tone.'+id]:detail.value,'tone.adaptive':false,toneNote:'已转为手动微调'});
+    } else this.setData({['tone.'+id]:detail.value,'tone.adaptive':false,toneNote:'已转为手动微调',tonePresetId:''});
     this.redraw(live);
   },
   toneChanging(event) { this.toneChange(event,true); },
   useTone({currentTarget:{dataset:{id}}}) {
-    this.setData({tone:presetTone(this.state,id),toneNote:''});
+    this.setData({tone:presetTone(this.state,id),tonePresetId:id,toneNote:''});
     this.redraw();
   },
   autoTone() {
     if (this.data.busy || this.data.importingPhotos) return;
-    this.setData({tone:{...adaptive},toneNote:'正在分析原图…'});
+    this.setData({tone:{...adaptive},tonePresetId:'adaptive',toneNote:'正在分析原图…'});
+    this.redraw();
+  },
+  applyMusicLayoutPreset({currentTarget:{dataset:{id}}}) {
+    if (this.data.busy) return;
+    const preset=musicLayoutPresets.find(item=>item.id===id);
+    if (!preset) return;
+    this.setData({lyricMode:preset.id,lyricStart:-1,lyricEnd:-1,sceneFont:preset.font,
+      sceneAutoFont:preset.auto,status:'已应用「'+preset.name+'」版式，可继续调整'});
+    this.commit({sceneFont:preset.font,sceneAutoFont:preset.auto},false);
+    this.saveScene();
     this.redraw();
   },
   showAppliedTone(tone) {
@@ -735,8 +995,8 @@ Page({
     if(this.data.sceneShortcut){this.openKind('scene:'+id);return;}
     this.sceneSequence++;
     const saved=this.state.sceneCache?.[id];
-    this.setData({scene:id,sceneTitle:kinds[id].name,sceneResults:[],sceneItem:saved||null,lyrics:saved?.lyrics||[],lyricRows:lyricRows(saved?.lyrics||[]),lyricStart:saved?.start??-1,lyricEnd:saved?.end??-1,lyricMode:saved?.mode||'cover',query:'',status:'',
-      tone:imageTone(this.state,true),toneNote:'',sceneLoading:false});
+    this.setData({previewLoading:true,previewError:'',scene:id,sceneTitle:kinds[id].name,sceneResults:[],sceneItem:saved||null,lyrics:saved?.lyrics||[],lyricRows:lyricRows(saved?.lyrics||[]),lyricStart:saved?.start??-1,lyricEnd:saved?.end??-1,lyricMode:saved?.mode||'cover',query:'',status:'',
+      tone:imageTone(this.state,true),tonePresetId:this.state.scenePreset,toneNote:'',sceneLoading:false});
     this.updateProviderRows();this.updateImageEditor();this.redraw();
   },
   queryInput({detail}) { this.setData({query:detail.value});this.updateProviderRows(); },
@@ -761,7 +1021,8 @@ Page({
       if (seq !== this.sceneSequence) return;
       if (random || kinds[kind].action) {const item=await this.pickScene(kind,items);if(seq===this.sceneSequence)this.showScene(item);}
       else this.setData({sceneResults:items.slice(0,30),status:items.length ? (items[0]?.requestProvider?.fallback?usageText(items[0].requestProvider):'') : '未找到相关结果'});
-    } catch (error) { if (seq === this.sceneSequence) this.setData({status:message(error)}); }
+    } catch (error) { if (seq === this.sceneSequence) this.setData({status:message(error),
+        ...(this.data.previewLoading && {previewLoading:false,previewError:message(error)})}); }
     finally { if (seq === this.sceneSequence) this.setData({sceneLoading:false}); }
   },
   chooseScene({currentTarget:{dataset:{index}}}) {
@@ -769,7 +1030,7 @@ Page({
     if (item) this.showScene({...item,kind:this.data.scene});
   },
   showScene(item) {
-    this.setData({sceneItem:item,sceneResults:[],lyrics:[],lyricRows:[],lyricMode:'cover',lyricStart:-1,lyricEnd:-1,status:item.requestProvider?.fallback?usageText(item.requestProvider):''});
+    this.setData({previewLoading:true,previewError:'',sceneItem:item,sceneResults:[],lyrics:[],lyricRows:[],lyricMode:'cover',sceneFont:this.state.sceneFont||140,tone:imageTone(this.state,true),tonePresetId:this.state.scenePreset,lyricStart:-1,lyricEnd:-1,status:item.requestProvider?.fallback?usageText(item.requestProvider):''});
     this.updateProviderRows();this.saveScene();
     this.redraw();
   },
@@ -805,69 +1066,48 @@ Page({
   sceneInk({currentTarget:{dataset:{id}}}) { this.commit({sceneInk:id}); this.redraw(); },
   sceneFontMode({detail}) { this.setData({sceneAutoFont:detail.value}); this.redraw(); },
 
-  async discover(includeAll) {
-    if (this.data.scanning || this.data.busy) return;
-    this.setData({scanning:true,devices:[],scanEmpty:false,scanPermission:false,status:'',scanStatus:'正在查找卡片…'});
-    try {
-      const devices=await scanCards(items=>this.setData({devices:items}),includeAll);
-      this.setData({scanEmpty:!devices.length,scanStatus:devices.length ? '选择要推送的卡片' : '暂未找到设备。请唤醒卡片或查找所有设备。'});
-    } catch (error) {
-      this.setData({scanStatus:message(error),scanPermission:!!error.canOpenMiniProgramSettings});
-    }
-    finally { this.setData({scanning:false}); }
-  },
-  scan() { return this.discover(false); },
-  scanAll() { return this.discover(true); },
-  scanAfterSettings({detail}) {
-    if (detail.authSetting?.['scope.bluetooth']) return this.scan();
-  },
-  selectDevice({currentTarget:{dataset:{id}}}) {
-    if (this.data.busy) return;
-    const selected=this.data.devices.find(device=>device.id === id);
-    if (selected) {
-      this.commit({device:selected});
-      this.setData({scanStatus:''});
-    }
-  },
-  async pair() {
-    if (!this.state.device || this.data.scanning || this.data.busy) return;
-    this.setData({busy:true,status:'正在验证连接，请留意系统配对提示'});
-    try {
-      const result=await verify(this.state.device,status=>this.setData({status}));
-      this.setData({status:'连接验证通过 · 电量 '+result.battery+'%'});
-    } catch (error) { this.setData({status:message(error)}); }
-    finally { this.setData({busy:false}); }
-  },
   snapshot() {
     return call('canvasToTempFilePath',{canvas:this.canvas,width:W,height:H,destWidth:W,destHeight:H})
       .then(result=>rememberFile(result.tempFilePath)).catch(()=>'');
   },
-  send() { return this.sendKind(this.data.kind); },
+  send() {
+    if (!this.state.device || this.data.link.error) return this.openDevice();
+    if (this.data.link.phase === 'selected') return this.pair();
+    return this.sendKind(this.data.kind);
+  },
   async sendKind(kind, options = {}) {
-    if (this.data.busy || this.data.scanning || this.data.artworkBusy || this.data.importingPhotos) return;
-    if (!this.state.device) { this.setData({nav:'settings',status:'请先扫描并选择墨水屏'}); return; }
+    if (this.data.busy || this.data.scanning || this.data.artworkBusy || this.data.importingPhotos || (this.planRunning && !options.scheduled)) return;
+    if (!this.state.device) { this.openDevice(); return; }
     if (photoKinds.includes(kind) && !options.photo && !this.imageCard(kind) && !options.replay && !(options.scheduled && kind === 'bing')) {
       this.setData({status:'请先准备图片'}); return;
     }
-    if (kind === 'online' && !this.data.sceneItem && !options.replay) {
+    if ((kind === 'online' || kind.startsWith('scene:') && !options.scheduled) && !this.data.sceneItem && !options.replay) {
       this.setData({status:'请先搜索或抽取一张在线卡片'}); return;
     }
     this.setData({busy:true,progress:0,status:'正在准备卡片…'});
+    if (kind.startsWith('scene:') && !options.scheduled && !options.replay) options.scene=this.data.sceneItem;
     clearTimeout(this.drawTimer);
-    let path='', confirmed=false, detail;
+    let path='', confirmed=false, detail, outcome='failed', startedBluetooth=false;
     try {
       if (wx.setKeepScreenOn) wx.setKeepScreenOn({keepScreenOn:true,fail() {}});
       if(!options.prepared&&this.board(kind)&&options.scheduled)await this.updateBoard(this.board(kind));
       if (!options.prepared && options.scheduled && this.state.online && this.canRefresh(kind)&&!this.board(kind)) {
         await refreshContent(this.feedKind(kind),this.state,{strict:true}).then(patch=>this.commit(patch));
       }
-      if (kind.startsWith('scene:') && !options.scene && !options.replay) {
+      if (options.scheduled && kind.startsWith('scene:') && !options.scene && !options.replay) {
         const category=kind.slice(6);
         options.scene=await this.pickScene(category,await randomItems(category,preferredFor(this.state,category)));
       }
       if (options.scheduled && kind === 'bing' && !options.replay) {
         options.photo=await fetchArtwork(kind,this.state).catch(() => this.imageCard(kind));
         if (!options.photo) throw new Error('壁纸暂时不可用');
+      }
+      const board = this.board(kind);
+      const template = board ? board.pack.templates[board.kind] : this.state.layout?.templates?.[kind];
+      const requiresWeather = template ? needsWeather(template) : ['weather','weather2','summary'].includes(kind)
+        || (kind === 'custom' && this.state.customBlocks?.includes('weather'));
+      if (!options.replay && requiresWeather && !Number.isFinite(this.state.weather?.temp)) {
+        throw Error('尚未获取有效气温，请先刷新天气');
       }
       const payload=await this.queueRender(async () => {
         if (options.replay) {
@@ -878,112 +1118,46 @@ Page({
         return buildPayloads(this.canvas.getContext('2d').getImageData(0,0,W,H)).payload;
       });
       if (options.scheduled && !this.visible) throw new Error('小程序已离开前台，未启动蓝牙推送');
-      const result=await push(this.state.device,payload,status=>this.setData({status}),
-        progress=>this.setData({progress:Math.round(progress*100)}));
-      confirmed=result.acked;
-      detail=[confirmed ? '已收到显影确认' : '数据已写入，等待显影超时',this.providerNotice(kind,options.scene)].filter(Boolean).join(' · ');
-    } catch (error) { detail=message(error); }
+      startedBluetooth = true;
+      this.setData({status:''});
+      const result = await push(this.state.device, payload, () => {},
+        value => this.setData({progress:Math.round(value * 100)}),
+        (phase,battery) => this.showPhase(phase,battery));
+      confirmed = result.acked;
+      outcome = confirmed ? 'sent' : 'uncertain';
+      this.recordConnection(outcome);
+      detail = [confirmed ? '已收到显影确认' : '数据已写入，等待显影超时',
+        this.providerNotice(kind,options.scene)].filter(Boolean).join(' · ');
+    } catch (error) {
+      detail = startedBluetooth ? friendlyFailure(error) : message(error);
+      if (startedBluetooth) {
+        this.recordConnection(['transferring','confirming'].includes(this.data.link.phase) ? 'interrupted' : 'failed', detail);
+        if (error.canOpenMiniProgramSettings) this.setData({scanPermission:true});
+      }
+    }
     finally {
       if (wx.setKeepScreenOn) wx.setKeepScreenOn({keepScreenOn:false,fail() {}});
       const history=[{id:String(Date.now()),time:stamp(new Date())+' '+clock(new Date()),kind,
-        title:this.kindName(kind),path,confirmed,detail,source:options.replay?options.source:(options.source || this.historySource(kind,options))},...this.state.history];
+        title:this.kindName(kind),path,confirmed,outcome,detail,source:options.replay?options.source:(options.source || this.historySource(kind,options))},...this.state.history];
       const expired=history.splice(18);
+      let status = startedBluetooth && this.data.link.error ? '' : detail || '发送已结束';
       try { this.commit({history}); expired.forEach(item=>discardFile(item.path)); }
+      catch { status = '本机存储空间不足，本次历史保存失败。'; }
       finally {
-        this.setData({busy:false,status:detail || '发送已结束'});
+        this.setData({busy:false,progress:0,status});
         this.redraw();
       }
     }
   },
-  showHistory({currentTarget:{dataset:{id}}}) {
-    this.setData({historyItem:this.state.history.find(item=>item.id === id)});
-  },
-  closeHistory() { this.setData({historyItem:null}); },
-  resend() {
-    const item=this.data.historyItem;
-    if (item?.path) this.sendKind(item.kind,{replay:item.path,source:item.source});
-  },
-
-  addPlan() {
-    const plan=freshPlan();
-    this.setData({planEditor:true,plan:{...plan,kindsMap:pickedKinds(plan.kinds)}});
-  },
-  editPlan({currentTarget:{dataset:{id}}}) {
-    const plan=this.state.plans.find(item=>item.id===id);
-    this.setData({planEditor:true,plan:{...plan,kindsMap:pickedKinds(plan.kinds)}});
-  },
-  planInput({detail,currentTarget:{dataset:{key}}}) {
-    this.setData({['plan.'+key]:key==='interval' ? Number(detail.value) : detail.value});
-  },
-  planDay({currentTarget:{dataset:{id}}}) { this.setData({'plan.days':id}); },
-  planType({currentTarget:{dataset:{id}}}) { this.setData({'plan.interval':id==='interval' ? 60 : 0}); },
-  planKinds({detail}) { this.setData({'plan.kinds':detail.value,'plan.kindsMap':pickedKinds(detail.value)}); },
-  closePlan() { this.setData({planEditor:false}); },
-  savePlan() {
-    const {kindsMap,...plan}=this.data.plan;
-    if (!plan.kinds.length) { this.setData({status:'请至少选一张卡片'}); return; }
-    const item={...plan,id:plan.id || String(Date.now()),interval:plan.interval ? Math.max(5,Math.min(1440,plan.interval)) : 0};
-    this.commit({plans:[...this.state.plans.filter(entry=>entry.id!==item.id),item]});
-    this.closePlan();
-  },
-  async removePlan() {
-    const answer=await call('showModal',{title:'删除该计划'});
-    if (!answer.confirm) return;
-    this.commit({plans:this.state.plans.filter(entry=>entry.id!==this.data.plan.id)});
-    this.closePlan();
-  },
-  async checkSchedule() {
-    if (!this.visible || !this.canvas || this.data.busy || this.data.importingPhotos || this.consumingMaterials || !this.state.device ||
-        this.data.scanning || this.data.artworkBusy || this.planRunning) return;
-    const now=new Date();
-    const plans=duePlans(this.state.plans,now);
-    if (!plans.length) return;
-    this.planRunning=true;
-    try {
-      for (const plan of plans) {
-        if (!this.visible || this.data.busy) break;
-        this.commit({plans:this.state.plans.map(entry=>entry.id===plan.id?{...entry,last:stamp(now)+' '+clock(now)}:entry)});
-        const planDeadline=Date.now()+55000;
-        const kind=plan.kinds[Math.floor(Math.random()*plan.kinds.length)];
-        const options={scheduled:true};
-        let selected=kind;
-        if(plan.kinds.length>1) {
-          const candidates=[kind,...plan.kinds.filter(k=>k!==kind).sort(()=>Math.random()-.5)];
-          let ready=false;
-          for(const candidate of candidates) {
-            if(!this.visible||Date.now()>=planDeadline)break;
-            const started=Date.now();
-            try {
-              const patch=await withDeadline((async()=>{
-                if(candidate.startsWith('scene:'))return {scene:await this.pickScene(candidate.slice(6),await randomItems(candidate.slice(6),preferredFor(this.state,candidate.slice(6))))};
-                if(this.board(candidate))return {content:await this.updateBoard(this.board(candidate),{commit:false})};
-                if(this.state.online&&this.canRefresh(candidate))return {content:await refreshContent(this.feedKind(candidate),this.state,{strict:true})};
-                return {};
-              })(),Math.min(15000,Math.max(1,planDeadline-Date.now())));
-              if(!this.visible)break;
-              if(patch.content)this.commit(patch.content);
-              if(patch.scene)options.scene=patch.scene;
-              selected=candidate;options.prepared=true;ready=true;break;
-            } catch(error) {
-              this.commit({history:[{id:Date.now()+'-fetch',time:stamp(now)+' '+clock(now),kind:candidate,title:this.kindName(candidate),confirmed:false,
-                detail:'获取失败：'+message(error)+' · '+Math.round((Date.now()-started)/1000)+'秒 · 换另一张'},...this.state.history].slice(0,30)});
-            }
-          }
-          if(!ready)continue;
-        }
-        if (selected==='photo' && this.state.photos.length) {
-          const pool=this.state.photos.filter(photo=>photo.id!==this.state.lastScheduledPhoto);
-          options.photo=pool.length ? pool[Math.floor(Math.random()*pool.length)] : this.state.photos[0];
-        }
-        this.commit({plans:this.state.plans.map(entry=>entry.id===plan.id ? {...entry,last:stamp(now)+' '+clock(now)} : entry),
-          lastScheduledPhoto:options.photo?.id || this.state.lastScheduledPhoto});
-        await this.sendKind(selected,options);
-      }
-    } finally { this.planRunning=false; }
-  },
   settingsInput({detail,currentTarget:{dataset:{key}}}) {
     const value=detail.value;
-    this.commit({[key]:value});
+    const draftKeys = {scale:'draftScale', spacing:'draftSpacing', elementSpacing:'draftElement', textSnap:'draftSnap'};
+    if (draftKeys[key]) this.setData({[draftKeys[key]]:value});
+    const newCity = key === 'city' && value.trim() !== this.state.city;
+    if (newCity) this.feedSequence++;
+    this.commit({[key]:key === 'city' ? value.trim() || this.state.city : value,
+      ...(newCity ? {updated:{...this.state.updated,weather:0,weather2:0,summary:0}} : {})});
+    if (newCity) this.refreshCity = true;
     if (key === 'layoutLink') this.setData({layoutUpdate:null});
   },
   setCaptionField({detail,currentTarget:{dataset:{id}}}) {
@@ -1040,11 +1214,14 @@ Page({
   },
   openPreview(pack, restoring = false, restoreBuiltin = false) {
     const kinds=Object.keys(pack.templates).map(id=>({id,name:cardName(id)}));
-    this.setData({previewPack:pack,packKinds:kinds,packKind:kinds[0].id,presetEditor:false,restoring,restoreBuiltin});
+    const independent = this.pendingBoard?.pack === pack;
+    if (!independent) this.pendingBoard = null;
+    this.setData({previewPack:pack,packKinds:kinds,packKind:kinds[0].id,presetEditor:false,restoring,restoreBuiltin,
+      pendingIndependent:independent,previewLoading:true,previewError:''});
     this.redraw();
     wx.pageScrollTo({scrollTop:0,duration:200});
   },
-  choosePackCard({currentTarget:{dataset:{id}}}) { this.setData({packKind:id}); this.redraw(); },
+  choosePackCard({currentTarget:{dataset:{id}}}) { this.setData({packKind:id,previewLoading:true,previewError:''}); this.redraw(); },
   closePreview() { this.pendingBoard=null;this.setData({previewPack:null,pendingIndependent:false}); this.redraw(); },
   async applyPack() {
     const preview=this.data.previewPack;

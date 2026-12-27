@@ -1,17 +1,45 @@
 import {publicRequest,cloudContent} from '../shared/miniplatform.js';
-import {fetchPack,parsePack,githubFile} from '../shared/layout-pack.js';
+import {fetchPack,parsePack,githubFile,needsWeather} from '../shared/layout-pack.js';
+import {snapshots} from './bundled-layouts.js';
 export const isLive = url => /^https:\/\/raw\.githubusercontent\.com\/shidaifufen\/todoocard-eink\/main\/layouts\/scenes\/live-[a-z0-9-]+\.json$/.test(url||'');
-export async function fetchBoard(url,values={}) {
-  const file=githubFile(url);
-  if(!file.raw)return {pack:await fetchPack(url),origin:url};
-  const raw=await publicRequest(file.raw,{dataType:'text'}).catch(()=>publicRequest(file.api,{dataType:'text'}));
-  const data=typeof raw==='string'?JSON.parse(raw):raw;
-  if(data.boardVersion===1) {
-    const reply=await cloudContent('board',{manifest:data,values});
+export async function fetchBoard(url, values = {}, {allowBundled = true} = {}) {
+  const file = githubFile(url);
+  if (!file.raw) return {pack:await fetchPack(url), origin:url};
+
+  let raw;
+  try {
+    raw = await publicRequest(file.raw,{dataType:'text'})
+      .catch(() => publicRequest(file.api,{dataType:'text'}));
+  } catch (error) {
+    const snapshot = snapshots[file.raw];
+    if (!allowBundled || !snapshot) throw error;
+    return {pack:parsePack(JSON.stringify(snapshot)), origin:file.raw, bundled:true};
+  }
+  const data = typeof raw === 'string' ? JSON.parse(raw.replace(/^\uFEFF/, '')) : raw;
+  if (data.boardVersion === 1) {
+    const reply = await cloudContent('board',{manifest:data,values});
     return {...reply,pack:parsePack(JSON.stringify(reply.pack)),manifest:data,origin:file.raw};
   }
   return {pack:parsePack(JSON.stringify(data)),origin:file.raw};
 }
+
+export function boardSources(template) {
+  const sources = new Set(template.sources || []);
+  if (needsWeather(template)) sources.add('weather');
+  for (const node of template.nodes) {
+    if (node.kind === 'summary' || node.kind === 'quote' || /{{quote/.test(node.text)) sources.add('quote');
+    if (node.kind === 'poem' || node.source === 'poemLines' || /{{poem/.test(node.text)) sources.add('poem');
+    if (/{{history/.test(node.text)) sources.add('history');
+  }
+  return [...sources];
+}
+
+export function selectedPack(pack, kind) {
+  const template = pack.templates[kind];
+  if (!template) throw Error('新版看板缺少所选模板，已保留原版');
+  return {...pack,templates:{[kind]:template}};
+}
+
 export const boardKey = id=>'board:'+id;
 export function sidebar(state,builtin,scenes) {
   const map=new Map([...builtin,...(state.boards||[]).map(b=>({id:boardKey(b.id),name:b.pack.name})),

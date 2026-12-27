@@ -1,9 +1,13 @@
+<import src="./connection.wxml"/>
 <template name="musicLayout">
-    <view class="chips multi">
-      <button class="chip {{lyricMode === 'cover' ? 'active' : ''}}" data-id="cover" bindtap="lyricStyle">大封面</button>
-      <button class="chip {{lyricMode === 'coverLine' ? 'active' : ''}}" data-id="coverLine" bindtap="lyricStyle">封面＋一句</button>
-      <button class="chip {{lyricMode === 'lyrics' ? 'active' : ''}}" data-id="lyrics" bindtap="lyricStyle">封面＋歌词</button>
+    <text class="heading">快速版式</text>
+    <view class="layout-quick-presets">
+      <button wx:for="{{musicLayoutPresets}}" wx:key="id" class="layout-quick {{lyricMode === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="applyMusicLayoutPreset" disabled="{{busy}}">
+        <text>{{item.name}}</text><text class="layout-quick-description">{{item.description}}</text>
+      </button>
     </view>
+    <view class="setting-row"><text>文字大小</text><text>{{sceneFont}}%</text></view>
+    <slider activeColor="#148570" block-size="20" min="80" max="150" value="{{sceneFont}}" data-key="sceneFont" bindchange="changeLayout" disabled="{{busy}}"/>
     <view class="setting-row theme-row"><text>封面主题</text><view class="swatches">
       <button class="dot auto" data-id="auto" bindtap="sceneColor" aria-label="自动色">A</button>
       <button class="dot black" data-id="#000" bindtap="sceneColor" aria-label="黑色"></button><button class="dot white" data-id="#fff" bindtap="sceneColor" aria-label="白色"></button>
@@ -11,8 +15,7 @@
       <button class="dot blue" data-id="#00f" bindtap="sceneColor" aria-label="蓝色"></button><button class="dot green" data-id="#0f0" bindtap="sceneColor" aria-label="绿色"></button>
     </view></view>
     <view class="chips multi"><text class="subtitle">文字颜色</text><button class="chip" data-id="auto" bindtap="sceneInk">自动</button><button class="chip" data-id="#000" bindtap="sceneInk">黑字</button><button class="chip" data-id="#fff" bindtap="sceneInk">白字</button></view>
-    <view class="setting-row"><text>文字大小</text><text>{{sceneFont}}%</text></view><slider min="80" max="150" value="{{sceneFont}}" data-key="sceneFont" bindchange="changeLayout"/>
-    <view wx:if="{{lyricMode === 'lyrics'}}" class="setting-row"><text>歌词自动排满</text><switch checked="{{sceneAutoFont !== false}}" bindchange="sceneFontMode"/></view>
+    <view wx:if="{{lyricMode === 'lyrics'}}" class="setting-row"><text>歌词自动排满</text><switch color="#12836d" checked="{{sceneAutoFont !== false}}" bindchange="sceneFontMode"/></view>
 </template>
 <template name="musicLyrics">
   <view class="chips multi">
@@ -38,24 +41,30 @@
     <text class="subtitle provider-hint">连接失败、超时或无结果时，自动尝试备用接口</text>
   </view>
 </template>
-<view class="app {{nav === 'cards' && photoControls ? 'image-editing' : ''}}">
+<view class="app theme-{{systemTheme}} {{nav === 'cards' && photoControls ? 'image-editing' : ''}}">
   <view wx:if="{{nav === 'cards'}}" class="toolbar">
-    <button class="icon" aria-label="选择卡片" bindtap="toggleDrawer">☰</button>
-    <view class="headline"><text class="title">{{title}}</text><text class="subtitle">{{device ? device.name : '尚未选择墨水屏'}}</text></view>
-    <button class="quiet small toolbar-refresh" wx:if="{{refreshable}}" bindtap="refreshNow" loading="{{fetching}}" disabled="{{busy || fetching}}">刷新</button>
+    <button class="headline" aria-label="切换卡片" bindtap="toggleDrawer" disabled="{{busy}}">
+      <text class="title">{{title}}</text><view class="arrow arrow-down"></view>
+    </button>
+    <button class="quiet small toolbar-refresh" wx:if="{{refreshable}}" bindtap="refreshNow" loading="{{fetching || sceneLoading}}" disabled="{{busy || fetching || sceneLoading}}">
+      <image wx:if="{{!fetching && !sceneLoading}}" class="small-icon" src="/assets/refresh.svg"/>刷新
+    </button>
   </view>
-  <view wx:if="{{nav === 'photos'}}" class="pagehead"><text class="title">相册轮播</text><text class="subtitle">{{photos.length}} 张照片</text></view>
-  <view wx:if="{{nav === 'plans'}}" class="pagehead"><text class="title">推送计划</text><text class="subtitle">打开小程序时执行计划</text></view>
-  <view wx:if="{{nav === 'settings'}}" class="pagehead"><text class="title">设置</text><text class="subtitle">默认配置用于新卡片和定时推送</text></view>
-  <view wx:if="{{nav === 'cards' && providerRows.length && kind !== 'online' && !sceneShortcut}}" class="surface provider-panel"><template is="providerPicker" data="{{providerRows:providerRows,busy:busy,fetching:fetching,sceneLoading:sceneLoading}}"/></view>
+  <view wx:elif="{{nav === 'photos'}}" class="pagehead">
+    <text class="title">相册</text><text class="muted">{{photos.length}} 张照片</text>
+  </view>
+  <view wx:elif="{{nav === 'plans'}}" class="pagehead">
+    <text class="title">计划</text><text class="muted">{{enabledPlans}} 个已启用</text>
+  </view>
+  <view wx:else class="pagehead"><text class="title">设置</text></view>
+  <template is="connection" data="{{link:link,isAndroid:isAndroid,settings:nav === 'settings',device:device,devices:devices,scanning:scanning,scanStatus:scanStatus,scanEmpty:scanEmpty,scanPermission:scanPermission,connectionHelp:connectionHelp,pairing:pairing,busy:busy,progress:progress,photoControls:nav === 'cards' && photoControls}}"/>
   <view wx:if="{{nav === 'cards' && (kind === 'online' || sceneShortcut)}}" class="surface scene-input">
     <scroll-view wx:if="{{!sceneShortcut}}" scroll-x class="chip-scroll"><view class="chips">
       <button wx:for="{{sceneKinds}}" wx:key="id" class="chip {{scene === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="selectScene" disabled="{{busy}}">{{item.name}}</button>
     </view></scroll-view>
-    <template wx:if="{{providerRows.length}}" is="providerPicker" data="{{providerRows:providerRows,busy:busy,fetching:fetching,sceneLoading:sceneLoading}}"/>
     <view class="row search-row"><input class="field grow" placeholder="搜索{{sceneTitle}}" value="{{query}}" bindinput="queryInput" confirm-type="search" bindconfirm="searchScene"/>
       <button class="quiet" loading="{{sceneLoading}}" bindtap="searchScene" disabled="{{busy || sceneLoading}}">搜索</button></view>
-    <button class="quiet wide" bindtap="randomScene" disabled="{{busy || sceneLoading}}">随机抽一张</button>
+    <button class="quiet wide" bindtap="randomScene" loading="{{sceneLoading}}" disabled="{{busy || sceneLoading}}">{{sceneItem ? '随机换一张' : '随机抽一张'}}</button>
     <scroll-view wx:if="{{sceneResults.length}}" scroll-y class="result-list" style="height:{{sceneResults.length > 4 ? 380 : sceneResults.length * 88}}rpx">
       <button class="result" wx:for="{{sceneResults}}" wx:key="id" data-index="{{index}}" bindtap="chooseScene">
         <text>{{item.title}}</text><text class="subtitle">{{item.year || item.by}}</text>
@@ -70,31 +79,39 @@
     <scroll-view scroll-x class="chip-scroll"><view class="chips">
       <button wx:for="{{packKinds}}" wx:key="id" class="chip {{packKind === item.id ? 'active' : ''}}" bindtap="choosePackCard" data-id="{{item.id}}">{{item.name}}</button>
     </view></scroll-view>
-    <view class="row"><button class="primary small grow" bindtap="applyPack">{{pendingIndependent ? '添加为独立看板' : restoring ? '恢复此版本' : '应用版式'}}</button><button class="quiet small" bindtap="closePreview">关闭预览</button></view>
+    <view class="row"><button class="primary small grow" bindtap="applyPack" disabled="{{previewError || previewLoading}}">{{pendingIndependent ? '添加为独立看板' : restoring ? '恢复此版本' : '应用版式'}}</button><button class="quiet small" bindtap="closePreview">关闭预览</button></view>
   </view>
 
-  <view class="stage {{nav === 'cards' || (nav === 'settings' && (previewPack || presetEditor)) ? '' : 'stage-hidden'}}">
+  <view class="stage {{(kind === 'online' || sceneShortcut) && nav === 'cards' ? 'stage-online' : ''}} {{nav === 'cards' || (nav === 'settings' && (previewPack || presetEditor)) ? '' : 'stage-hidden'}}">
     <view class="card-shadow">
-      <canvas type="2d" id="screen" class="screen {{drawer || cloudManager || fieldEditor || editor || planEditor || historyItem ? 'canvas-away' : ''}}" bindtouchstart="touchPhotoStart" bindtouchmove="touchPhotoMove" bindtouchend="touchPhotoEnd" bindtouchcancel="touchPhotoEnd"></canvas>
+      <canvas type="2d" id="screen" class="screen {{drawer || cloudManager || fieldEditor || editor || planEditor || historyItem || (nav !== 'cards' && !(previewPack || presetEditor)) ? 'canvas-away' : ''}}" bindtouchstart="touchPhotoStart" bindtouchmove="touchPhotoMove" bindtouchend="touchPhotoEnd" bindtouchcancel="touchPhotoEnd"></canvas>
       <image wx:if="{{!ready}}" class="first-frame" src="/assets/summary.png" mode="aspectFit"/>
+      <view wx:if="{{nav === 'cards' && previewLoading}}" class="preview-overlay" aria-role="status">
+        <view class="loading-dot"></view><text>正在生成{{title}}预览</text>
+      </view>
+      <view wx:if="{{(nav === 'cards' || previewPack) && previewError && !previewLoading}}" class="preview-overlay preview-error" aria-role="status">
+        <image src="/assets/cards.svg" class="preview-error-icon"/><text>{{previewPack ? previewPack.name : title}}预览暂不可用</text>
+        <text class="subtitle">{{previewError}}</text><button class="quiet small" bindtap="retryPreview">{{!previewPack && (kind === 'online' || sceneShortcut) && scene === 'acg' ? '换一张重试' : '重新生成'}}</button>
+      </view>
     </view>
-    <view wx:if="{{nav === 'cards' && photoControls && (imageKind || sceneItem.artwork)}}" class="editor-preview-mode"><text class="subtitle">调色预览</text><switch checked="{{sixColors}}" bindchange="switchSix"/><text class="subtitle">六色预览</text></view>
+    <view wx:if="{{nav === 'cards' && photoControls && (imageKind || sceneItem.artwork)}}" class="editor-preview-mode"><text class="subtitle">调色预览</text><switch color="#12836d" checked="{{sixColors}}" bindchange="switchSix"/><text class="subtitle">六色预览</text></view>
   </view>
   <view wx:if="{{nav === 'cards'}}" class="surface action">
     <view class="row">
       <button wx:if="{{kind === 'photo' && !photoControls}}" class="quiet grow" bindtap="addPhotos" disabled="{{busy || importingPhotos}}">选择照片</button>
       <button wx:elif="{{imageKind && !photoControls}}" class="quiet grow" bindtap="artworkAction" loading="{{artworkBusy}}" disabled="{{busy || artworkBusy}}">获取壁纸</button>
-      <button wx:elif="{{!photoControls && kind !== 'online' && !sceneShortcut && !isCustomBoard && kind !== 'calendar' && kind !== 'progress'}}" class="quiet grow" bindtap="editing" disabled="{{busy}}">编辑内容</button>
-      <button class="primary grow" bindtap="send" loading="{{busy}}" disabled="{{busy || importingPhotos || scanning || artworkBusy || !ready}}">推送到墨水屏</button>
+      <button wx:elif="{{!photoControls && kind !== 'online' && !sceneShortcut && !isCustomBoard && kind !== 'calendar' && kind !== 'progress'}}" class="quiet grow" bindtap="editing" disabled="{{busy}}"><image src="/assets/edit.svg" class="small-icon"/>编辑内容</button>
+      <button class="primary grow send-action" bindtap="send" loading="{{busy}}" disabled="{{busy || importingPhotos || scanning || (device && !link.error && (artworkBusy || !ready || sceneLoading || fetching))}}">
+        {{pairing ? '验证中' : busy ? (link.phase === 'confirming' ? '等待显影' : '推送中') : !device ? '连接墨水屏' : link.error ? '处理连接问题' : link.phase === 'selected' ? '验证连接' : '推送到墨水屏'}}
+      </button>
     </view>
-    <view wx:if="{{busy}}" class="progress"><view style="width:{{progress}}%"></view></view>
-    <view wx:if="{{status}}" class="status" aria-role="status">{{status}}{{busy && progress ? ' · ' + progress + '%' : ''}}</view>
+    <view wx:if="{{status}}" class="status" aria-role="status">{{status}}</view>
     <view class="row action-links">
       <button wx:if="{{isCustomBoard}}" class="text-button" bindtap="editBoardFields" disabled="{{busy}}">自定义字段</button>
       <button wx:if="{{kind === 'photo'}}" class="text-button" bindtap="drawPhotoRandom" disabled="{{busy}}">抽一张</button>
       <button wx:if="{{kind === 'photo'}}" class="text-button" bindtap="chatPhotos" disabled="{{busy || importingPhotos}}">聊天图片</button>
-      <button wx:if="{{imageKind || (kind === 'online' || sceneShortcut)}}" class="text-button" bindtap="togglePhoto" disabled="{{busy}}">{{photoControls ? '完成调整' : '图片调色'}}</button>
-      <button wx:else class="text-button" bindtap="toggleLayout" disabled="{{busy}}">{{layoutEditor ? '收起排版' : '调整排版'}}</button>
+      <button wx:if="{{photoControls || imageKind || ((kind === 'online' || sceneShortcut) && sceneItem && (sceneItem.artwork || scene === 'music'))}}" class="text-button editor-done" bindtap="togglePhoto" disabled="{{busy}}">{{photoControls ? '完成调整' : imageKind ? '裁切与调色' : '图片调色'}}</button>
+      <button wx:elif="{{kind !== 'online' && !sceneShortcut}}" class="text-button" bindtap="toggleLayout" disabled="{{busy}}"><image src="/assets/adjust.svg" class="small-icon"/>{{layoutEditor ? '收起排版' : '调整排版'}}</button>
     </view>
   </view>
   <view wx:if="{{nav === 'cards' && !photoControls && (kind === 'online' || sceneShortcut) && sceneItem && scene === 'music'}}" class="surface">
@@ -115,16 +132,31 @@
       <button class="dot blue" data-id="#00f" bindtap="sceneColor" aria-label="蓝色"></button><button class="dot green" data-id="#0f0" bindtap="sceneColor" aria-label="绿色"></button>
     </view></view>
     <view class="chips multi"><text class="subtitle">文字颜色</text><button class="chip" data-id="auto" bindtap="sceneInk">自动</button><button class="chip" data-id="#000" bindtap="sceneInk">黑字</button><button class="chip" data-id="#fff" bindtap="sceneInk">白字</button></view>
-    <view class="setting-row"><text>文字大小</text><text>{{sceneFont}}%</text></view><slider min="80" max="150" value="{{sceneFont}}" data-key="sceneFont" bindchange="changeLayout"/>
-    <view wx:if="{{lyricMode === 'lyrics'}}" class="setting-row"><text>歌词自动排满</text><switch checked="{{sceneAutoFont !== false}}" bindchange="sceneFontMode"/></view>
+    <view class="setting-row"><text>文字大小</text><text>{{sceneFont}}%</text></view><slider activeColor="#148570" block-size="20" min="80" max="150" value="{{sceneFont}}" data-key="sceneFont" bindchange="changeLayout"/>
+    <view wx:if="{{lyricMode === 'lyrics'}}" class="setting-row"><text>歌词自动排满</text><switch color="#12836d" checked="{{sceneAutoFont !== false}}" bindchange="sceneFontMode"/></view>
   </view>
-  <view wx:if="{{nav === 'cards' && layoutEditor && kind !== 'photo' && kind !== 'online'}}" class="surface">
+  <view wx:if="{{nav === 'cards' && layoutEditor && !imageKind && kind !== 'online' && !sceneShortcut}}" class="surface">
+    <text class="quick-label">快速套用排版</text>
+    <view class="layout-quick-presets card-layout-presets">
+      <button wx:for="{{layoutQuickPresets}}" wx:key="id" class="layout-quick {{layoutPresetId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="applyLayoutPreset" disabled="{{busy}}">
+        <text>{{item.name}}</text><text class="layout-quick-description">{{item.description}}</text>
+      </button>
+    </view>
+    <text class="layout-scale-hint">字号下限 140%，可继续放大调整。</text>
     <view class="setting-row"><text>文字大小</text><text>{{draftScale}}%</text></view>
-    <slider min="80" max="150" value="{{draftScale}}" data-key="draftScale" bindchange="changeLayout"/>
+    <slider activeColor="#148570" block-size="20" min="140" max="150" value="{{draftScale}}" data-key="draftScale" bindchange="changeLayout"/>
     <view class="setting-row"><text>行间距</text><text>{{draftSpacing}}%</text></view>
-    <slider min="75" max="150" value="{{draftSpacing}}" data-key="draftSpacing" bindchange="changeLayout"/>
-    <view class="setting-row"><text>元素间距</text><text>{{draftElement}}%</text></view><slider min="70" max="140" value="{{draftElement}}" data-key="draftElement" bindchange="changeLayout"/>
-    <view class="setting-row"><text>文字杂色吸附</text><text>{{draftSnap}}%</text></view><slider min="0" max="100" value="{{draftSnap}}" data-key="draftSnap" bindchange="changeLayout"/>
+    <slider activeColor="#148570" block-size="20" min="75" max="150" value="{{draftSpacing}}" data-key="draftSpacing" bindchange="changeLayout"/>
+    <view class="setting-row"><text>元素间距</text><text>{{draftElement}}%</text></view><slider activeColor="#148570" block-size="20" min="70" max="140" value="{{draftElement}}" data-key="draftElement" bindchange="changeLayout"/>
+    <view class="setting-row"><text>文字杂色吸附</text><text>{{draftSnap}}%</text></view><slider activeColor="#148570" block-size="20" min="0" max="100" value="{{draftSnap}}" data-key="draftSnap" bindchange="changeLayout"/>
+  </view>
+  <view wx:if="{{nav === 'cards' && !photoControls && providerRows.length}}" class="surface provider-panel">
+    <button class="source-heading" bindtap="toggleSources" aria-expanded="{{sourcesOpen}}">
+      <image src="/assets/source.svg" class="small-icon"/>
+      <text>内容来源</text><text class="source-value">{{sourceSummary}}</text>
+      <view class="arrow {{sourcesOpen ? 'arrow-up' : 'arrow-down'}}"></view>
+    </button>
+    <template wx:if="{{sourcesOpen}}" is="providerPicker" data="{{providerRows:providerRows,busy:busy,fetching:fetching,sceneLoading:sceneLoading}}"/>
   </view>
   <view wx:if="{{nav === 'cards' && photoControls && (imageKind || kind === 'online' || sceneShortcut)}}" class="editor-tools">
     <view class="editor-tabs" role="tablist">
@@ -133,147 +165,65 @@
     <scroll-view scroll-y class="editor-panel" enhanced bounces="{{false}}" scroll-into-view="editor-{{editorTool}}">
       <view id="editor-{{editorTool}}" class="editor-panel-content">
         <block wx:if="{{editorTool === 'tone'}}">
-          <view class="setting-row"><text class="heading">图片调色</text><button class="quiet small {{tone.adaptive ? 'active' : ''}}" bindtap="autoTone" disabled="{{busy || importingPhotos}}">自适应</button></view>
+          <view class="setting-row"><text class="heading">图片调色</text><text class="muted">{{tone.adaptive ? '自适应' : tonePresetId ? '已套用预设' : '手动调整'}}</text></view>
           <text wx:if="{{tone.adaptive || toneNote}}" class="subtitle">{{tone.adaptive ? toneNote || '自适应会按当前图片生成参数，仍可手动微调' : toneNote}}</text>
+          <view class="quick-preset-block">
+            <text class="quick-label">快速调用</text>
+            <view class="tone-quick-grid">
+              <button class="tone-quick {{tone.adaptive ? 'active' : ''}}" bindtap="autoTone" disabled="{{busy || importingPhotos}}"><image src="/assets/tone.svg"/>自适应</button>
+              <button wx:for="{{toneQuickPresets}}" wx:key="id" class="tone-quick {{tonePresetId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="useTone" disabled="{{busy}}">{{item.name}}</button>
+            </view>
+          </view>
           <view wx:for="{{adjustmentFields}}" wx:key="id"><view class="setting-row"><text>{{item.name}}</text><text>{{tone[item.id]}}</text></view>
-            <slider min="{{item.min}}" max="{{item.max}}" value="{{tone[item.id]}}" data-id="{{item.id}}" bindchanging="toneChanging" bindchange="toneChange" disabled="{{busy}}"/></view>
-        </block>
-        <block wx:elif="{{editorTool === 'presets'}}">
-          <text class="heading">选择调色预设</text><text class="subtitle">点选后直接查看上方效果，仍可到调色中微调。</text>
-          <view class="editor-presets"><button wx:for="{{presets}}" wx:key="id" class="chip" data-id="{{item.id}}" bindtap="useTone" disabled="{{busy}}">{{item.name}}</button></view>
+            <slider activeColor="#148570" block-size="20" min="{{item.min}}" max="{{item.max}}" value="{{tone[item.id]}}" data-id="{{item.id}}" bindchanging="toneChanging" bindchange="toneChange" disabled="{{busy}}"/></view>
         </block>
         <block wx:elif="{{editorTool === 'crop'}}">
           <text class="subtitle">在预览图上双指缩放、单指移动，也可使用下面的滑杆。</text>
-          <view class="setting-row"><text>缩放</text><text>{{crop.zoom}}%</text></view><slider min="100" max="400" value="{{crop.zoom}}" data-id="zoom" bindchanging="cropChanging" bindchange="changeCrop" disabled="{{busy}}"/>
-          <view class="setting-row"><text>水平位置</text><text>{{crop.x}}</text></view><slider min="-100" max="100" value="{{crop.x}}" data-id="x" bindchanging="cropChanging" bindchange="changeCrop" disabled="{{busy}}"/>
-          <view class="setting-row"><text>垂直位置</text><text>{{crop.y}}</text></view><slider min="-100" max="100" value="{{crop.y}}" data-id="y" bindchanging="cropChanging" bindchange="changeCrop" disabled="{{busy}}"/>
+          <view class="setting-row"><text>缩放</text><text>{{crop.zoom}}%</text></view><slider activeColor="#148570" block-size="20" min="100" max="400" value="{{crop.zoom}}" data-id="zoom" bindchanging="cropChanging" bindchange="changeCrop" disabled="{{busy}}"/>
+          <view class="setting-row"><text>水平位置</text><text>{{crop.x}}</text></view><slider activeColor="#148570" block-size="20" min="-100" max="100" value="{{crop.x}}" data-id="x" bindchanging="cropChanging" bindchange="changeCrop" disabled="{{busy}}"/>
+          <view class="setting-row"><text>垂直位置</text><text>{{crop.y}}</text></view><slider activeColor="#148570" block-size="20" min="-100" max="100" value="{{crop.y}}" data-id="y" bindchanging="cropChanging" bindchange="changeCrop" disabled="{{busy}}"/>
         </block>
         <block wx:elif="{{editorTool === 'caption'}}">
-          <view class="setting-row"><text>照片信息带</text><switch checked="{{caption}}" data-key="caption" bindchange="settingsInput" disabled="{{busy}}"/></view>
+          <view class="setting-row"><text>照片信息带</text><switch color="#12836d" checked="{{caption}}" data-key="caption" bindchange="settingsInput" disabled="{{busy}}"/></view>
           <block wx:if="{{caption}}">
-            <view class="setting-row" wx:for="{{captionLabels}}" wx:key="id"><text>{{item.name}}</text><switch checked="{{captionFields[item.id] !== false}}" data-id="{{item.id}}" bindchange="setCaptionField" disabled="{{busy}}"/></view>
-            <view class="setting-row"><text>信息带字号</text><text>{{captionSize}}%</text></view><slider min="80" max="150" value="{{captionSize}}" data-key="captionSize" bindchange="settingsInput" disabled="{{busy}}"/>
+            <view class="setting-row" wx:for="{{captionLabels}}" wx:key="id"><text>{{item.name}}</text><switch color="#12836d" checked="{{captionFields[item.id] !== false}}" data-id="{{item.id}}" bindchange="setCaptionField" disabled="{{busy}}"/></view>
+            <view class="setting-row"><text>信息带字号</text><text>{{captionSize}}%</text></view><slider activeColor="#148570" block-size="20" min="80" max="150" value="{{captionSize}}" data-key="captionSize" bindchange="settingsInput" disabled="{{busy}}"/>
           </block>
         </block>
-        <template wx:elif="{{editorTool === 'layout'}}" is="musicLayout" data="{{lyricMode:lyricMode,lyricLoading:lyricLoading,lyrics:lyrics,lyricRows:lyricRows,lyricStart:lyricStart,lyricEnd:lyricEnd,sceneFont:sceneFont,sceneAutoFont:sceneAutoFont}}"/>
+        <template wx:elif="{{editorTool === 'layout'}}" is="musicLayout" data="{{musicLayoutPresets:musicLayoutPresets,busy:busy,lyricMode:lyricMode,lyricLoading:lyricLoading,lyrics:lyrics,lyricRows:lyricRows,lyricStart:lyricStart,lyricEnd:lyricEnd,sceneFont:sceneFont,sceneAutoFont:sceneAutoFont}}"/>
         <template wx:elif="{{editorTool === 'lyrics'}}" is="musicLyrics" data="{{lyricMode:lyricMode,lyricLoading:lyricLoading,lyrics:lyrics,lyricRows:lyricRows,lyricStart:lyricStart,lyricEnd:lyricEnd,sceneFont:sceneFont,sceneAutoFont:sceneAutoFont}}"/>
       </view>
     </scroll-view>
   </view>
 
-  <view wx:if="{{nav === 'photos'}}" class="surface">
-    <view class="row"><button class="primary grow" bindtap="addPhotos" disabled="{{busy || importingPhotos}}">添加照片</button><button class="quiet grow" bindtap="chatPhotos" disabled="{{busy || importingPhotos}}">聊天图片</button><button class="quiet grow" bindtap="drawPhotoRandom" disabled="{{!photos.length || busy || importingPhotos}}">抽一张</button></view>
-    <text class="subtitle">聊天图片可用土豆片打开，也可在此选取后编辑推送。</text>
-    <view wx:if="{{importingPhotos || status}}" class="status" aria-role="status">{{status}}</view>
-    <text wx:if="{{!photos.length}}" class="empty">添加照片后，可随机抽取或预览再推送。</text>
-    <view class="photo-grid">
-      <view class="photo-item" wx:for="{{photos}}" wx:key="id">
-        <image class="thumb" src="{{item.path}}" mode="aspectFill" data-id="{{item.id}}" bindtap="choosePhoto" aria-label="预览照片"/>
-        <button class="remove" data-id="{{item.id}}" bindtap="removePhoto" aria-label="移除照片" disabled="{{busy || importingPhotos}}">×</button>
-      </view>
-    </view>
-  </view>
+  <include src="./library.wxml"/>
+  <include src="./settings.wxml"/>
 
-  <view wx:if="{{nav === 'plans'}}" class="stack">
-    <view class="surface">
-      <view class="section-head"><text class="heading">每日与间隔计划</text><button class="quiet small" bindtap="addPlan">＋ 新计划</button></view>
-      <text wx:if="{{!plans.length}}" class="empty">还没有计划。</text>
-      <button class="result plan-result" wx:for="{{plans}}" wx:key="id" data-id="{{item.id}}" bindtap="editPlan">
-        <text class="time">{{item.start}}</text><view class="grow"><text>{{item.names}}</text><text class="subtitle">{{!item.enabled ? '已暂停' : item.interval ? '每 ' + item.interval + ' 分钟 · 至 ' + item.end : '每天'}}</text></view><text>›</text>
-      </button>
-    </view>
-    <view class="surface">
-      <text class="heading">发送历史</text>
-      <text wx:if="{{!history.length}}" class="empty">推送记录会出现在这里。</text>
-      <button class="result plan-result" wx:for="{{history}}" wx:key="id" data-id="{{item.id}}" bindtap="showHistory">
-        <view class="grow"><text>{{item.title}}</text><text class="subtitle">{{item.time}} · {{item.detail}}</text></view><text class="{{item.confirmed ? 'ok' : ''}}">{{item.confirmed ? '已显影' : '查看'}}</text>
-      </button>
-    </view>
-  </view>
-
-  <view wx:if="{{nav === 'settings'}}" class="stack">
-    <view class="surface">
-      <view class="section-head"><text class="heading">墨水屏设备</text><button class="quiet small" loading="{{scanning}}" bindtap="scan" disabled="{{scanning || busy}}">扫描</button></view>
-      <text class="subtitle">{{device ? '已选 ' + device.name : '唤醒卡片后开始扫描'}}</text>
-      <text wx:if="{{scanStatus}}" class="subtitle scan-status" aria-role="status">{{scanStatus}}</text>
-      <button wx:if="{{scanPermission}}" class="quiet small wide" open-type="openSetting" bindopensetting="scanAfterSettings">打开小程序权限设置</button>
-      <view wx:if="{{device || scanEmpty}}" class="row">
-        <button wx:if="{{device}}" class="quiet small" bindtap="pair" disabled="{{scanning || busy}}">验证配对</button>
-        <button wx:if="{{scanEmpty}}" class="quiet small" bindtap="scanAll" disabled="{{scanning || busy}}">查找所有设备</button>
-      </view>
-      <scroll-view wx:if="{{devices.length}}" scroll-y class="result-list" style="height:{{devices.length > 4 ? 380 : devices.length * 76}}rpx">
-        <button class="result {{device.id === item.id ? 'selected' : ''}}" wx:for="{{devices}}" wx:key="id" data-id="{{item.id}}" bindtap="selectDevice">
-          <text>{{item.name}}</text><text class="subtitle">{{item.rssi}} dBm</text>
-        </button>
-      </scroll-view>
-    </view>
-    <view class="surface">
-      <text class="heading">卡片与数据源</text>
-      <view class="setting-row"><text>默认联网更新</text><switch checked="{{online}}" data-key="online" bindchange="settingsInput"/></view>
-      <text class="label">天气城市</text><input class="field" value="{{city}}" data-key="city" bindblur="settingsInput" placeholder="北京"/>
-      <view class="setting-row"><text>默认文字大小</text><text>{{scale}}%</text></view><slider min="80" max="150" value="{{scale}}" data-key="scale" bindchange="settingsInput"/>
-      <view class="setting-row"><text>默认行间距</text><text>{{spacing}}%</text></view><slider min="75" max="150" value="{{spacing}}" data-key="spacing" bindchange="settingsInput"/>
-      <view class="setting-row"><text>默认元素间距</text><text>{{elementSpacing}}%</text></view><slider min="70" max="140" value="{{elementSpacing}}" data-key="elementSpacing" bindchange="settingsInput"/>
-      <view class="setting-row"><text>默认文字杂色吸附</text><text>{{textSnap}}%</text></view><slider min="0" max="100" value="{{textSnap}}" data-key="textSnap" bindchange="settingsInput"/>
-      <view class="setting-row"><text>照片信息带</text><switch checked="{{caption}}" data-key="caption" bindchange="settingsInput"/></view>
-      <block wx:if="{{caption}}">
-        <view class="setting-row" wx:for="{{captionLabels}}" wx:key="id"><text>{{item.name}}</text><switch checked="{{captionFields[item.id] !== false}}" data-id="{{item.id}}" bindchange="setCaptionField"/></view>
-        <view class="setting-row"><text>信息带字号</text><text>{{captionSize}}%</text></view><slider min="80" max="150" value="{{captionSize}}" data-key="captionSize" bindchange="settingsInput"/>
-        <view class="setting-row"><text>联网解析拍摄城市</text><switch checked="{{lookupCity}}" data-key="lookupCity" bindchange="settingsInput"/></view>
-      </block>
-    </view>
-    <view class="surface">
-      <text class="heading">图片调色预设</text>
-      <view class="setting-row"><text>新照片默认自适应</text><switch checked="{{photoAdaptive}}" data-key="photoAdaptive" bindchange="settingsInput"/></view>
-      <view class="setting-row"><text>新在线图片默认自适应</text><switch checked="{{sceneAdaptive}}" data-key="sceneAdaptive" bindchange="settingsInput"/></view>
-      <text class="subtitle">本地分析明暗与色彩，自动生成调色参数。关闭时沿用下方预设；计划推图使用相同设置。</text>
-      <scroll-view scroll-x class="chip-scroll"><view class="chips">
-        <button wx:for="{{presets}}" wx:key="id" class="chip {{presetEditor && presetId === item.id ? 'active' : ''}}" data-id="{{item.id}}" bindtap="showPreset">{{item.name}}</button>
-      </view></scroll-view>
-      <block wx:if="{{presetEditor}}">
-        <view wx:for="{{adjustmentFields}}" wx:key="id"><view class="setting-row"><text>{{item.name}}</text><text>{{previewTone[item.id]}}</text></view>
-          <slider min="{{item.min}}" max="{{item.max}}" value="{{previewTone[item.id]}}" data-id="{{item.id}}" bindchange="toneChange"/></view>
-        <view class="row preset-actions"><button class="quiet small grow" bindtap="defaultPreset" data-key="photoPreset">照片默认</button><button class="quiet small grow" bindtap="defaultPreset" data-key="scenePreset">场景默认</button><button class="quiet small grow" bindtap="resetPreset">恢复默认</button></view>
-        <button class="text-button" bindtap="savePreset">保存参数</button>
-      </block>
-    </view>
-    <view class="surface">
-      <text class="heading">看板版式包</text><text class="subtitle">{{layoutName}}</text>
-      <input class="field" value="{{layoutLink}}" data-key="layoutLink" bindblur="settingsInput" placeholder="公开 GitHub JSON 链接"/>
-      <view class="setting-row"><text>打开设置时检查更新</text><switch checked="{{autoLayout}}" data-key="autoLayout" bindchange="settingsInput"/></view>
-      <view class="row multi"><button class="quiet small" bindtap="checkLayout" loading="{{layoutLoading}}" disabled="{{layoutLoading}}">检查更新</button><button class="quiet small" bindtap="importLayout">导入文件</button>
-        <button wx:if="{{layoutUpdate}}" class="primary small" bindtap="previewUpdate">预览云端更新</button></view>
-      <view wx:if="{{layoutVersions.length}}" class="label">历史版本</view>
-      <button wx:for="{{layoutVersions}}" wx:key="index" class="result" data-index="{{index}}" bindtap="previewVersion">
-        <text>{{item.pack.name}}</text><text class="subtitle">{{item.at}} · 预览 ›</text></button>
-    </view>
-    <view class="surface"><view class="section-head"><text class="heading">关于与存储</text><button class="text-button" bindtap="storageUsage">刷新</button></view>
-      <text class="subtitle">小程序 1.2.4 · 当前版本会保留相册、看板与计划</text>
-      <text class="subtitle">已保存文件 {{storageInfo.bytes || '0'}} MB · 照片 {{storageInfo.photos || 0}} 张 · 历史 {{storageInfo.history || 0}} 条</text>
-      <button class="quiet small" bindtap="clearHistory" disabled="{{busy}}">清理发送历史</button>
-      <text class="subtitle">微信限制小程序后台定时与系统小组件；自动计划仅在前台运行。</text>
-    </view>
-
-  </view>
-
-  <view wx:if="{{status && nav !== 'cards'}}" class="surface status" aria-role="status">{{status}}</view>
   <view class="nav" aria-role="tablist">
-    <button class="nav-item {{nav === 'cards' ? 'current' : ''}}" data-id="cards" bindtap="navTo"><text class="nav-icon">▣</text>卡片</button>
-    <button class="nav-item {{nav === 'photos' ? 'current' : ''}}" data-id="photos" bindtap="navTo"><text class="nav-icon">▧</text>相册</button>
-    <button class="nav-item {{nav === 'plans' ? 'current' : ''}}" data-id="plans" bindtap="navTo"><image class="nav-plan-icon" src="{{nav === 'plans' ? '/assets/nav-plan-active.svg' : '/assets/nav-plan.svg'}}" mode="aspectFit"/>计划</button>
-    <button class="nav-item {{nav === 'settings' ? 'current' : ''}}" data-id="settings" bindtap="navTo"><text class="nav-icon">⚙</text>设置</button>
+    <button wx:for="{{tabs}}" wx:key="id" class="nav-item {{nav === item.id ? 'current' : ''}}" aria-role="tab" aria-selected="{{nav === item.id}}" data-id="{{item.id}}" bindtap="navTo" disabled="{{busy}}">
+      <view class="nav-symbol"><image src="/assets/{{item.id}}.svg" mode="aspectFit"/></view>
+      <text>{{item.name}}</text>
+    </button>
   </view>
 
   <view wx:if="{{drawer}}" class="overlay drawer-overlay" bindtap="toggleDrawer">
     <view class="drawer" catchtap="keepOpen">
       <input class="field drawer-search" value="{{searchCards}}" bindinput="cardSearch" placeholder="搜索卡片"/>
-      <view class="section-head"><text class="title">选择卡片</text><button class="text-button" bindtap="toggleSort">{{sorting ? '完成' : '排序'}}</button></view>
+      <view class="section-head"><text class="title">选择卡片</text><button class="text-button" bindtap="toggleDrawer">关闭</button><button class="text-button" bindtap="toggleSort">{{sorting ? '完成' : '排序'}}</button></view>
       <view class="row"><button class="quiet small grow" bindtap="openCloud">云端看板</button><button class="quiet small" bindtap="toggleAddCards">添加</button></view>
       <text wx:if="{{sorting}}" class="subtitle">长按后拖动排序</text>
       <scroll-view scroll-y="{{!draggingCard}}" class="drawer-list">
-        <button class="result drawer-card {{kind === item.id ? 'selected' : ''}}" wx:for="{{cards}}" wx:key="id" data-id="{{item.id}}"
+        <text wx:if="{{!cards.length && !addingCards}}" class="empty">没有匹配的卡片</text>
+        <button class="drawer-card {{kind === item.id ? 'selected' : ''}}" wx:for="{{cards}}" wx:key="id" data-id="{{item.id}}"
           bindtap="selectKind" bindlongpress="{{sorting ? 'dragCardStart' : 'removeCard'}}" bindtouchmove="dragCardMove" bindtouchend="dragCardEnd">
-          <text wx:if="{{sorting}}">≡　</text>{{item.name}}
+          <view wx:if="{{!sorting}}" class="drawer-card-mark {{kind === item.id ? 'visible' : ''}}"></view>
+          <text wx:if="{{sorting}}" class="drag-handle">⠿</text>
+          <text class="drawer-card-name">{{item.name}}</text>
+          <view class="drawer-card-tags">
+            <text wx:if="{{index === 0}}" class="default-tag">默认</text>
+            <text wx:if="{{kind === item.id}}" class="current-tag">当前</text>
+          </view>
+          <text class="drawer-card-chevron">›</text>
         </button>
         <block wx:if="{{addingCards}}"><text class="label">可添加的卡片</text>
           <button class="result" wx:for="{{availableCards}}" wx:key="id" data-id="{{item.id}}" bindtap="addCard">＋ {{item.name}}</button>
@@ -283,13 +233,30 @@
   </view>
   <view wx:if="{{cloudManager}}" class="overlay modal-overlay">
     <view class="modal"><view class="section-head"><text class="heading">云端看板</text><button class="text-button" bindtap="closeCloud">关闭</button></view>
-      <input class="field" placeholder="搜索官方看板" value="{{catalogQuery}}" bindinput="catalogInput"/>
-      <scroll-view scroll-y class="form">
-        <text wx:if="{{catalogLoading}}" class="subtitle">正在获取…</text>
-        <button wx:for="{{catalog}}" wx:key="url" class="result" data-url="{{item.url}}" bindtap="chooseCloud"><view><text>{{item.title}}</text><text class="subtitle">{{item.group}} · {{item.description}}</text></view></button>
-      </scroll-view>
-      <input class="field" value="{{layoutLink}}" data-key="layoutLink" bindblur="settingsInput" placeholder="自己的 GitHub JSON 链接"/>
-      <view class="row"><button class="quiet small" bindtap="refreshCatalog">刷新目录</button><button class="primary small grow" bindtap="importBoardLink">导入自己的看板</button></view>
+      <input class="field" placeholder="搜索类型、样式或版本" value="{{catalogQuery}}" bindinput="catalogInput"/>
+      <view wx:if="{{catalogChoices.selected}}" class="catalog-fields">
+        <picker range="{{catalogChoices.categories}}" range-key="title" value="{{catalogChoices.categoryIndex}}" bindchange="chooseCatalogCategory">
+          <view class="catalog-choice"><text>类型</text><text>{{catalogChoices.selected.categoryTitle}}</text><text>›</text></view>
+        </picker>
+        <picker range="{{catalogChoices.branches}}" range-key="title" value="{{catalogChoices.branchIndex}}" bindchange="chooseCatalogBranch">
+          <view class="catalog-choice"><text>样式</text><text>{{catalogChoices.selected.branchTitle}}</text><text>›</text></view>
+        </picker>
+        <picker range="{{catalogChoices.versions}}" range-key="versionName" value="{{catalogChoices.versionIndex}}" bindchange="chooseCatalogVersion">
+          <view class="catalog-choice"><text>版本</text><text>{{catalogChoices.selected.versionName}}</text><text>›</text></view>
+        </picker>
+        <text class="subtitle">{{catalogChoices.selected.description}}</text>
+      </view>
+      <text wx:else class="subtitle">没有匹配的看板，换个关键词试试</text>
+      <text wx:if="{{catalogNotice}}" class="subtitle">{{catalogNotice}}</text>
+      <view class="row">
+        <button class="quiet small" loading="{{catalogLoading}}" disabled="{{catalogLoading || boardLoading}}" bindtap="refreshCatalog">刷新目录</button>
+        <button class="primary small grow" disabled="{{boardLoading || !catalogChoices.selected}}" bindtap="chooseCloud">预览所选版本</button>
+      </view>
+      <view class="row search-row">
+        <input class="field grow" value="{{boardLink}}" bindinput="boardLinkInput" placeholder="自己的 GitHub JSON 链接"/>
+        <button class="quiet small" disabled="{{boardLoading}}" bindtap="importBoardLink">导入</button>
+      </view>
+      <text wx:if="{{boardLoading || boardError}}" class="subtitle" aria-role="status">{{boardLoading ? '正在获取看板…' : boardError}}</text>
     </view>
   </view>
   <view wx:if="{{fieldEditor}}" class="overlay modal-overlay">
@@ -331,30 +298,31 @@
     </view>
   </view>
   <view wx:if="{{planEditor}}" class="overlay modal-overlay">
-    <view class="modal"><view class="section-head"><text class="heading">推送计划</text><button class="text-button" bindtap="closePlan">关闭</button></view>
+    <view class="modal"><view class="section-head"><text class="heading">{{plan.id ? '编辑计划' : '新建计划'}}</text><button class="text-button" bindtap="closePlan">关闭</button></view>
       <scroll-view scroll-y class="form">
-        <view class="setting-row"><text>启用计划</text><switch checked="{{plan.enabled}}" data-key="enabled" bindchange="planInput"/></view>
-        <view class="chips"><button class="chip {{!plan.interval ? 'active' : ''}}" data-id="fixed" bindtap="planType">每日</button>
-          <button class="chip {{plan.interval ? 'active' : ''}}" data-id="interval" bindtap="planType">间隔</button></view>
+        <view class="setting-row"><text>启用计划</text><switch color="#12836d" checked="{{plan.enabled}}" data-key="enabled" bindchange="planInput"/></view>
+        <view class="chips"><button class="chip {{!isInterval ? 'active' : ''}}" data-id="fixed" bindtap="planType">每日</button>
+          <button class="chip {{isInterval ? 'active' : ''}}" data-id="interval" bindtap="planType">间隔</button></view>
         <picker mode="time" value="{{plan.start}}" data-key="start" bindchange="planInput"><view class="setting-row"><text>开始</text><text>{{plan.start}} ›</text></view></picker>
-        <block wx:if="{{plan.interval}}">
+        <block wx:if="{{isInterval}}">
           <picker mode="time" value="{{plan.end}}" data-key="end" bindchange="planInput"><view class="setting-row"><text>结束</text><text>{{plan.end}} ›</text></view></picker>
-          <view class="setting-row"><text>间隔分钟数</text><input class="field numeric" type="number" value="{{plan.interval}}" data-key="interval" bindblur="planInput"/></view>
+          <view class="setting-row"><text>间隔分钟数</text><input class="field numeric" type="number" value="{{plan.interval}}" data-key="interval" bindinput="planInput"/></view>
           <view class="chips multi"><button class="chip {{plan.days === 'all' ? 'active' : ''}}" data-id="all" bindtap="planDay">每天</button>
             <button class="chip {{plan.days === 'workday' ? 'active' : ''}}" data-id="workday" bindtap="planDay">工作日</button><button class="chip {{plan.days === 'weekend' ? 'active' : ''}}" data-id="weekend" bindtap="planDay">周末</button></view>
         </block>
-        <text class="label">每次从所选卡片随机推送一张</text>
-        <checkbox-group bindchange="planKinds" class="choices"><label wx:for="{{planCards}}" wx:key="id" class="choice"><checkbox value="{{item.id}}" checked="{{plan.kindsMap[item.id]}}"/><text>{{item.name}}</text></label></checkbox-group>
+        <text class="label">选择卡片 · 多选时每次随机推送一张</text>
+        <checkbox-group bindchange="planKinds" class="choices"><label wx:for="{{planCards}}" wx:key="id" class="choice"><checkbox color="#12836d" value="{{item.id}}" checked="{{plan.kindsMap[item.id]}}"/><text>{{item.name}}</text></label></checkbox-group>
       </scroll-view>
-      <view class="row"><button wx:if="{{plan.id}}" class="quiet" bindtap="removePlan">删除</button><button class="primary grow" bindtap="savePlan">保存计划</button></view>
+      <view class="row"><button wx:if="{{plan.id}}" class="quiet" bindtap="removePlan">删除</button><button class="primary grow" disabled="{{!plan.kinds.length}}" bindtap="savePlan">保存计划</button></view>
     </view>
   </view>
   <view wx:if="{{historyItem}}" class="overlay modal-overlay">
-    <view class="modal"><view class="section-head"><text class="heading">{{historyItem.title}}</text><button class="text-button" bindtap="closeHistory">关闭</button></view>
-      <text class="subtitle">{{historyItem.time}} · {{historyItem.detail}}</text>
+    <view class="modal history-modal"><view class="section-head"><text class="heading">{{historyItem.title}}</text><button class="text-button" bindtap="closeHistory">关闭</button></view>
+      <view class="row"><text class="outcome {{historyItem.outcome}}">{{historyItem.outcomeText}}</text><text class="muted">{{historyItem.time}}</text></view>
+      <scroll-view scroll-y class="history-details"><text class="subtitle">{{historyItem.detail}}</text></scroll-view>
       <image wx:if="{{historyItem.path}}" class="history-image" src="{{historyItem.path}}" mode="aspectFit"/>
       <button wx:if="{{historyItem.path}}" class="quiet wide" bindtap="editHistory" disabled="{{busy}}">再次编辑原素材</button>
-      <button wx:if="{{historyItem.path}}" class="primary wide" bindtap="resend" disabled="{{busy || scanning}}">重推这张图</button>
+      <button wx:if="{{historyItem.path}}" class="primary wide" bindtap="resend" disabled="{{busy || scanning}}">{{!device || link.error ? '管理墨水屏' : '重推这张图'}}</button>
     </view>
   </view>
 </view>

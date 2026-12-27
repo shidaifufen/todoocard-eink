@@ -1,4 +1,6 @@
-import {features,textKeys,chartKeys,validateViewport,validateExtension,resolveNode,requiredFeatures,writeTextV2,forecastV2} from './layout-capabilities.js';
+import {drawTextBox} from './typography.js';
+import {drawHourly, drawForecast} from './weather-charts.js';
+import {features,textKeys,chartKeys,validateViewport,validateExtension,resolveNode,requiredFeatures} from './layout-capabilities.js';
 import { qrcode } from './qr.js';
 import { publicRequest } from './miniplatform.js';
 import * as T from './templates.js';
@@ -155,7 +157,7 @@ const valuesFor = st => {
     weatherCity: w.city || st.city || '', weatherText: w.text || '', weatherTemp: number(temp),
     weatherHigh: number(w.hi), weatherLow: number(w.lo), weatherAqi: number(w.aqi), weatherHumidity: number(w.hum),
     weatherFeels: number(w.feels), weatherSunrise: w.sunrise || '--:--', weatherSunset: w.sunset || '--:--',
-    weatherUpdated: w.clock || '未更新', weatherSource:w.source||'', wearAdvice: advice,
+    weatherUpdated: w.clock || '未更新', weatherSource:w.source || '天气资料', wearAdvice: advice,
     date: [y, pad(m + 1), pad(d)].join('-'), time: pad(now.getHours()) + ':' + pad(now.getMinutes()),
     week: '周' + '日一二三四五六'[now.getDay()], year: y, month: m + 1, day: d, yearPercent: Math.floor(elapsed * 100 / total),
     quote: st.quote || '', quoteBy: st.quoteBy || '', poemTitle: p.title || '',
@@ -181,82 +183,14 @@ const color = (name, w) => {
   if (name === 'aqiColor') return !Number.isFinite(w?.aqi) ? palette.white : w.aqi <= 50 ? palette.green : w.aqi <= 100 ? palette.yellow : palette.red;
   return palette[name];
 };
-const font = (size, bold = false) => (bold ? '700 ' : '400 ') + size + 'px "PingFang SC","Microsoft YaHei",sans-serif';
-function rowsOf(text, measure, w, wrap) {
-  return text.split('\n').flatMap(paragraph => {
-    if (!wrap) return [paragraph];
-    const rows = [];
-    let row = '';
-    for (const ch of paragraph) {
-      if (row && measure(row + ch) > w) { rows.push(row); row = ''; }
-      row += ch;
-    }
-    return [...rows, row];
-  });
-}
-
 function write(ctx, n, text, w, h, ink, scale, spacing) {
-  if(textKeys.some(k=>has(n,k)))return writeTextV2(ctx,n,text,w,h,ink,scale,spacing,rowsOf);
-  const measure = s => ctx.measureText(s).width;
-  let size = Math.max(10, Math.round((n.textSize || 24) * scale));
-  let step, rows;
-  for (;;) {
-    ctx.font = font(size, n.bold);
-    step = size * Math.max(1, (n.lineHeight || 1.4) * spacing);
-    rows = rowsOf(text, measure, w, n.wrap !== false);
-    if (n.shrink === false || size <= 10 || (size + (rows.length - 1) * step <= h && rows.every(row => measure(row) <= w))) break;
-    size--;
-  }
-  const count = Math.max(0, Math.floor((h - size) / step) + 1);
-  ctx.textBaseline = 'top';
-  ctx.textAlign = n.align || 'left';
-  const x = { left: 0, center: w / 2, right: w }[ctx.textAlign];
-  ctx.fillStyle = ink;
-  rows.slice(0, count).forEach((str, i) => {
-    let row = str;
-    if (measure(row) > w || (i === count - 1 && rows.length > count)) {
-      while (row && measure(row + '…') > w) row = row.slice(0, -1);
-      row += '…';
-    }
-    ctx.fillText(row, x, i * step);
+  const legacy = !textKeys.some(key => has(n, key));
+  drawTextBox(ctx, text, 0, 0, w, h, {
+    size: Math.round((n.textSize ?? 24) * Math.max(.8,Math.min(1.5,scale))), minimum:n.minTextSize, maximum:n.maxTextSize,
+    wrap:n.wrap, bold:n.bold, mono:n.fontFamily === 'mono', ink, align:n.align,
+    baseline:n.baseline, verticalAlign:n.verticalAlign, legacyTop:legacy, lineHeight:n.lineHeight, lineGap:n.lineGap,
+    mode:n.overflow ?? (n.shrink === false ? 'clip' : 'shrink'), spacing,
   });
-}
-
-function graph(ctx, type, st, w, h, ink, scale=1) {
-  ctx.font = font(Math.max(18,Math.round(19*scale)));
-  ctx.fillStyle = palette.black;
-  ctx.textBaseline = 'middle';
-  if (type === 'weatherHours') {
-    const hours = (st.hourly || []).filter(v => Number.isFinite(v.temp)).slice(0, 6);
-    if (hours.length > 1) {
-      const lo = Math.min(...hours.map(x => x.temp)) - 2, hi = Math.max(...hours.map(x => x.temp)) + 2;
-      const points = hours.map((v, i) => [w * (.065 + .87 * i / (hours.length - 1)), h * (.72 - .34 * (v.temp - lo) / (hi - lo))]);
-      ctx.fillText('未来时段 · 温度趋势', 0, h * .11);
-      ctx.strokeStyle = ink; ctx.lineWidth = 3;
-      ctx.beginPath(); points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
-      ctx.textAlign = 'center';
-      points.forEach(([x, y], i) => {
-        ctx.fillStyle = palette.red; ctx.fillRect(x - 3, y - 3, 6, 6);
-        ctx.fillStyle = palette.black; ctx.fillText(hours[i].temp + '°', x, y - h * .14); ctx.fillText(hours[i].t, x, h * .91);
-      });
-      return;
-    }
-  } else {
-    const days = (st.weather?.daily3 || []).filter(v => Number.isFinite(v.lo) && Number.isFinite(v.hi)).slice(0, 3);
-    if (days.length) {
-      const lo = Math.min(...days.map(v => v.lo)), hi = Math.max(...days.map(v => v.hi));
-      days.forEach((v, i) => {
-        const y = h * (i + .5) / 3;
-        const [a, b] = [v.lo, v.hi].map(t => w * (.42 + .30 * (t - lo) / Math.max(1, hi - lo)));
-        ctx.fillStyle = palette.black;
-        ctx.fillText(v.label + ' ' + v.text, 0, y, w * .38);
-        ctx.fillText(v.lo + '~' + v.hi + '°', w * .77, y, w * .23);
-        ctx.fillStyle = ink; ctx.fillRect(a, y - 4, Math.max(4, b - a), 8);
-      });
-      return;
-    }
-  }
-  ctx.fillText('刷新天气后显示', 0, h / 2, w);
 }
 
 const native = { summary: T.drawSummary, quote: T.drawQuote, todo: T.drawTodo, progress: T.drawProgress,
@@ -300,6 +234,31 @@ function drawBlock(ctx, n, st, values, w, h, ink, scale, spacing) {
   }
 }
 
+// A fixed card may have adjacent or overlapping text frames. Keep the ink
+// inside the available space, without moving labels relative to their panels.
+function contentBox(node, nodes) {
+  let [x, y, w, h] = geometry(node);
+  if (node.type !== 'text' && node.type !== 'list') return [x, y, w, h];
+  for (const next of nodes) {
+    if (next === node) continue;
+    if (next.type === 'weatherIcon' && next.x > x + 24 && next.y < y + h && next.y + next.height > y) {
+      w = Math.min(w, next.x - x - 4);
+    }
+    if (next.y <= y || next.x >= x + w - 4 || next.x + next.width <= x + 4) continue;
+    if (next.type === 'rect' && next.height > 10) continue;
+    const distance = next.y - y;
+    if (distance >= 25) h = Math.min(h, Math.max(23, distance - 5));
+  }
+  // Keep fixed content inside a shared panel edge.
+  const nearEdge = node.baseline != null && nodes.some(other => other.type === 'rect' &&
+    other.x < x + w && other.x + other.width > x && Math.abs(other.y - y) < 2);
+  const padding = node.baseline != null || node.adjustments ? 0 : Math.min(2, Math.max(0, (h - 24) / 2));
+  const margin = Math.min(Math.max(0, h - 21), Math.max(padding, nearEdge ? 5 : 0));
+  y += margin;
+  h -= margin + padding;
+  return [x, y, w, h];
+}
+
 export function renderPack(ctx, template, st, { scale = 1, spacing = 1 } = {}) {
   ctx.save();
   try {
@@ -307,12 +266,12 @@ export function renderPack(ctx, template, st, { scale = 1, spacing = 1 } = {}) {
     ctx.fillRect(0, 0, 528, 792);
     const values = valuesFor(st);
     if(template.viewport){const v=template.viewport;ctx.scale(528/v.width,792/v.height);ctx.translate(-(v.x||0),-(v.y||0));}
-    for (const original of template.nodes) {
-      const n=resolveNode(original,{fontScale:scale,lineSpacing:spacing,elementSpacing:(st.elementSpacing||100)/100});
-      if (n.showIf && String(values[n.showIf] ?? '').trim() === '') continue;
-      let [x,y,w,h]=geometry(n);
-      const density=Math.max(.7,Math.min(1.4,(st.elementSpacing||100)/100));
-      if(!n.adjustments&&!template.viewport&&n.type!=='rect'&&density!==1){const inset=(1-density)*60;y=Math.max(0,Math.min(792-h,y+inset*(1-2*y/792)));}
+    const density = Math.max(.7, Math.min(1.4, (st.elementSpacing || 100) / 100));
+    const nodes = template.nodes
+      .filter(n => !n.showIf || String(values[n.showIf] ?? '').trim())
+      .map(n => resolveNode(n, {fontScale:scale, lineSpacing:spacing, elementSpacing:density}));
+    for (const n of nodes) {
+      const [x,y,w,h] = contentBox(n, nodes);
       const ink = color(n.color || (['weatherHours', 'forecastBars'].includes(n.type) ? 'blue' : 'black'), st.weather);
       ctx.save();
       try {
@@ -330,14 +289,17 @@ export function renderPack(ctx, template, st, { scale = 1, spacing = 1 } = {}) {
         } else if (n.type === 'text' || n.type === 'list') {
           let value = bind(n.text, values);
           if (n.type === 'list') value = listFor(n.source, st).slice(0, 80).map((row, i) => n.numbered ? (i + 1) + '. ' + row : row).join('\n') || bind(n.emptyText, values);
+          if (n.baseline != null) n.baseline -= y - n.y;
           write(ctx, n, value.slice(0, 12000), w, h, ink, scale, spacing);
         } else if (n.type === 'weatherIcon') {
           const size = Math.min(w, h);
           T.wxIcon(ctx, size * .16, size * .16, size * .68, st.weather?.code ?? -1);
-        } else if (n.type === 'weatherHours' || n.type === 'forecastBars') {
-          if(n.type==='forecastBars'&&chartKeys.some(k=>has(n,k)))forecastV2(ctx,n,st,w,h,ink,scale,spacing,palette.black);
-          else graph(ctx, n.type, st, w, h, ink,scale);
+        } else if (n.type === 'weatherHours') {
+          drawHourly(ctx, st.hourly, w, h, ink, scale, spacing, density);
+        } else if (n.type === 'forecastBars') {
+          drawForecast(ctx, st.weather?.daily3, w, h, ink, scale, spacing, density, n);
         } else if (n.type === 'builtin') {
+          T.setLayout(scale,spacing);
           ctx.scale(w / 528, h / 792); native[n.kind](ctx, st);
         } else drawBlock(ctx, n, st, values, w, h, ink, scale, spacing);
       } finally {

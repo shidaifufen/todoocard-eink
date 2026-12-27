@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "name": "桌面月历 · v2",
+  "requires": [
+    "text-v2"
+  ],
+  "templates": {
+    "calendar": {
+      "name": "桌面月历",
+      "sources": [],
+      "nodes": [
+        {
+          "type": "builtin",
+          "kind": "calendar",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 672
+        },
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 672,
+          "width": 528,
+          "height": 120,
+          "fill": "blue"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 702,
+          "width": 268,
+          "height": 60,
+          "text": "{{week}}   {{day}} 日",
+          "textSize": 32,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 314,
+          "y": 702,
+          "width": 182,
+          "height": 60,
+          "text": "待办 {{todoCount}} 项",
+          "textSize": 23,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center",
+          "align": "right"
+        }
+      ]
+    }
+  }
+}

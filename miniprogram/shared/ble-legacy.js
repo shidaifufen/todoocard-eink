@@ -14,7 +14,7 @@ export function bleSupported() {
 }
 
 export async function sendToCard(payload, log = console.log, onProgress = () => {}, reuse = null, prepared = null,
-  { packetLog = true } = {}) {
+  { packetLog = true, onPhase } = {}) {
   if (!reuse && !bleSupported()) throw new Error('这个浏览器不支持 Web Bluetooth，请用 Chrome / Edge');
 
   let device = reuse;
@@ -80,6 +80,7 @@ export async function sendToCard(payload, log = console.log, onProgress = () => 
     while (performance.now() - t0 < ms) {
       if (error) throw new Error(error);
       if (pred()) return true;
+      if (!device.gatt.connected) return false;
       await new Promise((r) => setTimeout(r, 50));
     }
     return false;
@@ -98,6 +99,7 @@ export async function sendToCard(payload, log = console.log, onProgress = () => 
   const n = buf.length / blockSize;
   log(`共 ${n} 块`);
 
+  onPhase?.("transferring", prepared?.battery);
   const lenBytes = new Uint8Array([CMD_LEN, buf.length & 0xff, (buf.length >> 8) & 0xff, (buf.length >> 16) & 0xff]);
   await ctrl.writeValue(lenBytes);
   await new Promise((r) => setTimeout(r, 200));
@@ -112,6 +114,7 @@ export async function sendToCard(payload, log = console.log, onProgress = () => 
     // 领先设备太多就等它回执
     let guard = 0;
     while (i - acked > WINDOW && !ackEnd) {
+      if (!device.gatt.connected) throw new Error("发送时卡片蓝牙已断开");
       if (error) throw new Error(error);
       await sleep(20);
       if (++guard > 500) throw new Error('设备回执停滞（超过 10 秒没有进展）');
@@ -138,6 +141,7 @@ export async function sendToCard(payload, log = console.log, onProgress = () => 
     if ((i + 1) % 128 === 0) log(`已发送 ${i + 1}/${n} 块（设备回执到 ${acked + 1}）`);
   }
 
+  onPhase?.('confirming', prepared?.battery);
   log('数据写完，等显影确认…');
   if (!(await waitFor(() => ackEnd, 20000))) {
     log('⚠️ 没收到显影确认（0x05 0x08）：画面可能已经刷新，也可能失败');
@@ -149,7 +153,7 @@ export async function sendToCard(payload, log = console.log, onProgress = () => 
   } finally {
     if (ctrl && onAck) {
       ctrl.removeEventListener('characteristicvaluechanged', onAck);
-      if (device.gatt.connected) { try { await ctrl.stopNotifications(); } catch {} }
+      if (!prepared && device.gatt.connected) { try { await ctrl.stopNotifications(); } catch {} }
     }
     if (prepared) await prepared.close();
     else { try { device.gatt.disconnect(); } catch {} }

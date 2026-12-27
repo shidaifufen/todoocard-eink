@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "name": "今日待办 · v2",
+  "requires": [
+    "text-v2"
+  ],
+  "templates": {
+    "todo": {
+      "name": "今日待办",
+      "sources": [],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 130,
+          "fill": "yellow"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 16,
+          "width": 464,
+          "height": 58,
+          "text": "今日待办",
+          "textSize": 38,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 79,
+          "width": 460,
+          "height": 35,
+          "text": "{{date}}   {{week}}",
+          "textSize": 21,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "list",
+          "x": 34,
+          "y": 165,
+          "width": 460,
+          "height": 494,
+          "textSize": 28,
+          "minTextSize": 20,
+          "source": "todos",
+          "emptyText": "今天还没有安排",
+          "numbered": true,
+          "lineHeight": 1.58,
+          "overflow": "shrink"
+        },
+        {
+          "type": "rect",
+          "x": 34,
+          "y": 693,
+          "width": 460,
+          "height": 2,
+          "fill": "black"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 710,
+          "width": 460,
+          "height": 44,
+          "text": "共 {{todoCount}} 项",
+          "textSize": 23,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "blue",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center",
+          "align": "right"
+        }
+      ]
+    }
+  }
+}

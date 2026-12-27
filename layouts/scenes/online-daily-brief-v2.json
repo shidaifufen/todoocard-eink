@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "name": "晨间简报 · v2",
+  "requires": [
+    "text-v2"
+  ],
+  "templates": {
+    "summary": {
+      "name": "晨间简报",
+      "sources": [
+        "weather",
+        "quote"
+      ],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 130,
+          "fill": "blue"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 16,
+          "width": 464,
+          "height": 58,
+          "text": "晨间简报",
+          "textSize": 38,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 79,
+          "width": 460,
+          "height": 35,
+          "text": "{{date}}   {{week}}",
+          "textSize": 21,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 155,
+          "width": 204,
+          "height": 91,
+          "text": "{{weatherTemp}}°",
+          "textSize": 68,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "blue",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 248,
+          "y": 156,
+          "width": 248,
+          "height": 42,
+          "text": "{{weatherCity}}",
+          "textSize": 25,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 248,
+          "y": 209,
+          "width": 248,
+          "height": 38,
+          "text": "{{weatherText}}",
+          "textSize": 23,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 267,
+          "width": 464,
+          "height": 2,
+          "fill": "black"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 282,
+          "width": 460,
+          "height": 44,
+          "text": "今日待办    {{todoCount}} 项",
+          "textSize": 24,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "list",
+          "x": 34,
+          "y": 342,
+          "width": 460,
+          "height": 220,
+          "textSize": 28,
+          "minTextSize": 20,
+          "source": "todos",
+          "emptyText": "今天还没有安排",
+          "numbered": true,
+          "lineHeight": 1.58,
+          "overflow": "shrink"
+        },
+        {
+          "type": "rect",
+          "x": 32,
+          "y": 585,
+          "width": 464,
+          "height": 2,
+          "fill": "black"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 605,
+          "width": 460,
+          "height": 98,
+          "text": "{{quote}}",
+          "textSize": 26,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "black",
+          "bold": false,
+          "wrap": true,
+          "verticalAlign": "center",
+          "lineHeight": 1.48
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 710,
+          "width": 460,
+          "height": 44,
+          "text": "{{quoteBy}}",
+          "textSize": 19,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "blue",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center",
+          "align": "right"
+        }
+      ]
+    }
+  }
+}

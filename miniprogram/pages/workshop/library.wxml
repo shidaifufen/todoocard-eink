@@ -1,0 +1,66 @@
+<view wx:if="{{nav === 'photos'}}" class="album">
+  <view class="surface">
+    <view wx:if="{{!photos.length}}" class="blank album-empty">
+      <image src="/assets/album.svg" class="album-art" mode="aspectFit"/>
+      <text class="heading">添加第一张照片</text>
+      <text class="subtitle">选中照片即可裁切、调色，再推送到墨水屏。</text>
+    </view>
+    <view wx:else class="section-head">
+      <text class="heading">我的照片</text>
+      <button class="text-button" bindtap="drawPhotoRandom" disabled="{{busy || importingPhotos}}">随机选一张</button>
+    </view>
+    <view class="row">
+      <button class="primary grow" bindtap="addPhotos" disabled="{{busy || importingPhotos}}" loading="{{importingPhotos}}">从手机添加</button>
+      <button class="quiet grow" bindtap="chatPhotos" disabled="{{busy || importingPhotos}}">从聊天添加</button>
+    </view>
+    <view wx:if="{{status}}" class="status" aria-role="status">{{status}}</view>
+    <view wx:if="{{photos.length}}" class="photo-grid">
+      <view class="photo-item {{photoId === item.id ? 'current-photo' : ''}}" wx:for="{{photos}}" wx:key="id">
+        <image class="thumb" src="{{item.path}}" mode="aspectFill" data-id="{{item.id}}" bindtap="choosePhoto" aria-label="编辑照片"/>
+        <text class="chosen-photo" wx:if="{{photoId === item.id}}">当前</text>
+        <button class="remove" data-id="{{item.id}}" bindtap="removePhoto" aria-label="移除照片" disabled="{{busy || importingPhotos}}">×</button>
+      </view>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{nav === 'plans'}}" class="stack">
+  <view class="surface">
+    <view class="section-head">
+      <text class="heading">推送计划</text>
+      <button class="primary small" bindtap="addPlan" disabled="{{busy}}">＋ 新建计划</button>
+    </view>
+    <text class="subtitle">小程序在前台时，按计划自动推送。</text>
+    <view wx:if="{{!plans.length}}" class="blank plan-empty">
+      <image src="/assets/plans.svg" class="blank-icon"/>
+      <text class="empty-title">还没有计划</text>
+      <text class="subtitle">可每天定时推送，也可间隔轮播。</text>
+    </view>
+    <view wx:for="{{plans}}" wx:key="id" class="plan-row">
+      <button class="plan-edit grow {{item.enabled ? '' : 'paused'}}" data-id="{{item.id}}" bindtap="editPlan" disabled="{{busy}}">
+        <text class="time">{{item.start}}</text>
+        <view class="grow">
+          <text class="result-title">{{item.names}}</text>
+          <text class="subtitle">{{item.enabled ? item.repeat : '已暂停'}}</text>
+        </view>
+      </button>
+      <switch color="#12836d" checked="{{item.enabled}}" data-id="{{item.id}}" bindchange="togglePlan" disabled="{{busy}}" aria-label="启用计划"/>
+    </view>
+  </view>
+  <view class="surface history">
+    <view class="section-head"><text class="heading">发送历史</text><text class="muted">{{history.length}} 条</text></view>
+    <text wx:if="{{!history.length}}" class="empty">推送后可在这里查看结果、编辑原素材或重推。</text>
+    <button class="result history-row" wx:for="{{history}}" wx:key="id" data-id="{{item.id}}" bindtap="showHistory">
+      <image wx:if="{{item.path}}" class="history-thumb" src="{{item.path}}" mode="aspectFit"/>
+      <view wx:else class="history-thumb missing-image"><image src="/assets/cards.svg" class="small-icon"/></view>
+      <view class="grow">
+        <view class="result-title">{{item.title}}</view>
+        <text class="subtitle">{{item.time}}</text>
+        <text class="history-reason" wx:if="{{item.outcome === 'failed'}}">{{item.detail}}</text>
+      </view>
+      <text class="outcome {{item.outcome}}">{{item.outcomeText}}</text>
+      <view class="arrow"></view>
+    </button>
+  </view>
+  <view wx:if="{{status}}" class="status" aria-role="status">{{status}}</view>
+</view>

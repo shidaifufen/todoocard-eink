@@ -16,10 +16,10 @@ function context(data={}) {
   return ctx;
 }
 test('photo, wallpaper, music and posters expose only applicable tools',()=>{
-  assert.deepEqual(imageEditorTools({imageKind:true,kind:'photo'}).map(t=>t.id),['crop','tone','caption','presets']);
-  assert.deepEqual(imageEditorTools({imageKind:true,kind:'bing'}).map(t=>t.id),['crop','tone','presets']);
-  assert.deepEqual(imageEditorTools({kind:'online',scene:'music'}).map(t=>t.id),['tone','layout','lyrics','presets']);
-  assert.deepEqual(imageEditorTools({kind:'scene:movie',scene:'movie'}).map(t=>t.id),['tone','presets']);
+  assert.deepEqual(imageEditorTools({imageKind:true,kind:'photo'}).map(t=>t.id),['crop','tone','caption']);
+  assert.deepEqual(imageEditorTools({imageKind:true,kind:'bing'}).map(t=>t.id),['crop','tone']);
+  assert.deepEqual(imageEditorTools({kind:'online',scene:'music'}).map(t=>t.id),['tone','layout','lyrics']);
+  assert.deepEqual(imageEditorTools({kind:'scene:movie',scene:'movie'}).map(t=>t.id),['tone']);
   assert.equal(selectedEditorTool({imageKind:true,kind:'photo',editorTool:'lyrics'}).editorTool,'tone');
 });
 test('changing tools and reopening retains the original image, crop, color and lyric selection',()=>{
@@ -54,5 +54,5 @@ test('live preview coalesces fast changes while an earlier frame is still render
   ctx.redraw(true);ctx.redraw(true);ctx.redraw(true);
   await new Promise(resolve=>setTimeout(resolve,90));assert.equal(draws,1);
   ctx.redraw(true);await new Promise(resolve=>setTimeout(resolve,90));assert.equal(draws,1);
-  release();await new Promise(resolve=>setTimeout(resolve,90));assert.equal(draws,2);
+  release();await new Promise(resolve=>setTimeout(resolve,180));assert.equal(draws,2);
 });

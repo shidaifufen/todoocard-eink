@@ -360,12 +360,12 @@ def _page(title, meta="", accent=RED):
     d.rectangle([M, 35, M+11, 46], fill=accent)
     _box(d, title, M+24, 28, GRID_W-24, 43, 29, "bold", max_lines=1)
     if meta: _box(d, meta, M, 82, GRID_W, 28, 17, max_lines=1)
-    _rule(d, 124)
+    _rule(d, Y_RULE)
     return img, d
 
 
 def _foot(d, left, right="土豆片"):
-    _rule(d, 730, w=1)
+    _rule(d, Y_FOOT_RULE)
     rw = min(180, GRID_W*.4) if right else 0
     _box(d, left, M, 748, GRID_W-rw-12, 24, 15, max_lines=1)
     if right: _box(d, right, CARD_W-M-rw, 748, rw, 24, 15, align="right", max_lines=1)
@@ -384,7 +384,7 @@ def _todo_rows(d, todos, top, bottom, size=25, numbered=True):
         y = top+i*(h+gap)
         d.rectangle([M, y+3, M+20, y+23], outline=BLACK, width=2)
         _box(d, item, M+36, y, GRID_W-36, h, size, max_lines=3)
-        if i < len(items)-1: _rule(d, y+h+7, x0=M+36, w=1)
+        if i < len(items)-1: _rule(d, y+h+7, x0=M+36)
 
 
 def _weather_stats(d, w, y, h=80):
@@ -407,7 +407,7 @@ def render_summary(ctx: dict):
     todos=[t for t in ctx.get('todos',[]) if t][:4]
     _box(d, f"今日待办  /  {len(todos)} 项", M, 345, GRID_W, 30, 21, "bold")
     _todo_rows(d,todos,388,617,24)
-    _rule(d,638,w=1)
+    _rule(d,638)
     _box(d, '“'+(q.get('text') or '把今天过好。')+'”', M, 658, GRID_W, 56, 20, max_lines=2)
     _foot(d, "今天也在认真生活")
     return img
@@ -424,7 +424,7 @@ def render_weather(ctx: dict):
     _box(d,w.get('text') or '',M,314,GRID_W,47,32,'bold',max_lines=1)
     _rule(d,380)
     _weather_stats(d,w,400,82)
-    _rule(d,503,w=1)
+    _rule(d,503,w=2)
     _box(d,'未来几小时',M,525,GRID_W,26,19,'bold')
     hours=(w.get('hourly') or [])[:4]
     for i,hour in enumerate(hours):
@@ -1092,8 +1092,12 @@ def render_weather_blocks(ctx: dict):
     w=ctx.get('weather') or {};now=ctx['now']
     from PIL import ImageDraw
     img=new_canvas();d=ImageDraw.Draw(img)
-    def cell(x,y,width,height,fill=WHITE):
-        d.rectangle([x,y,x+width,y+height],fill=fill,outline=BLACK,width=2)
+    cells = []
+
+    def cell(x, y, width, height, fill=WHITE):
+        d.rectangle([x, y, x + width, y + height], fill=fill)
+        cells.append((x, y, width, height, BLACK))
+
     cell(M,28,GRID_W,78)
     _box(d,w.get('city') or '本地天气',M+14,43,GRID_W-180,46,25,'bold',valign='center',max_lines=2)
     cell(CARD_W-M-156,28,156,78,YELLOW)
@@ -1103,7 +1107,7 @@ def render_weather_blocks(ctx: dict):
     cell(M,106,split-M,230);cell(split,106,rw,130,RED if (w.get('aqi') or 0)>100 else YELLOW)
     t=w.get('temp');_box(d,'—' if t is None else f'{t:.0f}°',M+14,124,split-M-28,115,88,'num')
     _box(d,w.get('text') or '暂无天气',M+14,253,split-M-28,43,25,'bold',max_lines=2)
-    _box(d,f"{w.get('lo','—')}～{w.get('hi','—')}°C",M+14,306,split-M-28,23,17,max_lines=1)
+    _box(d,f"{w.get('lo','—')}～{w.get('hi','—')}°",M+14,306,split-M-28,23,17,max_lines=1)
     tc=WHITE if (w.get('aqi') or 0)>100 else BLACK
     _box(d,'空气质量 AQI',split+12,118,rw-24,25,16,color=tc,max_lines=1)
     _box(d,str(w.get('aqi') if w.get('aqi') is not None else '—'),split+12,155,rw-24,60,44,'num',tc)
@@ -1126,7 +1130,15 @@ def render_weather_blocks(ctx: dict):
     _box(d,'穿衣参考',M+14,623,GRID_W-28,26,19,'bold')
     advice='气温较低，厚外套与毛衣更合适，注意保暖。' if t is not None and t<18 else '舒适着装，出门前留意天气变化。'
     _box(d,advice,M+14,665,GRID_W-28,38,18,max_lines=2)
-    _foot(d,'来源 Open-Meteo','色块天气')
+    _foot(d,w.get('source') or '天气资料','色块天气')
+    # Paint the grid last. Integer coordinates make each shared edge exactly two pixels.
+    for x, y, width, height, color in cells:
+        left, right = round(x), round(x + width)
+        top, bottom = round(y), round(y + height)
+        for column in (left, right):
+            d.rectangle((column, top, column + 1, bottom + 1), fill=color)
+        for row in (top, bottom):
+            d.rectangle((left, row, right + 1, row + 1), fill=color)
     return img
 
 
@@ -1175,9 +1187,9 @@ def palette_errors(img) -> int:
 
 
 # ── 供 tools/check_cards.py 使用的版式常量（与现有骨架一致）──
-Y_RULE = 82            # 页眉横线
-Y_FOOT_RULE = 696      # 页脚横线
-Y_SAFE_BOTTOM = 760    # 安全区下边界
+Y_RULE = 124           # 页眉横线
+Y_FOOT_RULE = 730      # 页脚横线
+Y_SAFE_BOTTOM = 772    # 安全区下边界
 
 
 # ── 版式常量（供 card.py 定位用）──

@@ -2,14 +2,16 @@ import { cloudEnvironment } from './cloud-config.js';
 
 let cloudReady = false;
 const cloudConfig = { env: cloudEnvironment };
+const website = 'https://hanlingo.cn/todoocard-api/v1';
+let retryWebsiteAt = 0;
 
-export function initCloud() {
+function initCloud() {
   if (cloudReady || !wx.cloud?.init) return;
   wx.cloud.init({ ...cloudConfig, traceUser: false });
   cloudReady = true;
 }
 
-export async function cloudContent(action, data = {}) {
+async function cloudFallback(action, data) {
   if (!wx.cloud?.callFunction) throw new Error('请更新微信后再使用在线内容');
   let response,deadline;
   try {
@@ -25,14 +27,57 @@ export async function cloudContent(action, data = {}) {
   return response.result.data;
 }
 
+export async function cloudContent(action, data = {}) {
+  if (Date.now() < retryWebsiteAt) return cloudFallback(action, data);
+  let response;
+  try {
+    response = await call('request', {
+      url: website + '/content', method: 'POST', timeout: 19000,
+      header: { 'content-type': 'application/json' }, data: { ...data, action },
+    });
+  } catch {
+    retryWebsiteAt = Date.now() + 60000;
+    return cloudFallback(action, data);
+  }
+  const { statusCode, data: body } = response;
+  if (statusCode === 421 || statusCode === 429 || statusCode >= 500 || typeof body?.ok !== 'boolean') {
+    return cloudFallback(action, data);
+  }
+  if (!body.ok && wx.cloud?.callFunction && (action === 'catalog' || action === 'scene' ||
+      (action === 'request' && /^https:\/\/(raw\.githubusercontent\.com|api\.github\.com)\//.test(data.url)))) {
+    return cloudFallback(action, data);
+  }
+  if (!body.ok) throw new Error(body.message || '在线服务返回异常');
+  return body.data;
+}
+
 export function publicRequest(url, options = {}) {
   return cloudContent('request', { url, ...(options.data && { query: options.data }), text: options.dataType === 'text' });
 }
 
-export async function publicImage(url) {
-  const { fileID } = await cloudContent('image', { url });
-  const result = await wx.cloud.downloadFile({ fileID, config: cloudConfig });
+export async function publicImage(url, {validate} = {}) {
+  if (Date.now() >= retryWebsiteAt) {
+    try {
+      const result = await call('downloadFile', {
+        url: website + '/image?url=' + encodeURIComponent(url), timeout: 12000,
+      });
+      if (result.statusCode === 200 && result.tempFilePath) {
+        if (validate) await validate(result.tempFilePath);
+        return result.tempFilePath;
+      }
+      if (!wx.cloud?.callFunction) throw new Error('图片下载失败（HTTP ' + result.statusCode + '）');
+    } catch (error) {
+      if (!wx.cloud?.callFunction) throw error;
+    }
+  }
+  const { fileID } = await cloudFallback('image', { url });
+  let timeout;
+  const result = await Promise.race([
+    wx.cloud.downloadFile({ fileID, config: cloudConfig }),
+    new Promise((_, reject) => { timeout = setTimeout(() => reject(Error('云端图片下载超时')), 12000); }),
+  ]).finally(() => clearTimeout(timeout));
   if (!result.tempFilePath) throw new Error('云端图片下载失败');
+  if (validate) await validate(result.tempFilePath);
   return result.tempFilePath;
 }
 

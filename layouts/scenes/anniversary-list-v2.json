@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "name": "纪念日清单 · v2",
+  "requires": [
+    "text-v2"
+  ],
+  "templates": {
+    "countdown": {
+      "name": "纪念日清单",
+      "sources": [],
+      "nodes": [
+        {
+          "type": "rect",
+          "x": 0,
+          "y": 0,
+          "width": 528,
+          "height": 130,
+          "fill": "black"
+        },
+        {
+          "type": "text",
+          "x": 32,
+          "y": 16,
+          "width": 464,
+          "height": 58,
+          "text": "纪念日清单",
+          "textSize": 38,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": true,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "text",
+          "x": 34,
+          "y": 79,
+          "width": 460,
+          "height": 35,
+          "text": "{{date}}   {{week}}",
+          "textSize": 21,
+          "minTextSize": 18,
+          "overflow": "shrink",
+          "color": "white",
+          "bold": false,
+          "wrap": false,
+          "verticalAlign": "center"
+        },
+        {
+          "type": "list",
+          "x": 34,
+          "y": 173,
+          "width": 460,
+          "height": 562,
+          "textSize": 28,
+          "minTextSize": 20,
+          "source": "countdowns",
+          "emptyText": "请先添加纪念日",
+          "numbered": true,
+          "lineHeight": 1.58,
+          "overflow": "shrink"
+        },
+        {
+          "type": "rect",
+          "x": 34,
+          "y": 749,
+          "width": 460,
+          "height": 2,
+          "fill": "red"
+        }
+      ]
+    }
+  }
+}

@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHandler } from '../cloudfunctions/todocardContent/content.js';
+import { buildServer } from '../cloudfunctions/todocardContent/http-server.js';
+import { once } from 'node:events';
 import { publicRequest, publicImage } from '../shared/miniplatform.js';
 
 test('Cloud content accepts configured endpoints and confines cover downloads', async () => {
@@ -32,9 +34,31 @@ test('Cloud content accepts configured endpoints and confines cover downloads', 
   assert.equal(visited.length, 2);
 });
 
-test('Public requests and downloads use the bound WeChat cloud client', async () => {
+test('Public requests and cover downloads use the website first', async () => {
   const calls = [];
   globalThis.wx = {
+    request(options) {
+      calls.push(options);
+      options.success({ statusCode: 200, data: { ok: true, data: { hitokoto: '测试' } } });
+    },
+    downloadFile(options) {
+      calls.push(options);
+      options.success({ statusCode: 200, tempFilePath: 'wxfile://site-cover.jpg' });
+    },
+  };
+  assert.equal((await publicRequest('https://v1.hitokoto.cn/')).hitokoto, '测试');
+  assert.equal(await publicImage('https://is1-ssl.mzstatic.com/image/cover.jpg'), 'wxfile://site-cover.jpg');
+  assert.equal(calls[0].url, 'https://hanlingo.cn/todoocard-api/v1/content');
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].data.action, 'request');
+  assert.equal(new URL(calls[1].url).origin, 'https://hanlingo.cn');
+  assert.equal(new URL(calls[1].url).searchParams.get('url'), 'https://is1-ssl.mzstatic.com/image/cover.jpg');
+});
+
+test('Failed website requests and downloads fall back to the bound WeChat cloud client', async () => {
+  const calls = [];
+  globalThis.wx = {
+    request(options) { options.fail({ errMsg: 'request:fail domain not registered' }); },
     cloud: {
       init: options => calls.push(options),
       callFunction: async options => {
@@ -55,6 +79,32 @@ test('Public requests and downloads use the bound WeChat cloud client', async ()
     ['todocardContent', 'request'], ['todocardContent', 'image'],
   ]);
   assert.deepEqual(calls.slice(1).map(call => call.config.env), [calls[0].env, calls[0].env]);
+});
+
+test('Website gateway serves images directly and keeps third-party board feeds on WeChat cloud', async t => {
+  const handle = createHandler({
+    getCaller: () => true, imageResponse: true,
+    fetch: async () => ({ bytes: Buffer.from('cover'), type: 'image/jpg' }),
+  });
+  const server = buildServer(handle).listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port + '/todoocard-api/v1';
+  const image = await fetch(base + '/image?url=' + encodeURIComponent('https://is1-ssl.mzstatic.com/image/cover.jpg'));
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get('content-type'), 'image/jpeg');
+  assert.equal(await image.text(), 'cover');
+  const custom = await fetch(base + '/content', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'board', manifest: { feeds: [{ url: 'https://example.com/feed' }] } }),
+  });
+  assert.equal(custom.status, 421);
+  const publicData = await fetch(base + '/content', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'request', url: 'https://example.com/' }),
+  });
+  assert.equal(publicData.status, 422);
+  assert.equal((await publicData.json()).ok, false);
 });
 
 test('Weather retries a connection timeout and idioms are served from the cloud bundle', async () => {

@@ -16,6 +16,7 @@ export const presets = [
   {id:'illustration', name:'插画净色', tone:{...neutral,brightness:107,contrast:118,saturation:105,snap:45}},
   {id:'mono', name:'黑白', tone:{...neutral,saturation:0}},
 ];
+export const minimumCardScale = 140;
 export const adjustmentFields = [
   {id:'brightness', name:'亮度', min:65, max:145},
   {id:'contrast', name:'对比度', min:60, max:160},
@@ -27,11 +28,11 @@ export const feedKinds = ['summary','weather','weather2','quote','poem'];
 export const defaultLayoutLink = 'https://github.com/shidaifufen/todoocard-eink/blob/main/layouts/featured.json';
 export const newCrop = () => ({zoom:100,x:0,y:0});
 const defaults = {
-  providerPreferences:{},providerUsage:{},boards:[],hiddenCards:[],cardOrder:[],sceneShortcuts:[],boardValues:{},sceneCache:{},version:'1.2.6',
+  providerPreferences:{},providerUsage:{},boards:[],hiddenCards:[],cardOrder:[],sceneShortcuts:[],boardValues:{},sceneCache:{},version:'1.2.9',
   kind:'summary', city:'北京', quote:'长风破浪会有时，直挂云帆济沧海。', quoteBy:'李白《行路难》',
   poem:{title:'静夜思',author:'李白',dynasty:'唐',lines:['床前明月光，疑是地上霜。','举头望明月，低头思故乡。']},
   poemNote:'', custom:{title:'我的卡片',lines:[],qr:''}, todos:[], countdowns:[],
-  scale:100, spacing:100, elementSpacing:100, textSnap:45, online:true, lookupCity:true, presets:{},
+  scale:minimumCardScale, spacing:100, elementSpacing:100, textSnap:45, online:true, lookupCity:true, presets:{},
   photoPreset:'natural', scenePreset:'vivid', photoAdaptive:true,sceneAdaptive:true,captionSize:100, caption:true,
   photoId:'', photos:[], plans:[], history:[], layouts:[], layout:null,
   layoutLink:defaultLayoutLink, autoLayout:true,
@@ -42,7 +43,7 @@ const storageKey = 'todoo-mini-state-v1';
 export function load() {
   try {
     const original=wx.getStorageSync(storageKey)||{};
-    const state=withoutGeneration({...defaults,...original});
+    const state=withoutGeneration({...defaults,...original,version:defaults.version});
     if (JSON.stringify(original)!==JSON.stringify(state)) save(state);
     return state;
   }
@@ -50,6 +51,8 @@ export function load() {
 }
 export function withoutGeneration(original) {
   const state={...original};
+  const savedScale=Number(state.scale);
+  state.scale=Math.max(minimumCardScale,Math.min(150,Number.isFinite(savedScale)?savedScale:defaults.scale));
   delete state.ai;
   const artwork={...state.artwork};
   delete artwork.ai;

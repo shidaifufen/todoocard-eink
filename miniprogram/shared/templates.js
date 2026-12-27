@@ -1,48 +1,48 @@
+import {drawTextBox, font} from './typography.js';
+import {drawHourly} from './weather-charts.js';
 import { qrcode } from './qr.js';
 // 与桌面版 card_render.py 对齐的绘制骨架：同一套外边距、线宽、字号层级。
 export const W = 528, H = 792, M = 34, GW = W - M * 2;
 const BLACK = '#000', WHITE = '#fff', RED = '#ff0000', YELLOW = '#ffff00', BLUE = '#0000ff', GREEN = '#00ff00';
 const WEEK = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-const F = (w, s) => `${w} ${s}px "PingFang SC","Microsoft YaHei",system-ui,sans-serif`;
-
-let FS = 1.1;   // 字号基准（滑杆会在其上再乘）
-let LS = 1.1;   // 行距基准
+let FS = 1.1, LS = 1.1;
 export function setLayout(fs, ls) {
-  FS = Math.max(0.6, Math.min(2.2, fs || 1.1));
-  LS = Math.max(0.8, Math.min(2.2, ls || 1.1));
+  FS = Math.max(.8, Math.min(1.5, fs || 1.1));
+  LS = Math.max(.75, Math.min(1.5, ls || 1.1));
 }
-const ctxFont = (ctx, size, weight = '400') => { ctx.font = F(weight, Math.round(size * FS)); };
-const tw = (ctx, s, size, weight = '400') => { ctxFont(ctx, size, weight); return ctx.measureText(s).width; };
-const txt = (ctx, s, x, y, size, weight = '400', color = BLACK) => { ctxFont(ctx, size, weight); ctx.fillStyle = color; ctx.fillText(s, x, y); };
-const rtxt = (ctx, s, y, size, weight = '400', color = BLACK) => txt(ctx, s, W - M - tw(ctx, s, size, weight), y, size, weight, color);
-const wrap = (ctx, s, maxW, size, weight = '400') => {
-  const out = []; let line = '';
-  for (const ch of String(s)) {
-    if (tw(ctx, line + ch, size, weight) > maxW) { out.push(line); line = ch; } else line += ch;
-  }
-  if (line) out.push(line);
-  return out;
-};
-const bg = (ctx) => { ctx.fillStyle = WHITE; ctx.fillRect(0, 0, W, H); };
-/** 桌面版 _head：红方块 + 标题 + 右侧 meta + 3px 横线 + 90px 红段 */
+
+function label(ctx, text, x, y, w, h, size, options = {}) {
+  drawTextBox(ctx, text, x, y, w, h, {
+    size:Math.round(size * FS), spacing:LS, verticalAlign:'center', wrap:false, ...options,
+  });
+}
+function rowStep(preferred, height, count, minimum) {
+  return Math.min(height / Math.max(1, count), Math.max(minimum, Math.round(preferred * LS)));
+}
+function density(st) {
+  return Math.min(1.4, Math.max(.7, (st.elementSpacing || 100) / 100));
+}
+const bg = ctx => { ctx.fillStyle = WHITE; ctx.fillRect(0, 0, W, H); };
 function head(ctx, title, meta = '') {
   ctx.fillStyle = RED; ctx.fillRect(M, 34, 13, 13);
-  txt(ctx, title, M + 24, 58, 30, '700');
-  if (meta) rtxt(ctx, meta, 52, 16);
-  ctx.fillStyle = BLACK; ctx.fillRect(M, 82, GW, 3);
+  ctx.font = font(Math.round(16 * FS));
+  const right = meta ? Math.min(160, Math.ceil(ctx.measureText(meta).width) + 4) : 0;
+  label(ctx, title, M + 24, 10, GW - right - 38, 61, 30, {bold:true,minimum:24});
+  label(ctx, meta, W - M - right, 14, right, 54, 16, {align:'right'});
+  ctx.fillStyle = BLACK; ctx.fillRect(M, 82, GW, 2);
   ctx.fillStyle = RED; ctx.fillRect(M, 82, 90, 6);
 }
 const rule = (ctx, y, w = GW) => { ctx.fillStyle = BLACK; ctx.fillRect(M, y, w, 2); };
-/** 桌面版 _bar：3px 描边 + 内缩 3px 的填充 */
+/** 桌面版 _bar：2px 描边 + 内缩 3px 的填充 */
 function bar(ctx, x, y, w, h, pct, color) {
-  ctx.strokeStyle = BLACK; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
+  ctx.strokeStyle = BLACK; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
   ctx.fillStyle = color;
   ctx.fillRect(x + 3, y + 3, Math.max(0, (w - 6) * Math.min(1, Math.max(0, pct))), h - 6);
 }
-const footer = (ctx, left = '土豆片 · 网页版', right = '') => {
+const footer = (ctx, left = '土豆片', right = '') => {
   rule(ctx, H - 96);
-  txt(ctx, left, M, H - 70, 16);
-  if (right) rtxt(ctx, right, H - 70, 16);
+  label(ctx, left, M, H - 84, right ? GW - 196 : GW, 46, 16);
+  if (right) label(ctx, right, W - M - 180, H - 84, 180, 46, 16, {align:'right'});
 };
 const wxText = (c) => (c === 0 ? '晴' : c < 4 ? '多云' : c < 50 ? '雾' : c < 70 ? '雨' : c < 80 ? '雪' : '雨');
 export { wxText };
@@ -50,16 +50,16 @@ export { wxText };
 /** 天气图标：实心色块 + 黑描边，墨水屏上才看得清 */
 export function wxIcon(ctx, x, y, size, code) {
   const cx = x + size / 2, cy = y + size / 2, r = size / 5;
-  ctx.lineWidth = 5;
+  ctx.lineWidth = Math.min(5, size / 14);
   if (code === 0 || code === 1) {
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fillStyle = YELLOW; ctx.fill(); ctx.strokeStyle = BLACK; ctx.stroke();
-    ctx.strokeStyle = BLACK; ctx.lineWidth = 6;
+    ctx.strokeStyle = BLACK; ctx.lineWidth = Math.min(6, size / 12);
     for (let i = 0; i < 8; i++) {
       const a = (Math.PI * i) / 4;
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * (r + 9), cy + Math.sin(a) * (r + 9));
-      ctx.lineTo(cx + Math.cos(a) * (r + 24), cy + Math.sin(a) * (r + 24));
+      ctx.moveTo(cx + Math.cos(a) * (r * 1.55), cy + Math.sin(a) * (r * 1.55));
+      ctx.lineTo(cx + Math.cos(a) * (r * 2.25), cy + Math.sin(a) * (r * 2.25));
       ctx.stroke();
     }
   } else {
@@ -69,7 +69,7 @@ export function wxIcon(ctx, x, y, size, code) {
     }
     ctx.fillRect(cx - r, cy, r * 2, r);
     if (code >= 50) {
-      ctx.strokeStyle = BLUE; ctx.lineWidth = 5;
+      ctx.strokeStyle = BLUE; ctx.lineWidth = Math.min(5, size / 14);
       for (let i = 0; i < 3; i++) {
         ctx.beginPath(); ctx.moveTo(cx - r + i * r, cy + r); ctx.lineTo(cx - r + i * r - 4, cy + r * 1.8); ctx.stroke();
       }
@@ -77,332 +77,311 @@ export function wxIcon(ctx, x, y, size, code) {
   }
 }
 
-// ── 每日一句 ──
+// 每日一句
 export function drawQuote(ctx, st) {
   bg(ctx);
   const t = st.now;
+  const date = String(t.getDate()).padStart(2,'0');
+  label(ctx, '每日一句', M + 24, 12, GW - 160, 58, 30, {bold:true});
   ctx.fillStyle = RED; ctx.fillRect(M, 34, 13, 13);
-  txt(ctx, '每日一句', M + 24, 58, 30, '700');
-  rtxt(ctx, `${t.getMonth() + 1}/${String(t.getDate()).padStart(2, '0')}`, 52, 16);
-  txt(ctx, '“', M + 4, 150, 72, '700', RED);
-  ctx.fillStyle = RED; ctx.fillRect(M, 168, 8, 210);
-  const lines = wrap(ctx, st.quote, GW - 50, 40, '700').slice(0, 6);
-  let y = 205;
-  lines.forEach((l) => { txt(ctx, l, M + 34, y, 40, '700'); y += Math.round(58 * LS); });
-  txt(ctx, '— 今日一句', M + 34, y + 10, 18);
-  [RED, YELLOW, BLUE].forEach((c, i) => { ctx.beginPath(); ctx.arc(M + 10 + i * 22, H - 122, 7, 0, Math.PI * 2); ctx.fillStyle = c; ctx.fill(); });
-  footer(ctx, 'hitokoto', `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`);
+  label(ctx, (t.getMonth()+1) + '/' + date, W-M-120, 14, 120, 54, 16, {align:'right'});
+  label(ctx, '“', M, 92, 90, 65, 72, {ink:RED,bold:true});
+  const inset = Math.round(18 * density(st));
+  ctx.fillStyle = RED; ctx.fillRect(M, 164, 8, 210);
+  label(ctx, st.quote, M+34, 155+inset, GW-50, 425-inset, 40,
+    {bold:true, wrap:true, verticalAlign:'top', minimum:24});
+  label(ctx, '— ' + (st.quoteBy || '今日一句'), M+34, 586+inset, GW-44, 44, 18);
+  [RED, YELLOW, BLUE].forEach((c, i) => {
+    ctx.beginPath(); ctx.arc(M+10+i*22, H-122, 7, 0, Math.PI*2); ctx.fillStyle=c; ctx.fill();
+  });
+  footer(ctx, 'hitokoto', t.getFullYear() + '-' + String(t.getMonth()+1).padStart(2,'0') + '-' + date);
 }
 
-// ── 每日总结 ──
+// 每日总结
 export function drawSummary(ctx, st) {
   bg(ctx);
   const t = st.now;
-  head(ctx, '每日总结', `${String(t.getMonth() + 1).padStart(2, '0')}/${String(t.getDate()).padStart(2, '0')} ${WEEK[t.getDay()]}`);
-  ctx.fillStyle = RED; ctx.font = F('400', 96); ctx.fillText(String(t.getDate()).padStart(2, '0'), M, 200);
-  txt(ctx, `${t.getMonth() + 1}月`, M + 2, 236, 18, '700');
-  if (st.weather?.temp != null) {
-    const tx = W * 0.44;
-    ctx.fillStyle = BLACK; ctx.font = F('400', 84); ctx.fillText(String(Math.round(st.weather.temp)), tx, 200);
-    const w2 = tw(ctx, String(Math.round(st.weather.temp)), 84);
-    txt(ctx, '°C', tx + w2 + 4, 178, 34, '400', RED);
-    txt(ctx, `${st.weather.text} · ${st.weather.city}`, tx, 238, 17);
+  const date = String(t.getDate()).padStart(2,'0');
+  head(ctx, '每日总结', String(t.getMonth()+1).padStart(2,'0') + '/' + date + ' ' + WEEK[t.getDay()]);
+  label(ctx, date, M, 100, 172, 102, 72, {ink:RED});
+  label(ctx, (t.getMonth()+1)+'月', M+2, 211, 172, 40, 18, {bold:true});
+  const w = st.weather;
+  if (Number.isFinite(w?.temp)) {
+    label(ctx, Math.round(w.temp)+'℃', 224, 103, W-M-224, 98, 60);
+    label(ctx, [w.text,w.city].filter(Boolean).join(' · '), 224, 211, W-M-224, 40, 17);
   }
   ctx.fillStyle = YELLOW; ctx.fillRect(M, 266, GW, 8);
-  txt(ctx, '今日待办', M, 320, 20, '700');
-  rtxt(ctx, `${st.todos.length} 项`, 316, 16);
-  let y = 358;
-  if (!st.todos.length) { txt(ctx, '今天还没有安排', M, y, 20); y += Math.round(40 * LS); }
-  st.todos.slice(0, 3).forEach((item) => { txt(ctx, '· ' + item, M, y, 22); y += Math.round(34 * LS); });
-  const mp = t.getDate() / new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
-  txt(ctx, '本月', M, y + 26, 15, '700');
-  rtxt(ctx, `${Math.round(mp * 100)}%`, y + 22, 15);
-  bar(ctx, M, y + 36, GW, 16, mp, GREEN);
+  const top = 283 + Math.round(14 * density(st));
+  label(ctx, '今日待办', M, top, 280, 40, 20, {bold:true});
+  label(ctx, st.todos.length+' 项', W-M-156, top, 156, 40, 16, {align:'right'});
+  const items = st.todos.length ? st.todos.slice(0,3).map(item => '· '+item) : ['今天还没有安排'];
+  const step = rowStep(51, 244, items.length, 44);
+  items.forEach((item,i) => label(ctx, item, M, top+52+i*step, GW, step-6, 22, {minimum:23}));
+  const y = top + 57 + items.length * step + Math.round(16 * density(st));
+  const mp = t.getDate() / new Date(t.getFullYear(), t.getMonth()+1, 0).getDate();
+  label(ctx, '本月', M, y, 160, 36, 16, {bold:true});
+  label(ctx, Math.round(mp*100)+'%', W-M-150, y, 150, 36, 16, {align:'right'});
+  bar(ctx, M, y+44, GW, 16, mp, GREEN);
   footer(ctx);
 }
 
-// ── 今日待办 ──
+// 今日待办
 export function drawTodo(ctx, st) {
   bg(ctx);
   const t = st.now;
-  ctx.fillStyle = YELLOW; ctx.fillRect(0, 0, W, 108);
-  txt(ctx, '今日待办', M, 64, 34, '700');
-  txt(ctx, `${t.getMonth() + 1}月${t.getDate()}日 ${WEEK[t.getDay()]}`, M, 92, 16);
-  rtxt(ctx, String(st.todos.length), 64, 46, '700');
-  let y = 156;
-  st.todos.slice(0, 7).forEach((item) => {
-    ctx.strokeStyle = BLACK; ctx.lineWidth = 3; ctx.strokeRect(M, y, 26, 26);
-    const l = wrap(ctx, item, GW - 50, 24)[0] || '';
-    txt(ctx, l, M + 40, y + 22, 24);
-    ctx.fillStyle = BLACK; ctx.fillRect(M + 40, y + 34, GW - 44, 2);
-    y += Math.round(64 * LS);
+  ctx.fillStyle = YELLOW; ctx.fillRect(0, 0, W, 124);
+  label(ctx, '今日待办', M, 10, GW-130, 58, 34, {bold:true});
+  label(ctx, (t.getMonth()+1)+'月'+t.getDate()+'日 '+WEEK[t.getDay()], M, 75, GW-130, 36, 16);
+  label(ctx, st.todos.length, W-M-120, 15, 120, 88, 46, {bold:true,align:'right'});
+  const items = st.todos.slice(0,7);
+  const start = 130 + Math.round(18 * density(st));
+  const step = rowStep(68, 684-start, items.length, 58);
+  items.forEach((item, i) => {
+    const y = start + step * i;
+    ctx.strokeStyle = BLACK; ctx.lineWidth = 2; ctx.strokeRect(M, y+8, 26, 26);
+    label(ctx, item, M+40, y, GW-42, 42, 24, {minimum:24});
+    ctx.fillStyle = BLACK; ctx.fillRect(M+40, y+48, GW-42, 2);
   });
   footer(ctx, '勾掉一件算一件');
 }
 
-// ── 时间进度 ──
+// 年度进度
 export function drawProgress(ctx, st) {
   bg(ctx);
   const now = st.now;
-  const y0 = new Date(now.getFullYear(), 0, 1), y1 = new Date(now.getFullYear() + 1, 0, 1);
-  const total = Math.round((y1 - y0) / 86400000), passed = Math.round((now - y0) / 86400000) + 1;
+  const y0 = new Date(now.getFullYear(), 0, 1), y1 = new Date(now.getFullYear()+1, 0, 1);
+  const total = Math.round((y1-y0)/86400000), passed = Math.round((now-y0)/86400000)+1;
   const pct = passed / total;
   head(ctx, '时间进度', String(now.getFullYear()));
-  ctx.fillStyle = RED; ctx.font = F('400', 96); ctx.fillText(String(Math.round(pct * 100)), M, 206);
-  const pw = tw(ctx, String(Math.round(pct * 100)), 96);
-  txt(ctx, '%', M + pw + 4, 206, 40, '400', RED);
-  txt(ctx, `已过 ${passed} / ${total} 天`, M + 4, 244, 21);
-
-  const cols = 32, gap = (GW - 6) / (cols - 1);
-  const dy = 280;
-  for (let i = 0; i < total; i++) {
-    const cx = M + (i % cols) * gap, cy = dy + Math.floor(i / cols) * gap;
-    ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
-    if (i < passed) { ctx.fillStyle = RED; ctx.fill(); } else { ctx.strokeStyle = BLACK; ctx.lineWidth = 2; ctx.stroke(); }
+  label(ctx, Math.round(pct*100)+'%', M, 100, GW, 102, 68, {ink:RED});
+  label(ctx, '已过 '+passed+' / '+total+' 天', M+4, 211, GW-4, 43, 21);
+  const cols = 32, gap = (GW-12)/(cols-1);
+  const dy = 265 + Math.round(14 * density(st));
+  for (let i=0; i<total; i++) {
+    const cx = M+6+(i%cols)*gap, cy = dy+Math.floor(i/cols)*gap;
+    ctx.beginPath(); ctx.arc(cx, cy, 5.5, 0, Math.PI*2);
+    if (i < passed) { ctx.fillStyle=RED; ctx.fill(); }
+    else { ctx.strokeStyle=BLACK; ctx.lineWidth=2; ctx.stroke(); }
   }
-  let y = dy + Math.ceil(total / cols) * gap + 24;
-  ctx.fillStyle = BLACK; ctx.fillRect(M, y, GW, 2);
-  y += Math.round(28 * LS);
-  const m0 = new Date(now.getFullYear(), now.getMonth(), 1), m1 = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+  const top = dy + Math.ceil(total/cols)*gap + 16;
+  rule(ctx, top);
+  const m0 = new Date(now.getFullYear(), now.getMonth(), 1), m1 = new Date(now.getFullYear(), now.getMonth()+1, 1);
   const rows = [
-    ['本月', (now - m0) / (m1 - m0), GREEN],
-    ['本周', ((now.getDay() || 7) - 1 + now.getHours() / 24) / 7, BLUE],
-    ['今天', (now.getHours() * 60 + now.getMinutes()) / 1440, RED],
+    ['本月', (now-m0)/(m1-m0), GREEN],
+    ['本周', ((now.getDay()||7)-1+now.getHours()/24)/7, BLUE],
+    ['今天', (now.getHours()*60+now.getMinutes())/1440, RED],
   ];
-  rows.forEach(([label, p, c]) => {
-    txt(ctx, label, M, y + 18, 19, '700');
-    txt(ctx, `${Math.round(p * 100)}%`, M + 58, y + 16, 19);
-    bar(ctx, M + 136, y, GW - 136, 22, p, c);
-    y += Math.round(42 * LS);
+  const step = rowStep(54, 654-top, rows.length, 45);
+  rows.forEach(([name,p,c], i) => {
+    const y = top+12+i*step;
+    label(ctx, name, M, y, 62, 36, 19, {bold:true});
+    label(ctx, Math.round(p*100)+'%', M+69, y, 86, 36, 19, {align:'right'});
+    bar(ctx, M+170, y+7, GW-170, 22, p, c);
   });
-  txt(ctx, '今年还剩', M, H - 100, 19, '700');
-  ctx.fillStyle = RED; ctx.fillRect(M, H - 86, 10, 38);
-  const left = total - passed;
-  txt(ctx, String(left), M + 24, H - 56, 30);
-  txt(ctx, '天', M + 24 + tw(ctx, String(left), 30) + 8, H - 56, 18, '700');
-  rtxt(ctx, '土豆片 · 网页版', H - 56, 16);
+  label(ctx, '今年还剩', M, 666, GW, 36, 19, {bold:true});
+  ctx.fillStyle=RED; ctx.fillRect(M, 714, 10, 38);
+  label(ctx, (total-passed)+' 天', M+24, 708, 200, 50, 30);
+  label(ctx, '土豆片', W-M-216, 708, 216, 50, 16, {align:'right'});
 }
 
-// ── 月历 ──
+// 月历
 export function drawCalendar(ctx, st) {
   bg(ctx);
   const t = st.now;
-  head(ctx, `${t.getFullYear()} 年 ${t.getMonth() + 1} 月`, `第 ${Math.round((t - new Date(t.getFullYear(), 0, 1)) / 86400000) + 1} 天`);
   const first = new Date(t.getFullYear(), t.getMonth(), 1);
-  const days = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
-  const startCol = (first.getDay() + 6) % 7;
-  const colW = GW / 7;
-  ['一', '二', '三', '四', '五', '六', '日'].forEach((n, i) => {
-    const w = tw(ctx, n, 18, '700');
-    txt(ctx, n, M + i * colW + (colW - w) / 2, 140, 18, '700', i >= 5 ? RED : BLACK);
+  const days = new Date(t.getFullYear(), t.getMonth()+1, 0).getDate();
+  const startCol = (first.getDay()+6)%7;
+  const yearDay = Math.round((t-new Date(t.getFullYear(),0,1))/86400000)+1;
+  head(ctx, t.getFullYear()+' 年 '+(t.getMonth()+1)+' 月', '第 '+yearDay+' 天');
+  const colW = GW/7;
+  Array.from('一二三四五六日').forEach((name, i) => {
+    label(ctx, name, M+i*colW, 104, colW, 44, 18, {bold:true,align:'center',ink:i>=5?RED:BLACK});
   });
-  const rows = Math.ceil((startCol + days) / 7);
-  const cellH = Math.min(72, (H - 250 - 150) / rows);
-  for (let d = 1; d <= days; d++) {
-    const idx = startCol + d - 1, col = idx % 7, row = Math.floor(idx / 7);
-    const cx = M + col * colW + colW / 2, cy = 176 + row * cellH;
-    const w = tw(ctx, String(d), 26);
-    if (d === t.getDate()) {
-      ctx.beginPath(); ctx.arc(cx, cy - 9, 21, 0, Math.PI * 2); ctx.fillStyle = RED; ctx.fill();
-      txt(ctx, String(d), cx - w / 2, cy, 26, '400', WHITE);
-    } else txt(ctx, String(d), cx - w / 2, cy, 26, '400', col >= 5 ? RED : BLACK);
+  const rows = Math.ceil((startCol+days)/7);
+  const cellH = Math.min(505/rows, Math.max(66, Math.round(80*LS)));
+  const start = 165 + Math.min(505-rows*cellH, 24*density(st));
+  for (let d=1; d<=days; d++) {
+    const idx=startCol+d-1, col=idx%7, row=Math.floor(idx/7);
+    const cx=M+(col+.5)*colW, cy=start+(row+.5)*cellH;
+    const selected = d === t.getDate();
+    if (selected) {
+      ctx.beginPath(); ctx.arc(cx, cy, 30, 0, Math.PI*2); ctx.fillStyle=RED; ctx.fill();
+    }
+    label(ctx, d, cx-24, cy-20, 48, 40, 26, {align:'center', ink:selected?WHITE:col>=5?RED:BLACK});
   }
   footer(ctx, '土豆片 · 月历');
 }
 
-// ── 倒计时 ──
+// 倒计时
 export function drawCountdown(ctx, st) {
   bg(ctx);
-  head(ctx, '倒计时', `${st.now.getMonth() + 1}/${st.now.getDate()}`);
-  let y = 160;
-  if (!st.countdowns.length) txt(ctx, '还没有纪念日（在右侧添加）', M, y, 18);
-  st.countdowns.slice(0, 6).forEach((c) => {
-    const d = Math.ceil((new Date(c.date + 'T00:00:00') - new Date(st.now.toDateString())) / 86400000);
-    txt(ctx, c.name, M, y, 22, '700');
-    rtxt(ctx, `${d} 天`, y + 4, 22);
-    ctx.fillStyle = BLACK; ctx.fillRect(M, y + 12, GW, 1);
-    y += Math.round(64 * LS);
+  head(ctx, '倒计时', (st.now.getMonth()+1)+'/'+st.now.getDate());
+  const items = st.countdowns.slice(0,6);
+  const start = 102 + Math.round(22*density(st));
+  const step = rowStep(76, 674-start, items.length, 58);
+  if (!items.length) label(ctx, '还没有纪念日', M, start, GW, 50, 18);
+  items.forEach((item, i) => {
+    const y = start + step*i;
+    const days = Math.ceil((new Date(item.date+'T00:00:00')-new Date(st.now.toDateString()))/86400000);
+    const value = days+' 天';
+    ctx.font = font(Math.round(22*FS));
+    const right = Math.min(210, Math.ceil(ctx.measureText(value).width)+4);
+    label(ctx, item.name, M, y, GW-right-16, step-22, 22, {bold:true,wrap:true,minimum:21});
+    label(ctx, value, W-M-right, y, right, step-22, 22, {align:'right'});
+    rule(ctx, y+step-8);
   });
   footer(ctx);
 }
 
-// ── 天气 ──
+// 版式包中的原生天气
 export function drawWeather(ctx, st) {
   bg(ctx);
   const w = st.weather;
   head(ctx, '今日天气', w?.city || '');
-  if (!w || w.temp == null) { txt(ctx, '天气获取失败（点右侧「拉取」）', M, 200, 22); return; }
-  ctx.fillStyle = BLACK; ctx.font = F('400', 128); ctx.fillText(String(Math.round(w.temp)), M, 226);
-  const w2 = tw(ctx, String(Math.round(w.temp)), 128);
-  txt(ctx, '°C', M + w2 + 4, 188, 52, '400', RED);
-  wxIcon(ctx, W - M - 92, 96, 92, w.code ?? 0);
-  txt(ctx, w.text, M, 288, 44, '700');
-  ctx.fillStyle = BLACK; ctx.fillRect(M, 316, GW, 3);
-  [['最高', w.hi, RED], ['最低', w.lo, BLUE], ['体感', w.feels, GREEN]].forEach(([label, v, c], i) => {
-    const x = M + i * (GW / 3);
-    txt(ctx, label, x, 350, 15);
-    txt(ctx, `${Math.round(v)}°`, x, 382, 28);
-    ctx.fillStyle = c; ctx.fillRect(x, 396, 32, 6);
-    if (i) { ctx.fillStyle = BLACK; ctx.fillRect(x - 14, 340, 1, 62); }
-  });
-  txt(ctx, '未来几小时', M, 452, 19, '700');
-  ctx.fillStyle = BLACK; ctx.fillRect(M + 120, 445, GW - 120, 3);
-  const hrs = st.hourly || [];
-  if (hrs.length) {
-    const top = 500, bottom = 596, temps = hrs.map((h) => h.temp);
-    const lo = Math.min(...temps), hi = Math.max(...temps), span = Math.max(6, hi - lo);
-    const colW = GW / hrs.length;
-    const pts = hrs.map((h, i) => [M + colW * (i + 0.5), bottom - ((h.temp - (hi + lo) / 2 + span / 2) / span) * (bottom - top)]);
-    ctx.strokeStyle = BLUE; ctx.lineWidth = 4; ctx.beginPath();
-    pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
-    pts.forEach(([x, y], i) => {
-      ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.fillStyle = BLUE; ctx.fill();
-      txt(ctx, `${hrs[i].temp}°`, x - tw(ctx, `${hrs[i].temp}°`, 17) / 2, y - 16, 17);
-      txt(ctx, hrs[i].t, x - tw(ctx, hrs[i].t, 15) / 2, bottom + 28, 15);
-      txt(ctx, hrs[i].text || '', x - tw(ctx, hrs[i].text || '', 14) / 2, bottom + 50, 14);
-    });
+  if (!Number.isFinite(w?.temp)) {
+    label(ctx, '请刷新天气', M, 168, GW, 56, 22);
+    return;
   }
+  label(ctx, Math.round(w.temp)+'℃', M, 104, GW-120, 120, 80, {ink:RED});
+  wxIcon(ctx, W-M-98, 115, 92, w.code ?? 0);
+  label(ctx, w.text, M, 237, GW, 58, 38, {bold:true});
+  rule(ctx, 310);
+  const stats = [['最高',w.hi,RED],['最低',w.lo,BLUE],['体感',w.feels,GREEN]];
+  stats.forEach(([name,value,ink], i) => {
+    const x = M + i * GW/3;
+    label(ctx, name, x, 325, 142, 32, 17);
+    label(ctx, Number.isFinite(value) ? Math.round(value)+'°' : '--', x, 363, 142, 51, 28);
+    ctx.fillStyle=ink; ctx.fillRect(x, 422, 32, 6);
+  });
+  ctx.save();
+  ctx.translate(M, 458);
+  drawHourly(ctx, st.hourly, GW, 164, BLUE, FS, LS, density(st));
+  ctx.restore();
+  const hours = (st.hourly || []).filter(v=>Number.isFinite(v.temp)).slice(0,6);
+  hours.forEach((v,i) => {
+    const cell = GW / hours.length;
+    label(ctx, v.text, M+i*cell+2, 631, cell-4, 46, 14, {align:'center'});
+  });
   footer(ctx, '土豆片 · 天气');
 }
 
-// ── 诗词（含赏析）──
+// 诗词和赏析分别排版，为印章和页脚预留固定空间。
 export function drawPoem(ctx, st) {
   bg(ctx);
-  const p = st.poem || { title: '今日诗词', lines: ['在右侧填写诗句'] };
-  head(ctx, p.title, p.dynasty ? `${p.dynasty} · ${p.author || ''}` : '');
-  const f = 36, lh = 58;
-  const bodyTop = 132;
-  const lines = [];
-  p.lines.forEach((l) => lines.push(...wrap(ctx, l, GW, f, '700')));
-  const noteLines = st.poemNote ? wrap(ctx, st.poemNote, GW, 21).slice(0, 6) : [];
-  const maxBody = Math.floor((H - 190 - noteLines.length * 34 - 40) / lh);
-  const show = st.poemFull ? lines : lines.slice(0, Math.max(2, maxBody));
-  // 先用临时游标算总高，再整体垂直居中，避免上面挤、下面空一大片
-  const blockH = show.length * lh + (lines.length > show.length ? lh : 0)
-    + (noteLines.length ? noteLines.length * 34 + 52 : 0);
-  let y = bodyTop + Math.max(0, Math.floor((H - 150 - blockH - bodyTop) / 3));
-  show.forEach((l) => { txt(ctx, l, M, y, f, '700'); y += lh; });
-  if (lines.length > show.length) { txt(ctx, '……', M, y, f, '700'); y += lh; }
-  if (noteLines.length) {
-    y += Math.round(6 * LS); rule(ctx, y); y += Math.round(16 * LS);
-    txt(ctx, '赏析', M, y, 17, '700', RED); y += Math.round(30 * LS);
-    noteLines.forEach((l) => { txt(ctx, l, M, y, 21); y += Math.round(34 * LS); });
+  const poem = st.poem || {};
+  head(ctx, poem.title || '今日诗词', [poem.dynasty,poem.author].filter(Boolean).join(' · '));
+  const note = (st.poemNote || '').trim();
+  const top = 119 + Math.round(12*density(st));
+  const noteHeight = note ? Math.min(196, Math.max(80, Math.ceil(note.length/16)*36*LS)) : 0;
+  const ruleY = note ? 654-noteHeight-58 : 676;
+  label(ctx, (poem.lines || []).join('\n'), M, top, GW, ruleY-top-12, 36,
+    {bold:true, wrap:true, minimum:st.poemFull?18:24, lineHeight:1.42});
+  if (note) {
+    rule(ctx, ruleY);
+    label(ctx, '赏析', M, ruleY+9, GW, 38, 17, {ink:RED,bold:true});
+    label(ctx, note, M, ruleY+54, GW, noteHeight, 21, {wrap:true,verticalAlign:'top'});
   }
-  ctx.fillStyle = RED; ctx.fillRect(W - M - 54, H - 118, 54, 54);
-  txt(ctx, '诗', W - M - 44, H - 78, 26, '700', WHITE);
   footer(ctx, '每日诗词 · 土豆片');
+  ctx.fillStyle = RED; ctx.fillRect(W-M-54, 707, 54, 54);
+  label(ctx, '诗', W-M-54, 707, 54, 54, 26, {align:'center',bold:true,ink:WHITE});
 }
 
-// ── 自定义积木（标题 + 若干行）──
+// 自定义文字和二维码
 export function drawCustom(ctx, st) {
   bg(ctx);
-  const c = st.custom || { title: '我的卡片', lines: [] };
-  head(ctx, c.title || '我的卡片', `${st.now.getMonth() + 1}/${st.now.getDate()}`);
-  ctx.fillStyle = RED; ctx.font = F('400', 96); ctx.fillText(String(st.now.getDate()).padStart(2, '0'), M, 220);
-  txt(ctx, `${st.now.getMonth() + 1}月`, M + 2, 254, 18, '700');
-  txt(ctx, WEEK[st.now.getDay()], M + 2, 278, 15);
-  let y = 340;
-  (c.lines || []).slice(0, 6).forEach((l) => { txt(ctx, l, M, y, 24); y += Math.round(44 * LS); });
-
-  // 二维码：内容填在 c.qr，靠 CDN 的 qrcode-generator 生成矩阵
-  if (c.qr && typeof qrcode === 'function') {
-    const qr = qrcode(0, 'M');
-    qr.addData(String(c.qr));
+  const card = st.custom || {};
+  head(ctx, card.title || '我的卡片', (st.now.getMonth()+1)+'/'+st.now.getDate());
+  label(ctx, String(st.now.getDate()).padStart(2,'0'), M, 107, 174, 116, 72, {ink:RED});
+  label(ctx, (st.now.getMonth()+1)+'月', M+194, 118, 180, 40, 18, {bold:true});
+  label(ctx, WEEK[st.now.getDay()], M+194, 168, 180, 36, 16);
+  let bottom = 678;
+  if (card.qr) {
+    const qr = qrcode(0,'M');
+    qr.addData(String(card.qr));
     qr.make();
     const n = qr.getModuleCount();
-    const cell = Math.max(2, Math.floor(Math.min(300, H - y - 120) / n));
-    const size = cell * n;
-    const ox = M + Math.floor((W - M * 2 - size) / 2);
-    ctx.fillStyle = WHITE; ctx.fillRect(ox - 6, y - 6, size + 12, size + 12);
-    ctx.strokeStyle = BLACK; ctx.lineWidth = 2; ctx.strokeRect(ox - 6, y - 6, size + 12, size + 12);
+    const cell = Math.max(1, Math.floor(192/(n+8)));
+    const size = (n+8)*cell, x = Math.floor((W-size)/2);
+    const y = bottom-size;
+    ctx.strokeStyle=BLACK; ctx.lineWidth=2; ctx.strokeRect(x,y,size,size);
     ctx.fillStyle = BLACK;
-    for (let r = 0; r < n; r++) {
-      for (let col = 0; col < n; col++) {
-        if (qr.isDark(r, col)) ctx.fillRect(ox + col * cell, y + r * cell, cell, cell);
+    for (let r=0; r<n; r++) {
+      for (let col=0; col<n; col++) {
+        if (qr.isDark(r,col)) ctx.fillRect(x+(col+4)*cell, y+(r+4)*cell, cell, cell);
       }
     }
+    bottom = y-14;
   }
+  const top = 229 + Math.round(20*density(st));
+  label(ctx, (card.lines || []).join('\n'), M, top, GW, bottom-top, 24, {wrap:true,verticalAlign:'top'});
   footer(ctx);
 }
 
-
-// ── 色块天气（与桌面版同一版式）──
+// 原生色块天气
 export function drawWeather2(ctx, st) {
   bg(ctx);
   const w = st.weather;
-  const C = (x0, y0, x1, y1, fill = WHITE, outline = BLACK) => {
-    ctx.fillStyle = fill; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
-    ctx.strokeStyle = outline; ctx.lineWidth = 3; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
-  };
-  const aqiColor = (a) => (a <= 50 ? GREEN : a <= 100 ? YELLOW : RED);
-  const d = new Date();
-  const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
-
-  if (!w || w.temp == null) {
-    txt(ctx, '天气获取失败：点右侧「拉取」', M, 200, 22);
+  if (!Number.isFinite(w?.temp)) {
+    label(ctx, '请刷新天气', M, 168, GW, 56, 22);
     return;
   }
-
-  const top = M;
-  C(M, top, W - M, top + 84);
-  txt(ctx, w.city || '本地', M + 16, top + 44, 34, '700');
-  txt(ctx, '色块天气', M + 16, top + 70, 14);
-  C(W - M - 210, top, W - M, top + 84, YELLOW);
-  txt(ctx, `${week[d.getDay()]} ${d.toTimeString().slice(0,5)}`, W - M - 194, top + 52, 26, '700');
-
-  const y0 = top + 84, y1 = y0 + 250, midX = M + Math.round((W - M * 2) * 0.60);
-  C(M, y0, midX, y1);
-  txt(ctx, String(Math.round(w.temp)), M + 18, y0 + 96, 92, '700');
-  txt(ctx, '°C', M + 18 + tw(ctx, String(Math.round(w.temp)), 92), y0 + 60, 34);
-  txt(ctx, w.text || '', M + 20, y0 + 176, 36, '700');
-  txt(ctx, `今日 ${Math.round(w.lo)}—${Math.round(w.hi)}℃`, M + 20, y0 + 220, 19);
-
-  const aq = w.aqi ?? 0;
-  C(midX, y0, W - M, y0 + 132, aqiColor(aq));
-  const light = aqiColor(aq) === YELLOW;
-  txt(ctx, '空气质量', midX + 14, y0 + 26, 17, '700', light ? BLACK : WHITE);
-  txt(ctx, String(aq), midX + 14, y0 + 84, 48, '700', light ? BLACK : WHITE);
-  txt(ctx, 'AQI', midX + 14, y0 + 118, 15, '400', light ? BLACK : WHITE);
-  C(midX, y0 + 132, W - M, y1);
-  txt(ctx, `湿度 ${Math.round(w.hum ?? 0)}%`, midX + 14, y0 + 176, 19, '700');
-  txt(ctx, `体感 ${Math.round(w.feels ?? w.temp)}°`, midX + 14, y0 + 214, 19, '700');
-
-  const y2 = y1;
-  C(M, y2, M + 48, y2 + 156, BLUE);
-  '3天预报'.split('').forEach((ch, i) => txt(ctx, ch, M + 12, y2 + 34 + i * 30, 20, '700', WHITE));
-  const days = (w.daily3 || []).slice(0, 3);
-  const colw = Math.floor((W - M - (M + 48)) / 3);
-  for (let i = 0; i < 3; i++) C(M + 48 + i * colw, y2, M + 48 + (i + 1) * colw, y2 + 156);
-  days.forEach((day, i) => {
-    const cx = M + 48 + i * colw + colw / 2;
-    const ctr = (t, y, size, weight = '400') => txt(ctx, t, cx - tw(ctx, t, size, weight) / 2, y, size, weight);
-    ctr(day.label || '', y2 + 30, 18);
-    ctr(day.text || '', y2 + 76, 30, '700');
-    ctr(`${Math.round(day.lo)}～${Math.round(day.hi)}°`, y2 + 124, 20, '700');
-  });
-
-  const y3 = y2 + 156, halfX = M + Math.round((W - M * 2) * 0.5);
-  C(M, y3, halfX, y3 + 140, BLUE);
-  txt(ctx, '日出 / 日落', M + 14, y3 + 30, 20, '700', WHITE);
-  txt(ctx, w.sunrise || '--', M + 14, y3 + 76, 29, '700', WHITE);
-  txt(ctx, w.sunset || '--', M + 14, y3 + 122, 29, '700', WHITE);
-  C(halfX, y3, W - M, y3 + 140);
-  const tmr = days[1] || {};
-  txt(ctx, `明天 ${tmr.date || ''}`, halfX + 14, y3 + 30, 18);
-  txt(ctx, `${tmr.text || ''} ${Math.round(tmr.lo ?? 0)}—${Math.round(tmr.hi ?? 0)}℃`, halfX + 14, y3 + 72, 22, '700');
-  txt(ctx, `今日：${w.text || ''}`, halfX + 14, y3 + 120, 18);
-
-  const y4 = y3 + 140;
-  C(M, y4, W - M, y4 + 76, YELLOW);
-  txt(ctx, '穿衣参考', M + 14, y4 + 28, 20, '700');
-  const t = Number(w.temp);
-  const advice = t < 0 ? '气温很低，建议羽绒服、厚毛衣。' : t < 10 ? '气温较低，建议厚外套加毛衣。'
-    : t < 18 ? '天气偏凉，外套加长袖合适。' : t < 26 ? '温度舒适，长袖或薄外套即可。' : '天气较热，短袖出行。';
-  txt(ctx, advice, M + 14, y4 + 58, 16);
-
-  const y5 = y4 + 76;
-  if (y5 + 36 <= H - 16) {
-    C(M, y5, W - M, y5 + 36);
-    txt(ctx, '来源：Open-Meteo · 非实时更新', M + 14, y5 + 24, 14);
+  const box = (x,y,width,height,ink = WHITE) => {
+    ctx.fillStyle=ink; ctx.fillRect(x,y,width,height);
+    ctx.strokeStyle=BLACK;
+    ctx.lineWidth=2;
+    ctx.strokeRect(Math.round(x),Math.round(y),Math.round(x+width)-Math.round(x),Math.round(y+height)-Math.round(y));
+  };
+  const d = st.now;
+  box(M,32,250,84);
+  label(ctx, w.city || '本地', M+12, 38, 226, 39, 29, {bold:true});
+  label(ctx, '色块天气', M+12, 82, 226, 28, 15);
+  box(M+250,32,210,84,YELLOW);
+  label(ctx, WEEK[d.getDay()]+' '+d.toTimeString().slice(0,5), M+260, 44, 190, 60, 25, {bold:true});
+  const forecastTop = 360 - Math.round(34*(density(st)-1));
+  box(M,116,276,forecastTop-116);
+  label(ctx, Math.round(w.temp)+'℃', M+14, 126, 246, 94, 76, {bold:true});
+  label(ctx, w.text, M+14, 232, 246, 49, 31, {bold:true});
+  label(ctx, '今日 '+(w.lo??'--')+'～'+(w.hi??'--')+'°', M+14, 292, 246, 43, 19);
+  const mid = M+276;
+  const color = w.aqi == null ? WHITE : w.aqi<=50 ? GREEN : w.aqi<=100 ? YELLOW : RED;
+  box(mid,116,184,116,color);
+  label(ctx, '空气质量 AQI', mid+11, 124, 162, 32, 16, {bold:true});
+  label(ctx, w.aqi ?? '--', mid+11, 164, 162, 58, 42, {bold:true});
+  box(mid,232,184,forecastTop-232);
+  label(ctx, '湿度 '+(w.hum??'--')+'%', mid+11, 246, 162, 38, 19, {bold:true});
+  label(ctx, '体感 '+(w.feels??'--')+'°', mid+11, 292, 162, 38, 19, {bold:true});
+  const days = (w.daily3 || []).slice(0,3);
+  const forecastHeight = 522-forecastTop;
+  box(M,forecastTop,52,forecastHeight,BLUE);
+  Array.from('3天预报').forEach((ch,i) =>
+    label(ctx, ch, M, forecastTop+forecastHeight/2-66+i*33, 52, 30, 18, {bold:true,ink:WHITE,align:'center'}));
+  const cell = (GW-52)/3;
+  const step = Math.min((forecastHeight-48)/2, Math.max(43, 49*LS));
+  for (let i=0; i<3; i++) {
+    const x = M+52+i*cell, day = days[i];
+    box(x,forecastTop,cell,forecastHeight);
+    if (!day) continue;
+    const center = forecastTop + forecastHeight/2;
+    label(ctx, day.label, x+4, center-step-17, cell-8, 34, 18, {align:'center'});
+    label(ctx, day.text, x+4, center-21, cell-8, 42, 28, {align:'center',bold:true});
+    label(ctx, day.lo+'～'+day.hi+'°', x+4, center+step-17, cell-8, 34, 20, {align:'center',bold:true});
   }
+  box(M,522,GW/2,141,BLUE);
+  const half = M+GW/2;
+  box(half,522,GW/2,141);
+  const tomorrow = days.find(day=>day.label==='明天') || days[1];
+  const right = [tomorrow ? '明天 '+(tomorrow.date||'') : '明天',
+    tomorrow ? tomorrow.text+' '+tomorrow.lo+'～'+tomorrow.hi+'°' : '--', '今日：'+w.text];
+  ['日出 / 日落', w.sunrise || '--', w.sunset || '--'].forEach((text,i) => {
+    const y = 528+i*45;
+    label(ctx, text, M+12, y, 206, 39, i?26:20, {ink:WHITE,bold:true});
+    label(ctx, right[i], half+12, y, 206, 39, i===1?22:18, {bold:i===1});
+  });
+  box(M,663,GW,82,YELLOW);
+  label(ctx, '穿衣参考', M+14, 669, GW-28, 33, 20, {bold:true});
+  const t = w.temp;
+  const advice = t<0 ? '气温很低，建议羽绒服、厚毛衣。' : t<10 ? '气温较低，建议厚外套加毛衣。'
+    : t<18 ? '天气偏凉，外套加长袖合适。' : t<26 ? '温度舒适，长袖或薄外套即可。' : '天气较热，短袖出行。';
+  label(ctx, advice, M+14, 705, GW-28, 34, 16);
+  label(ctx, w.source || '城市天气', M, 752, GW, 30, 14);
 }

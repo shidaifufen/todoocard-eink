@@ -15,7 +15,11 @@ export function mountLayouts(root, adapter) {
     '<p data-layout-active class="hint"></p>',
     '<label>GitHub 链接<input data-layout-link type="url" placeholder="公开 GitHub JSON 文件链接"></label>',
     '<label>示例版式<select data-layout-preset><option value="">选一个版式预览</option></select></label>',
-    '<label>官方云端看板<select data-layout-catalog><option value="">正在读取官方目录…</option></select></label>',
+    '<fieldset class="layout-catalog"><legend>官方看板目录</legend>',
+    '<label>卡片类型<select data-layout-category><option value="">正在读取官方目录…</option></select></label>',
+    '<label>样式分支<select data-layout-branch disabled><option value="">先选择卡片类型</option></select></label>',
+    '<label>版本<select data-layout-version disabled><option value="">先选择样式分支</option></select></label>',
+    '</fieldset>',
     '<button type="button" data-layout-catalog-refresh>刷新官方看板目录</button>',
     '<p data-layout-catalog-status class="hint" role="status"></p>',
     '<label>已订阅的云端版式<select data-layout-origin><option value="">选择来源后检查更新</option></select></label>',
@@ -41,6 +45,7 @@ export function mountLayouts(root, adapter) {
     '<button type="button" data-layout-cancel>取消预览</button></div></div></details>',
   ].join('');
   const $ = name => root.querySelector('[data-layout-' + name + ']');
+  $('add').hidden = typeof adapter.add !== 'function';
   const link = $('link'), status = $('status'), preview = $('preview'), kind = $('kind'), image = $('image');
   const addOption = (select, title, value) => select.add(new Option(title, value));
   let current = {}, pending, original, busy = false, renderPreview;
@@ -49,22 +54,78 @@ export function mountLayouts(root, adapter) {
   try { lastLink = localStorage.getItem('todoocard-layout-link'); } catch {}
   link.value = lastLink || presetURL + 'daily-brief.json';
   for (const [title, file] of presets) addOption($('preset'), title, file);
+  let catalogState = {categories: []};
+  function fillCatalog() {
+    const category=$('category'), branch=$('branch'), version=$('version');
+    category.replaceChildren(new Option('选择卡片类型', ''));
+    for (const item of catalogState.categories || []) addOption(category, item.title, item.id);
+    branch.replaceChildren(new Option('先选择卡片类型', ''));
+    version.replaceChildren(new Option('先选择样式分支', ''));
+    branch.disabled=true;
+    version.disabled=true;
+  }
+  function fillBranches() {
+    const category=catalogState.categories?.find(item=>item.id===$('category').value);
+    const branch=$('branch');
+    const version=$('version');
+    branch.replaceChildren(new Option(category ? '选择样式分支' : '先选择卡片类型', ''));
+    for(const item of category?.branches || []) addOption(branch,item.title,item.id);
+    version.replaceChildren(new Option('先选择样式分支',''));
+    version.disabled=true;
+    branch.disabled=!category;
+  }
+  function fillVersions() {
+    const category=catalogState.categories?.find(item=>item.id===$('category').value);
+    const branch=category?.branches.find(item=>item.id===$('branch').value);
+    const version=$('version');
+    version.replaceChildren(new Option(branch ? '选择版本' : '先选择样式分支',''));
+    for(const item of branch?.versions || []) addOption(version,item.name,item.url);
+    version.disabled=!branch;
+  }
   async function refreshCatalog(force = false) {
-    const select = $('catalog'); select.disabled = true;
+    $('category').disabled = true;
     try {
       const state = await adapter.catalog(force);
-      select.replaceChildren(new Option('选择一个云端看板获取并预览', ''));
-      for (const item of state.items) addOption(select, item.name, item.url);
-      $('catalog-status').textContent = state.notice || `已读取 ${state.items.length} 个官方看板；获取并确认后才会应用。`;
+      catalogState = state;
+      if (!catalogState.categories && state.items) {
+        const categories=new Map();
+        for(const item of state.items) {
+          const categoryId=item.category||item.group||'official';
+          let category=categories.get(categoryId);
+          if(!category)categories.set(categoryId,category={id:categoryId,title:item.categoryTitle||item.group||'官方看板',branches:[]});
+          const branchId=item.branch||item.url;
+          let branch=category.branches.find(value=>value.id===branchId);
+          if(!branch)category.branches.push(branch={id:branchId,title:item.branchTitle||item.name,kind:item.kind,description:item.description,versions:[]});
+          branch.versions.push({id:item.version||'current',name:item.versionName||'当前版本',url:item.url});
+        }
+        catalogState={categories:[...categories.values()]};
+      }
+      fillCatalog();
+      for (const category of catalogState.categories) {
+        const branch = category.branches.find(item => item.versions.some(v => v.url === link.value));
+        if (!branch) continue;
+        $('category').value = category.id;
+        fillBranches();
+        $('branch').value = branch.id;
+        fillVersions();
+        $('version').value = link.value;
+        break;
+      }
+      const count=catalogState.categories.reduce((n,c)=>n+c.branches.length,0);
+      $('catalog-status').textContent = state.notice || `已读取 ${count} 个样式分支，可固定版本后预览。`;
     } catch (error) {$('catalog-status').textContent = error.message;}
-    finally {select.disabled = busy;}
+    finally {$('category').disabled = busy;}
   }
   $('catalog-refresh').onclick = () => refreshCatalog(true);
-  $('catalog').onchange = () => {if ($('catalog').value) {link.value = $('catalog').value;fetchLink();}};
+  $('category').onchange = () => fillBranches();
+  $('branch').onchange = () => fillVersions();
+  $('version').onchange = () => {if ($('version').value) {link.value = $('version').value;fetchLink();}};
   refreshCatalog();
 
   function buttons() {
     for (const element of root.querySelectorAll('button,input,select')) element.disabled = busy;
+    $('branch').disabled = busy || !$('category').value;
+    $('version').disabled = busy || !$('branch').value;
     $('undo').disabled = busy || !Object.hasOwn(current, 'previous');
     $('reset').disabled = busy || !current.active;
     $('export').disabled = busy || !current.active;

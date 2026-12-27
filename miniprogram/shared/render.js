@@ -1,3 +1,4 @@
+import {wrap, ellipsize} from './typography.js';
 import { finishGraphics, tuneImage, vivid } from './tone.js';
 import { defaultPhraseLayout, kinds } from './sources.js';
 
@@ -20,12 +21,7 @@ function line(g, value, x, y, width, size, color = BLACK, bold = false, minSize 
     size = Math.max(minSize, size - 1);
     g.font = font + size + 'px ' + family;
   }
-  while (text.length && g.measureText(text).width > width) {
-    const short = text.endsWith('…') ? text.slice(0, -2) : text.slice(0, -1);
-    text = short ? short + '…' : '';
-  }
-  // All callers use a top baseline. WeChat devices may only expose width, and
-  // alphabetic ascent/descent are not a top-aligned line's occupied height.
+  text = ellipsize(g, text, width);
   const height = size * 1.2;
   if (center) y -= height / 2;
   if (outline) {
@@ -39,39 +35,6 @@ function line(g, value, x, y, width, size, color = BLACK, bold = false, minSize 
   return y + height;
 }
 
-function wrap(g, text, width) {
-  const rows = [];
-  for (const paragraph of text.split('\n')) {
-    const tokens = paragraph.match(/[A-Za-z0-9]+(?:['’\-][A-Za-z0-9]+)*|[ \t]+|./g) || [];
-    const units = [];
-    for (const token of tokens) {
-      // Keep English words intact even in bilingual text, and keep closing
-      // punctuation with the preceding word/character instead of on a new line.
-      if (/^[，。！？；：、,.!?;:%…）》】」』〉”’]/.test(token) && units.length)
-        units[units.length - 1] += token;
-      else if (units.length && /^[（《【「『〈“‘]+$/.test(units[units.length - 1]))
-        units[units.length - 1] += token;
-      else units.push(token);
-    }
-    let row = '';
-    for (const unit of units) {
-      if (row && g.measureText(row + unit).width > width) {
-        rows.push(row.trimEnd());
-        row = unit.trimStart();
-      } else row += unit;
-      while (g.measureText(row).width > width && row.length > 1) {
-        let count = 1;
-        while (count < row.length && g.measureText(row.slice(0, count + 1)).width <= width) count++;
-        if (/^[，。！？；：、,.!?;:%…）》】」』〉”’]/.test(row.slice(count)) && count > 1) count--;
-        rows.push(row.slice(0, count));
-        row = row.slice(count).trimStart();
-      }
-    }
-    rows.push(row);
-  }
-  return rows;
-}
-
 function block(g, value, x, y, width, height, size, color = BLACK, bold = false, fit = true, outline,
   centered = false) {
   size = Math.max(18, size);
@@ -79,7 +42,7 @@ function block(g, value, x, y, width, height, size, color = BLACK, bold = false,
   let rows, step;
   for (;;) {
     g.font = style + size + 'px ' + family;
-    rows = wrap(g, String(value || ''), width);
+    rows = wrap(g, String(value || ''), width, Math.ceil(height / size) + 1);
     step = Math.round(size * 1.38);
     if (!fit || ((rows.length - 1) * step + size * 1.2 <= height &&
         rows.every(row => g.measureText(row).width <= width)) || size <= 18) break;
@@ -89,7 +52,7 @@ function block(g, value, x, y, width, height, size, color = BLACK, bold = false,
   if (centered) y += Math.max(0, (height - (Math.min(rows.length, cap) - 1) * step - size * 1.2) / 2);
   let bottom = y;
   for (let i = 0; i < Math.min(rows.length, cap); i++) {
-    const row = i === cap - 1 && rows.length > cap ? rows[i] + '…' : rows[i];
+    const row = i === cap - 1 && rows.length > cap ? ellipsize(g, rows[i], width, true) : rows[i];
     bottom = line(g, row, x, y + i * step, width, size, color, bold, size, outline);
   }
   return { fits: rows.length <= cap, bottom };
@@ -178,17 +141,18 @@ function phraseCard(g, item, layout = defaultPhraseLayout) {
   })).filter(section => section.value);
   const weights = sections.map(({value}) => {
     g.font = '400 25px ' + family;
-    return Math.max(1, wrap(g, value, textWidth).length);
+    return Math.max(1, wrap(g, value, textWidth, 12).length);
   });
-  const remaining = 542 - 65 * sections.length;
-  const sum = weights.reduce((total, weight) => total + weight, 0);
-  let y = 184;
+  const areaTop = 184, areaBottom=720, gaps=12*Math.max(0,sections.length-1);
+  const remaining = Math.max(0,areaBottom-areaTop-gaps-58*sections.length);
+  const sum = weights.reduce((total, weight) => total + weight, 0)||1;
+  let y = areaTop;
   sections.forEach(({ value, label }, i) => {
-    const height = 65 + Math.floor(remaining * weights[i] / sum);
+    const height = Math.max(58,58+Math.floor(remaining*weights[i]/sum));
     line(g, label, textX, y, textWidth, headingSize, BLACK, true);
     rect(g, x, Math.round(y + (headingSize * 1.2 - markerHeight) / 2), markerWidth, markerHeight, i % 2 ? RED : BLUE);
-    block(g, value, textX, y + bodyOffset, textWidth, height - bodyOffset - 7, label === '中文释义' ? 30 : 25);
-    y += height;
+    block(g,value,textX,y+bodyOffset,textWidth,Math.max(28,height-bodyOffset-8),label==='中文释义'?30:25);
+    y+=height+12;
   });
   rect(g, 0, 741, W, 51, BLACK);
   line(g, item.source, x, 756, width, 20, WHITE);

@@ -143,7 +143,8 @@ internal object CloudBoards {
         }
     }
 
-    fun add(current: List<Board>, pack: LayoutPack.Pack, origin: String): Pair<List<Board>, String> {
+    fun add(current: List<Board>, pack: LayoutPack.Pack, origin: String,
+            versionOrigins: Set<String> = setOf(origin)): Pair<List<Board>, String> {
         val boards = current.toMutableList()
         val added = pack.templates.map { (kind, template) ->
             val name = if (pack.templates.size == 1) pack.name else template.name
@@ -151,7 +152,7 @@ internal object CloudBoards {
                 .put("templates", JSONObject().put(kind, JSONObject(template.json))).toString())
             val existing = boards.indexOfFirst {
                 it.kind == kind && if (origin.isNotBlank()) {
-                    it.origin == origin
+                    it.origin in versionOrigins
                 } else {
                     it.origin.isBlank() && it.title == name && it.template == template
                 }

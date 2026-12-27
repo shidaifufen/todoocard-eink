@@ -18,6 +18,10 @@ for path in args.files:
     try:
         raw = path.read_bytes()
         data = json.loads(raw.decode("utf-8-sig"))
+        if path.resolve() == Path("layouts/catalog.json").resolve():
+            subprocess.run(["node", "tools/build-layout-catalog.mjs", "--check"], check=True)
+            print(f"OK {path}")
+            continue
         if data.get("boardVersion") == 1 or any("history" in t.get("sources", []) for t in data.get("templates", {}).values()):
             result = subprocess.run(["node", "tools/validate-board.mjs", str(path)], capture_output=True, text=True, encoding="utf-8", check=True)
             pack = json.loads(result.stdout)

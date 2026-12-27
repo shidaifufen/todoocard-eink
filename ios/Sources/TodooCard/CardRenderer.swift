@@ -99,7 +99,7 @@ enum CardRenderer {
             }
         case .music, .movie, .series, .manga, .photo: break
         }
-        c.setFillColor(accent.cgColor); c.fill(CGRect(x: 30, y: 766, width: 468, height: 3))
+        c.setFillColor(accent.cgColor); c.fill(CGRect(x: 30, y: 766, width: 468, height: 2))
     }
 
     private static func drawCustomLayout(_ card: CardRecord, context c: CGContext) {
@@ -112,7 +112,7 @@ enum CardRenderer {
                 if node.type == "roundRect" { c.addPath(UIBezierPath(roundedRect: rect, cornerRadius: 12).cgPath); c.fillPath() }
                 else { c.fill(rect) }
             case "line":
-                c.setStrokeColor(paletteColor(node.color).cgColor); c.setLineWidth(max(1, CGFloat(node.textSize / 8)))
+                c.setStrokeColor(paletteColor(node.color).cgColor); c.setLineWidth(2)
                 c.move(to: CGPoint(x: rect.minX, y: rect.minY)); c.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY)); c.strokePath()
             case "text":
                 var value = node.text

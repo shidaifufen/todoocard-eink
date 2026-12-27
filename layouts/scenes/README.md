@@ -8,6 +8,12 @@
 
 待办、倒计时、天气、诗词和每日一句继续读取应用里已有的内容。英语短语、成语、开发者笔记、问题卡和名片自带可替换的示例文字。历史一页使用联网版本。要更换这些正文，修改 JSON 中对应的 `text` 再导入。
 
+## 版式版本
+
+同一款看板的不同版本共用一个样式入口。旧链接仍对应经典版，下载新版后可以先预览，再决定是否应用。各客户端使用[版本目录](../catalog.json)。
+
+[今日待办 · v2](android-original-todo-v2.json) · [色块天气 · v2](android-original-weather2-v2.json) · [纪念日清单 · v2](anniversary-list-v2.json) · [桌面月历 · v2](monthly-desk-calendar-v2.json) · [晨间简报 · v2](online-daily-brief-v2.json) · [极简引文 · v2](online-minimal-quote-v2.json) · [诗词日签 · v2](online-verse-almanac-v2.json) · [桌面名片 · v2](profile-card-v2.json) · [清晰天气 · v2](weather-dashboard-v2.json) · [年度点阵 · v2](year-dot-grid-v2.json)
+
 ## 联网看板
 
 添加后可从卡片侧栏打开。Android 1.8.13 起，汇率速览、假日倒数、一周地震和剧集档案会在打开、手动刷新和计划推送时拉取 GitHub 最新版。历史一页需要 Android 1.8.11 或更新版本。

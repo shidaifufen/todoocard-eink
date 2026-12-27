@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 from datetime import date
 from io import BytesIO
+from pathlib import Path
 
 from PIL import Image, ImageDraw
 
@@ -164,7 +165,15 @@ def download(link):
         if ref == "refs" and len(path) >= 3 and path[0] in ("heads", "tags"):
             ref, path = path[1], path[2:]
         api = f"https://api.github.com/repos/{owner}/{repo}/contents/" + "/".join(path)
-        raw = read(api + "?ref=" + urllib.parse.quote(urllib.parse.unquote(ref), safe=""), "application/vnd.github.raw+json")
+        try:
+            raw = read(api + "?ref=" + urllib.parse.quote(urllib.parse.unquote(ref), safe=""), "application/vnd.github.raw+json")
+        except OSError:
+            snapshots_path = Path(__file__).parent / "web/online/layout-snapshots.json"
+            if snapshots_path.exists():
+                snapshot = json.loads(snapshots_path.read_text("utf-8")).get(url)
+                if snapshot is not None:
+                    return parse(json.dumps(snapshot, ensure_ascii=False).encode("utf-8"))
+            raise
     return parse(raw)
 
 

@@ -45,6 +45,7 @@ struct CardRecord: Identifiable, Codable, Equatable {
     var layoutNodes: [BoardTemplateElement] = []
     var updatedAt: Date = .now
     var isCloud: Bool = false
+    var layoutOrigin: String?
 
     static func starter(_ kind: CardKind) -> CardRecord {
         switch kind {
@@ -69,6 +70,31 @@ struct BoardFeed: Codable, Equatable {
     var url: String
     var bindings: [String: String]
     var ttlMinutes: Int = 5
+}
+
+struct LayoutCatalogVersion: Identifiable, Decodable, Equatable {
+    var id: String
+    var name: String
+    var url: String
+}
+
+struct LayoutCatalogBranch: Identifiable, Decodable, Equatable {
+    var id: String
+    var title: String
+    var kind: String
+    var description: String
+    var versions: [LayoutCatalogVersion]
+}
+
+struct LayoutCatalogCategory: Identifiable, Decodable, Equatable {
+    var id: String
+    var title: String
+    var branches: [LayoutCatalogBranch]
+}
+
+private struct LayoutCatalog: Decodable {
+    var catalogVersion: Int
+    var categories: [LayoutCatalogCategory]
 }
 
 struct BoardTemplateElement: Codable, Equatable, Identifiable {
@@ -129,6 +155,12 @@ final class AppModel: ObservableObject {
     @Published var loading = false
     @Published var message = "就绪"
     @Published var searchQuery = ""
+    @Published var layoutCategories: [LayoutCatalogCategory] = []
+    @Published var layoutCategoryID = "" { didSet { persist() } }
+    @Published var layoutBranchID = "" { didSet { persist() } }
+    @Published var layoutVersionID = "" { didSet { persist() } }
+    @Published var layoutCatalogMessage = ""
+    @Published var layoutPreview: CardRecord?
     @Published var brightness = 0.0
     @Published var contrast = 1.0
     @Published var saturation = 1.0
@@ -156,6 +188,9 @@ final class AppModel: ObservableObject {
             preferredProviders = saved.providers
             widgetKinds = saved.widgetKinds
             defaultKind = saved.defaultKind
+            layoutCategoryID = saved.layoutCategoryID
+            layoutBranchID = saved.layoutBranchID
+            layoutVersionID = saved.layoutVersionID
             brightness = saved.brightness; contrast = saved.contrast; saturation = saved.saturation; speckleSnap = saved.speckleSnap
             photoZoom = saved.photoZoom; photoPanX = saved.photoPanX; photoPanY = saved.photoPanY
         }
@@ -221,6 +256,77 @@ final class AppModel: ObservableObject {
         }
         cards.append(card); selectedID = card.id; message = "已添加\(card.kind.rawValue)"
     }
+    var selectedLayoutCategory: LayoutCatalogCategory? {
+        layoutCategories.first { $0.id == layoutCategoryID }
+    }
+    var layoutBranches: [LayoutCatalogBranch] { selectedLayoutCategory?.branches ?? [] }
+    var selectedLayoutBranch: LayoutCatalogBranch? { layoutBranches.first { $0.id == layoutBranchID } }
+    var layoutVersions: [LayoutCatalogVersion] { selectedLayoutBranch?.versions ?? [] }
+    var selectedLayoutVersion: LayoutCatalogVersion? { layoutVersions.first { $0.id == layoutVersionID } }
+
+    func chooseLayoutCategory(_ id: String) {
+        layoutCategoryID = id
+        let branch = selectedLayoutCategory?.branches.first
+        layoutBranchID = branch?.id ?? ""
+        layoutVersionID = branch?.versions.first?.id ?? ""
+    }
+
+    func chooseLayoutBranch(_ id: String) {
+        layoutBranchID = id
+        layoutVersionID = selectedLayoutBranch?.versions.first?.id ?? ""
+    }
+
+    func chooseLayoutVersion(_ id: String) { layoutVersionID = id }
+
+    func loadLayoutCatalog(force: Bool = false) async {
+        guard force || layoutCategories.isEmpty else { return }
+        loading = true
+        defer { loading = false }
+        do {
+            let remote = URL(string: "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/catalog.json")!
+            let data: Data
+            do {
+                var request = URLRequest(url: remote); request.timeoutInterval = 12
+                let (bytes, response) = try await URLSession.shared.data(for: request)
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw TransferError.invalidPayload }
+                data = bytes
+            } catch {
+                guard let local = Bundle.main.url(forResource: "catalog", withExtension: "json") else { throw error }
+                data = try Data(contentsOf: local)
+            }
+            let catalog = try JSONDecoder().decode(LayoutCatalog.self, from: data)
+            guard catalog.catalogVersion == 1 else { throw TransferError.invalidPayload }
+            layoutCategories = catalog.categories.map { category in
+                var filtered = category
+                filtered.branches = category.branches.map { branch in
+                    var trusted = branch
+                    trusted.versions = branch.versions.filter { version in
+                        guard let parts = URLComponents(string: version.url) else { return false }
+                        return parts.scheme == "https" && parts.host == "raw.githubusercontent.com" &&
+                            parts.user == nil && parts.password == nil && parts.port == nil &&
+                            parts.path.hasPrefix("/shidaifufen/todoocard-eink/") && parts.path.contains("/layouts/")
+                    }
+                    return trusted
+                }.filter { !$0.versions.isEmpty }
+                return filtered
+            }.filter { !$0.branches.isEmpty }
+            if !layoutCategories.contains(where: { $0.id == layoutCategoryID }) {
+                chooseLayoutCategory(layoutCategories.first?.id ?? "")
+            } else if selectedLayoutBranch == nil {
+                chooseLayoutCategory(layoutCategoryID)
+            } else if selectedLayoutVersion == nil {
+                layoutVersionID = layoutVersions.first?.id ?? ""
+            }
+            layoutCatalogMessage = ""
+        } catch {
+            layoutCatalogMessage = "目录读取失败：\(error.localizedDescription)"
+        }
+    }
+
+    func importSelectedLayoutVersion() async {
+        guard let version = selectedLayoutVersion else { return }
+        await importCloudCard(from: version.url, previewOnly: true)
+    }
     func savePush(_ entry: PushEntry) { history.append(entry); history = Array(history.suffix(300)) }
     func refreshSelected() async {
         guard let card = selected else { return }
@@ -238,12 +344,40 @@ final class AppModel: ObservableObject {
     func providerKey(_ kind: CardKind) -> String {
         switch kind { case .quote: "quote"; case .poem: "poem"; case .weather: "weather"; case .history: "history"; case .music: "music"; case .movie: "movie"; case .series: "series"; case .manga: "manga"; case .english: "english"; case .holiday: "holiday"; default: kind.rawValue }
     }
-    func importCloudCard(from input: String) async {
+    func applyLayoutPreview(_ preview: CardRecord) {
+        let origins = Set(layoutVersions.map(\.url))
+        if let index = cards.firstIndex(where: { origins.contains($0.layoutOrigin ?? "") }) {
+            var replacement = preview
+            replacement.id = cards[index].id
+            replacement.fieldValues.merge(cards[index].fieldValues) { _, existing in existing }
+            cards[index] = replacement
+            selectedID = replacement.id
+            message = "已切换看板版本"
+        } else {
+            cards.append(preview)
+            selectedID = preview.id
+            message = "已添加看板"
+        }
+        layoutPreview = nil
+    }
+
+    func importCloudCard(from input: String, previewOnly: Bool = false) async {
         loading = true; defer { loading = false }
         do {
             let url = try CloudBoardURL.resolve(input)
             var request = URLRequest(url: url); request.timeoutInterval = 15
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let data: Data
+            do {
+                let (bytes, response) = try await URLSession.shared.data(for: request)
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw TransferError.invalidPayload }
+                data = bytes
+            }
+            catch {
+                guard let snapshotURL=Bundle.main.url(forResource:"layout-snapshots",withExtension:"json"),
+                      let snapshots=try? JSONSerialization.jsonObject(with:Data(contentsOf:snapshotURL)) as? [String:Any],
+                      let snapshot=snapshots[url.absoluteString],JSONSerialization.isValidJSONObject(snapshot) else { throw error }
+                data=try JSONSerialization.data(withJSONObject:snapshot)
+            }
             guard data.count <= 512 * 1024 else { throw TransferError.invalidPayload }
             let imported: [CardRecord]
             if let decoded = try? JSONDecoder().decode(CardRecord.self, from: data) { imported = [decoded] }
@@ -252,6 +386,15 @@ final class AppModel: ObservableObject {
                 imported = Self.decodeBoardConfig(object)
             }
             guard !imported.isEmpty else { throw TransferError.invalidPayload }
+            if previewOnly {
+                guard selectedLayoutVersion?.url == input else { return }
+                var preview = imported[0]
+                preview.id = UUID()
+                preview.isCloud = true
+                preview.layoutOrigin = input
+                layoutPreview = preview
+                return
+            }
             var firstID: UUID?
             for source in imported {
                 var card = source; card.id = UUID(); card.isCloud = true
@@ -430,7 +573,11 @@ final class AppModel: ObservableObject {
     }
     weak var bluetoothReference: CardBluetooth?
     private func persist() {
-        let value = Persisted(cards: cards, history: history, plans: plans, providers: preferredProviders, widgetKinds: widgetKinds, defaultKind: defaultKind, brightness: brightness, contrast: contrast, saturation: saturation, speckleSnap: speckleSnap, photoZoom: photoZoom, photoPanX: photoPanX, photoPanY: photoPanY)
+        let value = Persisted(cards: cards, history: history, plans: plans, providers: preferredProviders,
+            widgetKinds: widgetKinds, defaultKind: defaultKind, brightness: brightness, contrast: contrast,
+            saturation: saturation, speckleSnap: speckleSnap, photoZoom: photoZoom, photoPanX: photoPanX,
+            photoPanY: photoPanY, layoutCategoryID: layoutCategoryID, layoutBranchID: layoutBranchID,
+            layoutVersionID: layoutVersionID)
         if let data = try? JSONEncoder().encode(value) { try? data.write(to: fileURL, options: .atomic) }
     }
 }
@@ -439,10 +586,11 @@ private struct Persisted: Codable {
     var cards: [CardRecord]; var history: [PushEntry]; var plans: [PushPlan]; var providers: [String: String]; var widgetKinds: Set<CardKind>
     var defaultKind: CardKind; var brightness: Double; var contrast: Double; var saturation: Double; var speckleSnap: Double
     var photoZoom: Double = 1; var photoPanX: Double = 0; var photoPanY: Double = 0
+    var layoutCategoryID: String = ""; var layoutBranchID: String = ""; var layoutVersionID: String = ""
 }
 
 private extension Persisted {
-    enum CodingKeys: String, CodingKey { case cards, history, plans, providers, widgetKinds, defaultKind, brightness, contrast, saturation, speckleSnap, photoZoom, photoPanX, photoPanY }
+    enum CodingKeys: String, CodingKey { case cards, history, plans, providers, widgetKinds, defaultKind, brightness, contrast, saturation, speckleSnap, photoZoom, photoPanX, photoPanY, layoutCategoryID, layoutBranchID, layoutVersionID }
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         cards = try box.decodeIfPresent([CardRecord].self, forKey: .cards) ?? []
@@ -458,11 +606,14 @@ private extension Persisted {
         photoZoom = try box.decodeIfPresent(Double.self, forKey: .photoZoom) ?? 1
         photoPanX = try box.decodeIfPresent(Double.self, forKey: .photoPanX) ?? 0
         photoPanY = try box.decodeIfPresent(Double.self, forKey: .photoPanY) ?? 0
+        layoutCategoryID = try box.decodeIfPresent(String.self, forKey: .layoutCategoryID) ?? ""
+        layoutBranchID = try box.decodeIfPresent(String.self, forKey: .layoutBranchID) ?? ""
+        layoutVersionID = try box.decodeIfPresent(String.self, forKey: .layoutVersionID) ?? ""
     }
 }
 
 extension CardRecord {
-    private enum CodingKeys: String, CodingKey { case id, kind, title, subtitle, body, attribution, imagePath, providerID, fieldValues, fieldLabels, feeds, layoutNodes, updatedAt, isCloud }
+    private enum CodingKeys: String, CodingKey { case id, kind, title, subtitle, body, attribution, imagePath, providerID, fieldValues, fieldLabels, feeds, layoutNodes, updatedAt, isCloud, layoutOrigin }
     init(from decoder: Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         id = try box.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
@@ -479,6 +630,7 @@ extension CardRecord {
         layoutNodes = try box.decodeIfPresent([BoardTemplateElement].self, forKey: .layoutNodes) ?? []
         updatedAt = try box.decodeIfPresent(Date.self, forKey: .updatedAt) ?? .now
         isCloud = try box.decodeIfPresent(Bool.self, forKey: .isCloud) ?? false
+        layoutOrigin = try box.decodeIfPresent(String.self, forKey: .layoutOrigin)
     }
     func encode(to encoder: Encoder) throws {
         var box = encoder.container(keyedBy: CodingKeys.self)
@@ -487,6 +639,7 @@ extension CardRecord {
         try box.encodeIfPresent(imagePath, forKey: .imagePath); try box.encodeIfPresent(providerID, forKey: .providerID)
         try box.encode(fieldValues, forKey: .fieldValues); try box.encode(fieldLabels, forKey: .fieldLabels)
         try box.encode(feeds, forKey: .feeds); try box.encode(layoutNodes, forKey: .layoutNodes)
+        try box.encodeIfPresent(layoutOrigin, forKey: .layoutOrigin)
         try box.encode(updatedAt, forKey: .updatedAt); try box.encode(isCloud, forKey: .isCloud)
     }
 }

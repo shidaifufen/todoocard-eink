@@ -118,7 +118,9 @@ internal object LayoutRender {
                     color(n.optString("color", "blue"), card), lines, card.fontScale, 0f, w)
             }
             "forecastBars" -> {
-                val desired = n.optDouble("rowGap", (27f * lines * gap).coerceAtLeast(22f).toDouble()).toFloat()
+                val adjusted = n.optJSONObject("adjustments")?.has("rowGap") == true
+                val baseGap = n.optDouble("rowGap", 27.0).toFloat()
+                val desired = if (adjusted) baseGap else (baseGap * lines * gap).coerceAtLeast(22f)
                 val first = n.optDouble("firstBaseline", (20f * card.fontScale).coerceAtLeast(18f).toDouble()).toFloat()
                 WeatherVisuals.forecastBars(c, card.weatherForecast, firstBaseline = first,
                     rowGap = minOf(desired, (h - first - 5f) / 2).coerceAtLeast(1f), leftInset = 0f,

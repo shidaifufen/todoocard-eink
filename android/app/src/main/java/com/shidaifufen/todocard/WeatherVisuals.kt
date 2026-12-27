@@ -96,6 +96,8 @@ internal object WeatherVisuals {
               left: Float = 32f, width: Float = 464f) {
         val p = chartText(20f, fontScale)
         val title = chartText(23f, fontScale)
+        title.textSize = minOf(title.textSize, maxOf(18f, height * .19f))
+        p.textSize = minOf(p.textSize, maxOf(18f, height * .17f))
         val titleBaseline = top - title.ascent()
         c.drawText("未来时段 · 温度趋势", left, titleBaseline, title)
         val h = hours.filter { it.temperature.isFinite() }.take(6)
@@ -106,10 +108,11 @@ internal object WeatherVisuals {
         val min = h.minOf { it.temperature } - 1
         val max = h.maxOf { it.temperature } + 1
         val timeBaseline = top + height - p.descent()
-        val plotTop = titleBaseline + title.descent() - p.ascent() + 9f * spacing
+        val valueBaseline = titleBaseline + title.descent() - p.ascent() + 6f * spacing
+        val plotTop = valueBaseline + p.descent() + 7f
         val plotBottom = timeBaseline + p.ascent() - 9f * spacing
         val side = h.maxOf { maxOf(p.measureText(it.time.take(5)), p.measureText("${it.temperature.roundToInt()}°")) } / 2
-        val line = Paint().apply { color = lineColor; strokeWidth = 3f; style = Paint.Style.STROKE }
+        val line = Paint().apply { color = lineColor; strokeWidth = 2f; style = Paint.Style.STROKE }
         var px = 0f; var py = 0f
         h.forEachIndexed { i, v ->
             val x = left + side + i * (width - 2 * side) / (h.size - 1)
@@ -117,7 +120,7 @@ internal object WeatherVisuals {
             if (i > 0) c.drawLine(px, py, x, y, line)
             c.drawCircle(x, y, 4f, Paint().apply { color = Color.RED })
             val t = "${v.temperature.roundToInt()}°"
-            c.drawText(t, x - p.measureText(t) / 2, y - 7f - p.descent(), p)
+            c.drawText(t, x - p.measureText(t) / 2, valueBaseline, p)
             c.drawText(v.time.take(5), x - p.measureText(v.time.take(5)) / 2, timeBaseline, p)
             px = x; py = y
         }
