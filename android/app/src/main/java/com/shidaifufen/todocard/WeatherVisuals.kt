@@ -96,8 +96,8 @@ internal object WeatherVisuals {
               left: Float = 32f, width: Float = 464f) {
         val p = chartText(20f, fontScale)
         val title = chartText(23f, fontScale)
-        title.textSize = minOf(title.textSize, maxOf(18f, height * .19f))
-        p.textSize = minOf(p.textSize, maxOf(18f, height * .17f))
+        title.textSize = CardTypography.size(minOf(title.textSize, height * .19f))
+        p.textSize = CardTypography.size(minOf(p.textSize, height * .17f))
         val titleBaseline = top - title.ascent()
         c.drawText("未来时段 · 温度趋势", left, titleBaseline, title)
         val h = hours.filter { it.temperature.isFinite() }.take(6)
