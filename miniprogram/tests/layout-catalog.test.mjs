@@ -93,3 +93,22 @@ test('an installed classic board switches version in place and retains plan and 
     assert.equal(ctx.opened,state.cardOrder[0]);
   }
 });
+
+test('official catalog and independent previews work when the gateway cannot reach GitHub Raw',async()=>{
+  const requested=[];
+  const entry=flattenCatalog(catalog).find(row => row.branch==='weather-dashboard' && row.version==='v2');
+  globalThis.wx={request({data,success}) {
+    requested.push(data.url);
+    const value=data.url.includes('catalog.json') ? catalog : snapshots[entry.url];
+    success({statusCode:200,data:{ok:true,data:JSON.stringify(value)}});
+  }};
+  const ctx={data:{catalogQuery:''},state:{},filterCatalog:workshop.filterCatalog,
+    setData(patch){Object.assign(this.data,patch);}};
+  await workshop.refreshCatalog.call(ctx);
+  assert.equal(ctx.data.catalogChoices.categories.length,catalog.categories.length);
+  const result=await fetchBoard(entry.url);
+  assert.equal(result.origin,entry.url);
+  assert.equal(result.pack.name,'清晰天气 · v2');
+  assert.equal(requested.length,2);
+  assert.ok(requested.every(url=>url.startsWith('https://api.github.com/repos/shidaifufen/todoocard-eink/contents/')));
+});

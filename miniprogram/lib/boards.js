@@ -1,5 +1,5 @@
-import {publicRequest,cloudContent} from '../shared/miniplatform.js';
-import {fetchPack,parsePack,githubFile,needsWeather} from '../shared/layout-pack.js';
+import {cloudContent} from '../shared/miniplatform.js';
+import {fetchPack,parsePack,githubFile,githubText,needsWeather} from '../shared/layout-pack.js';
 import {snapshots} from './bundled-layouts.js';
 export const isLive = url => /^https:\/\/raw\.githubusercontent\.com\/shidaifufen\/todoocard-eink\/main\/layouts\/scenes\/live-[a-z0-9-]+\.json$/.test(url||'');
 export async function fetchBoard(url, values = {}, {allowBundled = true} = {}) {
@@ -8,8 +8,8 @@ export async function fetchBoard(url, values = {}, {allowBundled = true} = {}) {
 
   let raw;
   try {
-    raw = await publicRequest(file.raw,{dataType:'text'})
-      .catch(() => publicRequest(file.api,{dataType:'text'}));
+    const request = githubText(file);
+    raw = allowBundled && snapshots[file.raw] ? await withDeadline(request,9000) : await request;
   } catch (error) {
     const snapshot = snapshots[file.raw];
     if (!allowBundled || !snapshot) throw error;

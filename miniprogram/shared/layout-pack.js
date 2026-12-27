@@ -128,10 +128,22 @@ export async function fetchPack(link) {
     requireValue(asset, '该 Release 中没有这个附件');
     return parsePack(await publicRequest(asset.browser_download_url, {dataType: 'text'}));
   }
-  const raw = await publicRequest(file.raw, {dataType: 'text'}).catch(() => publicRequest(file.api, {
-    dataType: 'text',
-  }));
-  return parsePack(raw);
+  return parsePack(await githubText(file));
+}
+
+export async function githubText(file) {
+  // Some gateways can reach GitHub Contents even when the raw CDN times out.
+  let timer;
+  try {
+    return await Promise.race([
+      publicRequest(file.api, {dataType:'text'}),
+      new Promise((_,reject) => { timer = setTimeout(() => reject(Error('目录请求超时')), 6500); }),
+    ]);
+  } catch {
+    return publicRequest(file.raw, {dataType:'text'});
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function needsWeather(template) {

@@ -9,7 +9,7 @@ import {fetchBoard,isLive,boardSources,selectedPack,sidebar,moveCard,withDeadlin
 import {cloudContent} from '../../shared/miniplatform.js';
 import * as templates from '../../shared/templates.js';
 import {buildPayloads,W,H} from '../../shared/payload.js';
-import {fetchPack,parsePack,renderPack,needsWeather} from '../../shared/layout-pack.js';
+import {fetchPack,parsePack,renderPack,needsWeather,githubFile,githubText} from '../../shared/layout-pack.js';
 import {findItems,randomItems,songLyrics,kinds} from '../../shared/sources.js';
 import {paint} from '../../shared/render.js';
 import {builtinWeather} from '../../shared/builtin-layout.js';
@@ -349,7 +349,12 @@ Page({
     if (this.data.catalogLoading) return;
     this.setData({catalogLoading:true});
     try {
-      const rows = await cloudContent('catalog');
+      const file = githubFile('https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/catalog.json');
+      const rows = await withDeadline(githubText(file).then(raw => {
+        const directory = JSON.parse(raw);
+        if (directory.catalogVersion !== 1) throw Error('目录格式无效');
+        return flattenCatalog(directory);
+      }).catch(() => cloudContent('catalog')),12000);
       // Older gateways still return flat README rows without version metadata.
       if (!Array.isArray(rows) || !rows.length || !rows.every(row =>
         row?.category && row.categoryTitle && row.branch && row.version && row.url)) {
