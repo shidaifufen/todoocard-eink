@@ -10,6 +10,9 @@ on:
       - ".github/workflows/build-android.yml"
       - "tools/android-startup-smoke.sh"
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -75,6 +78,16 @@ jobs:
         with:
           name: todocard-release-apk
           path: android/release-artifacts/*
+      - name: Attach signed APK to Android Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.8.41-android
+          name: Android 1.8.41
+          body: |
+            Android 1.8.41 跨端看板目录与版本选择。固定签名，可覆盖升级。
+            构建已通过 Android 单元测试、签名校验和启动验证。未执行 adb reboot。
+          files: android/release-artifacts/todocard-android-*.apk
+          fail_on_unmatched_files: true
       - name: Remove runner signing material
         if: always()
         run: rm -f -- "$ANDROID_KEYSTORE_PATH"
