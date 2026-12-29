@@ -75,11 +75,20 @@
     <text class="heading">完整词条</text><view wx:for="{{sceneItem.details}}" wx:key="index"><text class="label">{{sceneItem.labels[index] || '释义'}}</text><text class="subtitle phrase-detail">{{item}}</text></view>
   </view>
   <view wx:if="{{nav === 'settings' && previewPack}}" class="surface">
-    <text class="heading">{{previewPack.name}}</text>
-    <scroll-view scroll-x class="chip-scroll"><view class="chips">
-      <button wx:for="{{packKinds}}" wx:key="id" class="chip {{packKind === item.id ? 'active' : ''}}" bindtap="choosePackCard" data-id="{{item.id}}">{{item.name}}</button>
-    </view></scroll-view>
-    <view class="row"><button class="primary small grow" bindtap="applyPack" disabled="{{previewError || previewLoading}}">{{pendingIndependent ? '添加为独立看板' : restoring ? '恢复此版本' : '应用版式'}}</button><button class="quiet small" bindtap="closePreview">关闭预览</button></view>
+    <text class="heading">{{previewCatalogSelection ? previewCatalogSelection.branchTitle : previewPack.name}}</text>
+    <text wx:if="{{previewCatalogSelection}}" class="subtitle catalog-preview-version">候选版本 · {{previewCatalogSelection.versionName}} · 应用后更新本地当前版</text>
+    <view wx:if="{{!previewCatalogSelection && packKinds.length > 1}}" class="preview-pack-grid">
+      <button wx:for="{{packKinds}}" wx:key="id" class="preview-pack-card {{packKind === item.id ? 'selected' : ''}} {{item.current ? 'current' : ''}}" bindtap="choosePackCard" data-id="{{item.id}}">
+        <view class="preview-pack-art">
+          <image wx:if="{{item.previewPath}}" src="{{item.previewPath}}" mode="aspectFit"/>
+          <text wx:elif="{{!item.previewReady}}">正在生成卡面</text>
+          <text wx:else>预览暂不可用</text>
+        </view>
+        <text class="preview-pack-name">{{item.name}}</text>
+        <text class="preview-pack-status">{{item.current ? '本地在用' : packKind === item.id ? '当前预览' : '点击放大预览'}}</text>
+      </button>
+    </view>
+    <view class="row"><button class="primary small grow" bindtap="applyPack" disabled="{{previewError || previewLoading}}">{{previewCatalogSelection ? '应用到本地' : pendingIndependent ? '添加为独立看板' : restoring ? '恢复此版本' : '应用版式'}}</button><button class="quiet small" bindtap="closePreview">返回版本列表</button></view>
   </view>
 
   <view class="stage {{(kind === 'online' || sceneShortcut) && nav === 'cards' ? 'stage-online' : ''}} {{nav === 'cards' || (nav === 'settings' && (previewPack || presetEditor)) ? '' : 'stage-hidden'}}">
@@ -238,13 +247,23 @@
         <picker range="{{catalogChoices.categories}}" range-key="title" value="{{catalogChoices.categoryIndex}}" bindchange="chooseCatalogCategory">
           <view class="catalog-choice"><text>类型</text><text>{{catalogChoices.selected.categoryTitle}}</text><text>›</text></view>
         </picker>
-        <picker range="{{catalogChoices.branches}}" range-key="title" value="{{catalogChoices.branchIndex}}" bindchange="chooseCatalogBranch">
-          <view class="catalog-choice"><text>样式</text><text>{{catalogChoices.selected.branchTitle}}</text><text>›</text></view>
-        </picker>
-        <picker range="{{catalogChoices.versions}}" range-key="versionName" value="{{catalogChoices.versionIndex}}" bindchange="chooseCatalogVersion">
-          <view class="catalog-choice"><text>版本</text><text>{{catalogChoices.selected.versionName}}</text><text>›</text></view>
-        </picker>
-        <text class="subtitle">{{catalogChoices.selected.description}}</text>
+        <text class="label">样式分支</text>
+        <scroll-view scroll-x class="catalog-branch-strip" enhanced>
+          <button wx:for="{{catalogChoices.branches}}" wx:key="id" class="catalog-branch {{item.id === catalogChoices.selected.branch ? 'active' : ''}}" data-id="{{item.id}}" bindtap="chooseCatalogBranchCard">{{item.title}}</button>
+        </scroll-view>
+        <text class="label">此分支的全部版本</text>
+        <view class="catalog-version-grid">
+          <button wx:for="{{catalogChoices.versions}}" wx:key="url" class="catalog-version-card {{item.url === catalogChoices.selected.url ? 'selected' : ''}} {{item.local ? 'local' : ''}}" data-url="{{item.url}}" bindtap="chooseCatalogVersionCard">
+            <view class="catalog-version-art">
+              <image wx:if="{{item.previewPath}}" src="{{item.previewPath}}" mode="aspectFit"/>
+              <text wx:elif="{{!item.previewReady}}">正在生成卡面</text>
+              <text wx:else>预览暂不可用</text>
+            </view>
+            <text class="catalog-version-name">{{item.versionName}}</text>
+            <text class="catalog-version-status">{{item.local ? '本地在用' : '可选版本'}}</text>
+            <text class="catalog-version-description">{{item.description}}</text>
+          </button>
+        </view>
       </view>
       <text wx:else class="subtitle">没有匹配的看板，换个关键词试试</text>
       <text wx:if="{{catalogNotice}}" class="subtitle">{{catalogNotice}}</text>

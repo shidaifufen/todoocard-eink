@@ -38,7 +38,7 @@ test('bundled catalogue expands into the same version rows as online cloud direc
     ]}],
   }]});
   assert.deepEqual(rows,[{
-    title:'大字天气',category:'weather',categoryTitle:'天气',branch:'big',branchTitle:'大字天气',
+    title:'大字天气',kind:'weather',category:'weather',categoryTitle:'天气',branch:'big',branchTitle:'大字天气',
     version:'v2',versionName:'清晰版',url:'https://example.org/v2.json',group:'天气',description:'温度与预报',
   }]);
 });
@@ -59,6 +59,57 @@ test('search finds the selected version and resets the style when switching cate
   assert.equal(catalogChoices(rows,'',v1.selected).versionIndex,1);
   assert.equal(catalogChoices(rows,'',{category:'quote'}).selected.branch,'minimal');
   assert.equal(catalogChoices(rows,'无结果').selected,null);
+});
+
+test('the selected catalogue version opens a single-card preview with its branch and version identity',()=>{
+  const selected={category:'quote',categoryTitle:'每日一句',branch:'minimal',branchTitle:'极简引文',kind:'quote',version:'v2',versionName:'极简引文 · v2',url:'https://example.org/quote-v2.json'};
+  const ctx={data:{catalogChoices:{selected}},importBoardLink(url,options){this.request={url,options};}};
+  workshop.chooseCloud.call(ctx);
+  assert.equal(ctx.request.url,selected.url);
+  assert.equal(ctx.request.options.catalog,selected);
+
+  const previewContext={data:{},setData(patch){Object.assign(this.data,patch);},redraw(){},preparePackPreviews(){}};
+  const beforeWx=globalThis.wx;
+  globalThis.wx={...(beforeWx||{}),pageScrollTo(){}};
+  try {
+    workshop.openPreview.call(previewContext,{name:selected.branchTitle,templates:{quote:{name:selected.branchTitle,nodes:[]}}},false,false,selected);
+    assert.deepEqual(previewContext.data.packKinds,[{id:'quote',name:'每日一句'}]);
+    assert.equal(previewContext.data.previewCatalogSelection.versionName,selected.versionName);
+  } finally {
+    globalThis.wx=beforeWx;
+  }
+});
+
+test('a multi-template preview prepares a card thumbnail for every template',async()=>{
+  const pack={name:'精选',templates:{summary:{name:'每日总结'},weather:{name:'天气看板'},weather2:{name:'色块天气'}}};
+  const ctx={data:{previewPack:pack},state:{layout:null},catalogPreviewCanvas:{},packPreviewPaths:new Map(),
+    previewCanvasQueue:Promise.resolve(),packPreviewGeneration:0,
+    board(){return null;},
+    setData(patch){Object.assign(this.data,patch);},
+    renderPreviewFile(template){return Promise.resolve('/preview/'+template.name+'.png');}};
+  await workshop.preparePackPreviews.call(ctx,pack,Object.keys(pack.templates).map(id=>({id,name:pack.templates[id].name})));
+  assert.equal(ctx.data.packKinds.length,3);
+  assert.deepEqual(ctx.data.packKinds.map(item=>item.previewPath),[
+    '/preview/每日总结.png','/preview/天气看板.png','/preview/色块天气.png',
+  ]);
+});
+
+test('previewing a detected full-pack update preserves every card in the preview',()=>{
+  const pack={name:'精选',templates:{summary:{},weather:{},weather2:{}}};
+  const ctx={data:{layoutUpdate:pack,kind:'summary'},board(){return null;},
+    setData(patch){Object.assign(this.data,patch);},openPreview(pack){this.previewed=pack;}};
+  workshop.previewUpdate.call(ctx);
+  assert.equal(ctx.previewed,pack);
+  assert.deepEqual(Object.keys(ctx.previewed.templates),['summary','weather','weather2']);
+  const previewContext={data:{},setData(patch){Object.assign(this.data,patch);},redraw(){},
+    preparePackPreviews(previewPack,kinds){this.previewed=previewPack;this.previewKinds=kinds;}};
+  const beforeWx=globalThis.wx;
+  globalThis.wx={...(beforeWx||{}),pageScrollTo(){}};
+  try {
+    workshop.openPreview.call(previewContext,pack);
+    assert.equal(previewContext.data.packKinds.length,3);
+    assert.equal(previewContext.previewKinds.length,3);
+  } finally { globalThis.wx=beforeWx; }
 });
 
 test('offline preview uses only official static layouts and explicit refresh requires a network result',async()=>{
@@ -103,6 +154,7 @@ test('official catalog and independent previews work when the gateway cannot rea
     success({statusCode:200,data:{ok:true,data:JSON.stringify(value)}});
   }};
   const ctx={data:{catalogQuery:''},state:{},filterCatalog:workshop.filterCatalog,
+    prepareCatalogPreviews(){},
     setData(patch){Object.assign(this.data,patch);}};
   await workshop.refreshCatalog.call(ctx);
   assert.equal(ctx.data.catalogChoices.categories.length,catalog.categories.length);

@@ -11,7 +11,8 @@ import java.net.URLEncoder
 internal object LayoutDownload {
     private const val LAYOUT_ROOT = "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts"
     data class Scene(val title: String, val group: String, val description: String, val url: String,
-        val branch: String = url, val version: String = "", val versionName: String = "") {
+        val branch: String = url, val version: String = "", val versionName: String = "",
+        val builtin: Boolean = url.startsWith("builtin://")) {
         val searchText: String
             get() {
                 val aliases = when (url.substringAfterLast('/')) {
@@ -114,10 +115,11 @@ internal object LayoutDownload {
                     for(versionIndex in 0 until versions.length()) {
                         val version=versions.optJSONObject(versionIndex) ?: continue
                         val url=version.optString("url")
-                        if(!url.startsWith("https://raw.githubusercontent.com/shidaifufen/todoocard-eink/") ||
-                            "/layouts/" !in url || url.contains("@") || url.contains("#")) continue
+                        val builtin = url.startsWith("builtin://")
+                        if(!builtin && (!url.startsWith("https://raw.githubusercontent.com/shidaifufen/todoocard-eink/") ||
+                            "/layouts/" !in url || url.contains("@") || url.contains("#"))) continue
                         add(Scene(title=name,group=title,description=branch.optString("description"),url=url,branch=branchId,
-                            version=version.optString("id"),versionName=version.optString("name")))
+                            version=version.optString("id"),versionName=version.optString("name"),builtin=builtin))
                     }
                 }
             }

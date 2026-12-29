@@ -27,6 +27,8 @@ def parse_catalog(text):
                 for version in branch.get('versions', []):
                     if not isinstance(version, dict):
                         continue
+                    if str(version.get('url', '')).startswith('builtin://'):
+                        continue
                     url = LP.github_url(version.get('url', ''))
                     if not url.startswith('https://raw.githubusercontent.com/shidaifufen/todoocard-eink/') or '/layouts/' not in url or url in seen:
                         continue

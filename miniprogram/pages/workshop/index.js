@@ -4,7 +4,7 @@ import {materialInbox} from '../../lib/materials.js';
 import {importPhotoFiles} from '../../lib/photo-import.js';
 import {adaptive} from '../../shared/adaptive-tone.js';
 import {catalog as bundledCatalog} from '../../lib/bundled-layouts.js';
-import {catalogChoices,flattenCatalog} from '../../lib/layout-catalog.js';
+import {catalogChoices,flattenCatalog,mergeFlatCatalog} from '../../lib/layout-catalog.js';
 import {fetchBoard,isLive,boardSources,selectedPack,sidebar,moveCard,withDeadline} from '../../lib/boards.js';
 import {cloudContent} from '../../shared/miniplatform.js';
 import * as templates from '../../shared/templates.js';
@@ -23,7 +23,15 @@ import {refreshContent,fetchArtwork} from '../../lib/content.js';
 import {image,previewFile,loadArtwork,drawPhoto,panel,resolveCity,rememberFile} from '../../lib/images.js';
 import {cards,cardName,presets,presetTone,imageTone,adjustmentFields,feedKinds,load,save,newCrop,stamp,clock,minimumCardScale} from '../../lib/store.js';
 
-const bundledRows = flattenCatalog(bundledCatalog);
+const bundledRows = [
+  ...flattenCatalog(bundledCatalog),
+  ...bundledCatalog.categories.flatMap(category => category.branches.flatMap(branch =>
+    branch.versions.filter(version => String(version.url || '').startsWith('builtin://')).map(version => ({
+      title:branch.title,category:category.id,categoryTitle:category.title,
+      kind:branch.kind,branch:branch.id,branchTitle:branch.title,version:version.id,versionName:version.name,
+      url:version.url,group:category.title,description:branch.description || category.title + ' · ' + branch.title,
+    })))),
+];
 const painters = {
   summary: templates.drawSummary, quote: templates.drawQuote, todo: templates.drawTodo,
   progress: templates.drawProgress, calendar: templates.drawCalendar, countdown: templates.drawCountdown,
@@ -77,7 +85,7 @@ Page({
     scene:'music', sceneTitle:'音乐封面', sceneResults:[], sceneItem:null, lyrics:[], lyricRows:[], lyricStart:-1, lyricEnd:-1,
     lyricMode:'cover', query:'', devices:[], scanning:false, scanEmpty:false, scanStatus:'', scanPermission:false, crop:newCrop(),
     presetId:'natural', previewTone:{}, sixColors:true, edit:{}, planEditor:false, plan:freshPlan(),
-    previewPack:null, packKinds:[], packKind:'', refreshable:true, previewLoading:true, previewError:'',
+    previewPack:null, packKinds:[], packKind:'', previewCatalogSelection:null, refreshable:true, previewLoading:true, previewError:'',
     captionLabels:[{id:'date',name:'日期'},{id:'time',name:'时间'},{id:'camera',name:'机型'},
       {id:'params',name:'参数'},{id:'location',name:'城市'}],
   },
@@ -85,6 +93,12 @@ Page({
     this.updateSystemTheme();
     this.stopTheme = watchTheme(wx, systemTheme => this.setData({systemTheme}));
     this.state = load();
+    this.catalogPreviewPaths = new Map();
+    this.catalogPreviewGeneration = 0;
+    this.packPreviewPaths = new Map();
+    this.previewCanvasQueue = Promise.resolve();
+    this.catalogPreviewCanvas = null;
+    this.packPreviewCanvas = null;
     this.setupDevice();
     this.renderQueue = Promise.resolve();
     this.seenScene = new Set(this.state.seenScene || []);
@@ -119,6 +133,8 @@ Page({
       this.canvas = results[0]?.node;
       if (!this.canvas) { this.setData({status:'此微信版本暂无法初始化画布'}); return; }
       this.canvas.width=W; this.canvas.height=H;
+      this.catalogPreviewCanvas = wx.createOffscreenCanvas?.({type:'2d',width:W,height:H}) || null;
+      this.packPreviewCanvas = wx.createOffscreenCanvas?.({type:'2d',width:W,height:H}) || null;
       this.redraw();
       this.consumeMaterials().then(consumed => { if (!consumed) this.autoRefresh(); });
     });
@@ -334,12 +350,19 @@ Page({
     this.commit({cardOrder:moved});
   },
   dragCardEnd(){this.sortDrag=null;this.sortRows=null;this.setData({draggingCard:false});},
-  openCloud() {
+  openCloud(preferredKind) {
+    const shouldLoad=!this.catalogLoaded;
+    const board=this.board();
+    const kind=typeof preferredKind === 'string' ? preferredKind : board?.kind || this.data.kind;
+    const rows=this.catalog || bundledRows;
+    const origin=board?.origin || this.state.catalogSelection?.url || (this.state.layout?.templates?.[kind] ? this.state.layoutLink : '');
+    const selected=rows.find(row => row.kind === kind && row.url === origin)
+      || (!this.state.layout?.templates?.[kind] && rows.find(row => row.kind === kind && row.url === 'builtin://'+kind))
+      || rows.find(row => row.kind === kind);
     this.setData({cloudManager:true,drawer:false,boardError:'',boardLink:this.state.layoutLink});
-    if (this.catalog) return;
-    this.catalog = bundledRows;
-    this.filterCatalog();
-    return this.refreshCatalog();
+    this.catalog=rows;
+    this.filterCatalog(selected || {});
+    if (shouldLoad) return this.refreshCatalog();
   },
   closeCloud() {
     this.boardRequest = null;
@@ -360,7 +383,8 @@ Page({
         row?.category && row.categoryTitle && row.branch && row.version && row.url)) {
         throw Error('在线目录尚未提供版本信息');
       }
-      this.catalog = rows;
+      const builtins = bundledRows.filter(row => row.url.startsWith('builtin://'));
+      this.catalog = [...mergeFlatCatalog(rows),...builtins];
       this.setData({catalogNotice:''});
     } catch (error) {
       this.catalog = this.catalog || bundledRows;
@@ -368,6 +392,7 @@ Page({
     } finally {
       this.filterCatalog();
       this.setData({catalogLoading:false});
+      this.catalogLoaded=true;
     }
   },
   catalogInput({detail}) {
@@ -377,7 +402,105 @@ Page({
   filterCatalog(selection) {
     const current = selection || this.data.catalogChoices?.selected || this.state.catalogSelection || {};
     const choices = catalogChoices(this.catalog,this.data.catalogQuery,current);
+    const localOrigins = new Set([
+      this.state.layoutLink,
+      ...(this.state.boards || []).map(board => board.origin),
+      this.state.catalogSelection?.url,
+    ].filter(Boolean));
+    const usedBoardKinds = new Map((this.state.boards || []).map(board => [board.kind,board.origin]));
+    choices.versions = choices.versions.map(version => ({
+      ...version,
+      previewPath:this.catalogPreviewPaths?.get(version.url) || '',
+      previewReady:this.catalogPreviewPaths?.has(version.url) || false,
+      local: localOrigins.has(version.url) ||
+        (version.url.startsWith('builtin://') && this.data.kind === version.kind && !this.state.layout?.templates?.[version.kind] && !usedBoardKinds.has(version.kind)) ||
+        (version.kind && usedBoardKinds.get(version.kind) === version.url),
+    }));
+    choices.selected = choices.versions.find(version => version.url === current.url) || choices.selected;
+    choices.versionIndex = Math.max(0, choices.versions.findIndex(version => version.url === choices.selected?.url));
     this.setData({catalogChoices:choices,boardError:''});
+    this.prepareCatalogPreviews(choices.versions);
+  },
+  renderPreviewFile(template) {
+    const canvas=this.packPreviewCanvas || this.catalogPreviewCanvas;
+    if (!canvas) return Promise.reject(Error('当前微信版本暂不支持多卡预览'));
+    const render=async()=>{
+      const ctx=canvas.getContext('2d');
+      ctx.save();
+      ctx.fillStyle='#fff';
+      ctx.fillRect(0,0,W,H);
+      renderPack(ctx,template,{...this.state,now:new Date()},{scale:this.state.scale/100,spacing:this.state.spacing/100});
+      ctx.restore();
+      const result=await call('canvasToTempFilePath',{canvas,width:W,height:H,destWidth:180,destHeight:270});
+      return result.tempFilePath;
+    };
+    const queued=this.previewCanvasQueue.then(render,render);
+    this.previewCanvasQueue=queued.catch(()=>{});
+    return queued;
+  },
+  async preparePackPreviews(pack,kinds) {
+    if (!this.catalogPreviewCanvas || !kinds.length) {
+      this.setData({packKinds:kinds.map(item=>({...item,previewReady:true}))});
+      return;
+    }
+    const generation=(this.packPreviewGeneration||0)+1;
+    this.packPreviewGeneration=generation;
+    const previews=[];
+    for (const item of kinds) {
+      const template=pack.templates[item.id];
+      const key=JSON.stringify(template);
+      let path=this.packPreviewPaths.get(key);
+      if (!path) {
+        try { path=await this.renderPreviewFile(template); this.packPreviewPaths.set(key,path); }
+        catch { this.packPreviewPaths.set(key,''); path=''; }
+      }
+      const board=this.board(this.data.kind);
+      const activeKind=board?.kind || this.data.kind;
+      const currentTemplate=board?.kind===item.id ? board.pack.templates[item.id] : this.state.layout?.templates?.[item.id];
+      previews.push({...item,previewPath:path||'',previewReady:true,
+        current:currentTemplate
+          ? JSON.stringify(currentTemplate)===JSON.stringify(template)
+          : activeKind===item.id && !this.state.layout?.templates?.[item.id]});
+    }
+    if (generation!==this.packPreviewGeneration || this.data.previewPack!==pack) return;
+    this.setData({packKinds:previews});
+  },
+  async prepareCatalogPreviews(versions) {
+    const canvas=this.catalogPreviewCanvas;
+    if (!versions.length) return;
+    const generation=++this.catalogPreviewGeneration;
+    if (!canvas) {
+      const current=this.data.catalogChoices;
+      this.setData({catalogChoices:{...current,versions:current.versions.map(version=>({...version,previewReady:true}))}});
+      return;
+    }
+    const missing=versions.filter(version => !this.catalogPreviewPaths.has(version.url));
+    for (const version of missing) {
+      if (generation !== this.catalogPreviewGeneration) return;
+      try {
+        const kind=version.kind;
+        const board=(this.state.boards||[]).find(item => item.kind===kind && item.origin===version.url);
+        const localTemplate=version.local
+          ? board?.pack?.templates?.[kind] || this.state.layout?.templates?.[kind]
+          : null;
+        let template=localTemplate;
+        if (!template && version.url.startsWith('builtin://')) {
+          template=builtinWeather[kind] || {name:cardName(kind),nodes:[{type:'builtin',kind,x:0,y:0,width:W,height:H}]};
+        } else if (!template) {
+          const result=await withDeadline(fetchBoard(version.url),20000);
+          template=result.pack.templates[kind];
+        }
+        if (!template) throw Error('此版本没有对应卡片内容');
+        this.catalogPreviewPaths.set(version.url,await this.renderPreviewFile(template));
+      } catch (error) {
+        this.catalogPreviewPaths.set(version.url,'');
+      }
+    }
+    if (generation !== this.catalogPreviewGeneration) return;
+    const current=this.data.catalogChoices;
+    this.setData({catalogChoices:{...current,versions:current.versions.map(version=>({
+      ...version,previewPath:this.catalogPreviewPaths.get(version.url)||'',previewReady:this.catalogPreviewPaths.has(version.url),
+    }))}});
   },
   chooseCatalogCategory({detail}) {
     const category = this.data.catalogChoices.categories[Number(detail.value)];
@@ -392,12 +515,24 @@ Page({
     const version = this.data.catalogChoices.versions[Number(detail.value)];
     if (version) this.filterCatalog(version);
   },
+  chooseCatalogBranchCard({currentTarget:{dataset:{id}}}) {
+    const selected = this.data.catalogChoices.selected;
+    if (selected && id) this.filterCatalog({category:selected.category,branch:id});
+  },
+  chooseCatalogVersionCard({currentTarget:{dataset:{url}}}) {
+    const version = this.data.catalogChoices.versions.find(item => item.url === url);
+    if (version) this.filterCatalog(version);
+  },
   chooseCloud() {
     const selected = this.data.catalogChoices.selected;
-    if (selected) return this.importBoardLink(selected.url);
+    if (selected?.url?.startsWith('builtin://')) {
+      wx.showToast({title:'本机内置版已在当前客户端中使用',icon:'none'});
+      return;
+    }
+    if (selected) return this.importBoardLink(selected.url,{catalog: selected});
   },
   boardLinkInput({detail}) { this.setData({boardLink:detail.value,boardError:''}); },
-  async importBoardLink(url) {
+  async importBoardLink(url,{catalog}={}) {
     if (this.data.boardLoading) return;
     const custom = typeof url !== 'string';
     const link = (custom ? this.data.boardLink || '' : url).trim();
@@ -408,12 +543,15 @@ Page({
     try {
       const result = await withDeadline(fetchBoard(link),20000);
       if (this.boardRequest !== request) return;
+      if (catalog?.kind) {
+        result.pack = selectedPack(result.pack,catalog.kind);
+      }
       if (custom) this.commit({layoutLink:link},false);
-      this.pendingBoard = result;
+      if (!catalog?.kind) this.pendingBoard = result;
       const status = result.bundled ? '网络不可用，预览内置版本' :
         result.errors?.length ? '资料暂未更新，预览默认值：'+result.errors.join(' · ') : '';
-      this.setData({nav:'settings',cloudManager:false,pendingIndependent:true,status});
-      this.openPreview(result.pack);
+      this.setData({nav:'settings',cloudManager:false,pendingIndependent:!catalog?.kind,previewCatalogSelection:catalog || null,status});
+      this.openPreview(result.pack,false,false,catalog || null);
     } catch (error) {
       if (this.boardRequest === request) this.setData({boardError:message(error)});
     } finally {
@@ -538,7 +676,7 @@ Page({
     if(id!=='photo')this.editingPhoto=null;
     this.pendingBoard=null;
     this.commit({kind:id},false);
-    this.setData({nav:'cards',drawer:false,previewPack:null,presetEditor:false,pendingIndependent:false,layoutEditor:false,sourcesOpen:false,previewLoading:true,previewError:'',kind:id,title:this.kindName(id),refreshable:this.canRefresh(id),editor:false,photoControls:false,
+    this.setData({nav:'cards',drawer:false,previewPack:null,previewCatalogSelection:null,presetEditor:false,pendingIndependent:false,layoutEditor:false,sourcesOpen:false,previewLoading:true,previewError:'',kind:id,title:this.kindName(id),refreshable:this.canRefresh(id),editor:false,photoControls:false,
       ...(!this.data.busy && {status:''}),
       imageKind:photoKinds.includes(id),sceneShortcut:id.startsWith('scene:'),isCustomBoard:!!this.board(id)?.manifest,
       draftScale:this.state.scale,draftSpacing:this.state.spacing,draftElement:this.state.elementSpacing,draftSnap:this.state.textSnap,
@@ -1217,17 +1355,18 @@ Page({
     const entry=this.state.layouts[index];
     if (entry) return this.openPreview(entry.pack,true,entry.builtin);
   },
-  openPreview(pack, restoring = false, restoreBuiltin = false) {
+  openPreview(pack, restoring = false, restoreBuiltin = false, catalogSelection = null) {
     const kinds=Object.keys(pack.templates).map(id=>({id,name:cardName(id)}));
     const independent = this.pendingBoard?.pack === pack;
     if (!independent) this.pendingBoard = null;
-    this.setData({previewPack:pack,packKinds:kinds,packKind:kinds[0].id,presetEditor:false,restoring,restoreBuiltin,
+    this.setData({previewPack:pack,packKinds:kinds,packKind:kinds[0].id,previewCatalogSelection:catalogSelection,presetEditor:false,restoring,restoreBuiltin,
       pendingIndependent:independent,previewLoading:true,previewError:''});
+    this.preparePackPreviews(pack,kinds);
     this.redraw();
     wx.pageScrollTo({scrollTop:0,duration:200});
   },
   choosePackCard({currentTarget:{dataset:{id}}}) { this.setData({packKind:id,previewLoading:true,previewError:''}); this.redraw(); },
-  closePreview() { this.pendingBoard=null;this.setData({previewPack:null,pendingIndependent:false}); this.redraw(); },
+  closePreview() { this.pendingBoard=null;this.setData({previewPack:null,pendingIndependent:false,previewCatalogSelection:null}); this.redraw(); },
   async applyPack() {
     const preview=this.data.previewPack;
     if(this.data.pendingIndependent&&this.pendingBoard)return this.addBoard(this.pendingBoard);
@@ -1236,8 +1375,9 @@ Page({
     layouts.unshift({at:stamp(new Date())+' '+clock(new Date()),pack:current,builtin:!this.state.layout});
     const layout=this.data.restoring ? (this.data.restoreBuiltin ? null : preview)
       : {...preview,templates:{...this.state.layout?.templates,...preview.templates}};
-    this.commit({layout,layouts:layouts.slice(0,12)});
-    this.setData({previewPack:null,layoutUpdate:null,status:'版式已应用',refreshable:this.canRefresh(this.data.kind)});
+    this.commit({layout,layouts:layouts.slice(0,12),...(this.data.previewCatalogSelection ? {catalogSelection:{...this.data.previewCatalogSelection,url:this.data.previewCatalogSelection.url}} : {})});
+    const appliedName=this.data.previewCatalogSelection?.branchTitle || preview.name;
+    this.setData({previewPack:null,previewCatalogSelection:null,layoutUpdate:null,status:(this.data.previewCatalogSelection ? appliedName+' · '+this.data.previewCatalogSelection.versionName+' 已应用' : '版式已应用'),refreshable:this.canRefresh(this.data.kind)});
     this.redraw();
   },
 });

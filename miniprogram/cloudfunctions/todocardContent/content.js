@@ -314,8 +314,8 @@ function createHandler({ getCaller, upload, fetch = fetchContent, imageResponse 
             directory=JSON.parse(readFileSync(join(__dirname,'catalog.json'),'utf8'));
           }
           data=(directory.categories||[]).flatMap(category=>(category.branches||[]).flatMap(branch=>
-            (branch.versions||[]).map(version=>({
-              title:branch.title,category:category.id,categoryTitle:category.title,
+            (branch.versions||[]).filter(version=>!String(version.url||'').startsWith('builtin://')).map(version=>({
+              title:branch.title,kind:branch.kind,category:category.id,categoryTitle:category.title,
               branch:branch.id,branchTitle:branch.title,version:version.id,versionName:version.name,
               url:version.url,group:category.title,description:branch.description||`${category.title} · ${branch.title}`,
             }))));

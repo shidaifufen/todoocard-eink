@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>土豆片 1.0.40 · 卡片控制台</title>
+<title>土豆片 1.0.42 · 卡片控制台</title>
 <link rel="icon" type="image/x-icon" href="/static/favicon.ico">
 <link rel="stylesheet" href="./online/controls.css">
 <style>
@@ -125,9 +125,56 @@
 .photo-tools input[type=range]{width:100%}.photo-file{display:flex;align-items:center;gap:10px;font-size:13px}.photo-file input{max-width:240px}
 .tone-reset{float:right;padding:1px 7px;font-size:11px;color:var(--dim)}.tone-presets button[aria-pressed=true]{border-color:var(--accent,#4f85ff);background:#4f85ff26}
 @media(max-width:1050px){.photo-workbench{grid-template-columns:1fr}.photo-previews{position:static;max-width:580px;margin:auto;width:100%}}
-.layout-catalog {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13em,100%),1fr));gap:10px;min-width:0;border:0;padding:8px 0;margin:0}
+.layout-catalog {display:grid;grid-template-columns:minmax(0,1.1fr) minmax(300px,.9fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;gap:12px 20px;min-width:0;border:0;padding:8px 0;margin:0}
+#layoutSettings + .card {display:none}
+.layout-catalog>legend {grid-column:1/-1}
+.layout-subscription-main {grid-column:1/-1;display:grid;grid-template-columns:minmax(240px,.75fr) minmax(0,1.25fr) auto;align-items:end;gap:12px}
+.layout-subscription-main>label {margin:0}
+.layout-subscription-status {min-height:2em;align-self:center;color:var(--sub);font-size:12px}
+.layout-subscription-main>[data-layout-browse] {white-space:nowrap}
+.layout-browse-heading,.layout-browse-controls,.layout-catalog>[data-layout-catalog-status],.layout-catalog>.layout-actions {grid-column:1/-1}
+.layout-current-preview {grid-column:2;grid-row:4;min-width:0;align-self:start;position:sticky;top:12px}
+.layout-version-gallery {grid-column:1;grid-row:4;min-width:0}
+.layout-version-gallery-title {font-weight:600}
+.layout-preview {margin:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.layout-preview figure {max-width:360px!important}
+.layout-preview-current {padding:7px 9px;border-radius:8px;background:color-mix(in srgb,var(--accent) 12%,var(--panel))}
+.layout-preview .layout-actions {position:sticky;bottom:0;padding:10px 0;background:var(--panel)}
+@media(max-width:900px){.layout-catalog{display:block}.layout-subscription-main{grid-template-columns:1fr auto}.layout-subscription-status{grid-column:1}.layout-current-preview{position:static;margin-top:14px}.layout-version-gallery{margin-top:12px}}
 .layout-catalog label {display:grid;gap:5px;min-width:0;margin:0}
+.layout-catalog label[hidden] {display:none!important}
 .layout-catalog select {box-sizing:border-box;min-width:0;width:100%;margin:0}
+.layout-branch-strip {display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;padding:4px 1px 8px;white-space:nowrap}
+.layout-branch-picker {min-width:0}.layout-branch-picker>span {display:block;margin:0 0 5px;color:var(--sub);font-size:12px}
+.layout-branch-chip {flex:0 0 auto;max-width:15em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layout-branch-chip.active {border-color:var(--accent);background:var(--accent);color:var(--on-accent,#fff)}
+.layout-catalog select[size],.layout-preview select[size] {box-sizing:border-box;height:auto;min-height:2.8em;max-height:10.5em;width:100%;overflow:auto}
+.layout-preview-version-list {width:100%;max-height:10.5em;overflow:auto}
+.layout-version-gallery {min-width:0}
+.layout-version-gallery-title {margin:8px 0;color:var(--sub);font-size:12px}
+.layout-version-cards {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:10px;max-height:440px;overflow-y:auto;overscroll-behavior:contain;padding:2px}
+.layout-version-card {display:flex;flex-direction:column;min-width:0;width:100%;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);text-align:left}
+.layout-version-card[aria-pressed=true] {border:2px solid var(--accent);padding:7px;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 14%,transparent)}
+.layout-version-poster {position:relative;display:block;overflow:hidden;width:100%;aspect-ratio:2/3;border:1px solid var(--line);border-radius:8px;background:#fff}
+.layout-version-poster img {display:block;width:100%;height:100%;object-fit:contain;background:#fff}
+.layout-version-loading {display:grid;width:100%;height:100%;place-items:center;color:var(--sub);font-size:12px}
+.layout-version-meta {display:flex;flex-direction:column;gap:4px;min-width:0;padding:8px 3px 3px}
+.layout-version-meta strong,.layout-version-meta small {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.layout-version-meta small {color:var(--sub)}
+.layout-version-card:focus-visible,.layout-branch-chip:focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:520px){.layout-version-cards{grid-template-columns:1fr;max-height:390px}.layout-version-card{display:grid;grid-template-columns:94px minmax(0,1fr);align-items:center;gap:10px}.layout-version-poster{width:94px}.layout-version-meta{padding:0}}
+@media(min-width:900px){.layout-version-cards{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));max-height:500px}.layout-version-card:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.14)}}
+.layout-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.layout-actions>button {flex:0 1 auto}
+.layout-active {margin:4px 0 10px}
+.layout-advanced {margin:12px 0;border-top:1px solid var(--line);padding-top:10px}
+.layout-advanced>summary {cursor:pointer;color:var(--sub);font-size:13px}
+.layout-preview {margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+.layout-preview-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.layout-preview-heading h4 {margin:4px 0}
+.layout-preview-current {margin:0}
+.layout-preview [data-layout-selected][hidden] {display:none}
+.layout-local-actions {margin-top:14px}
 </style>
 
 <style>
@@ -1677,7 +1724,7 @@ window.refreshLayoutCard = kind => {
 boot();
 </script>
 <script type="module">
-import { mountLayouts } from './layout-ui.js';
+import { mountLayouts } from './layout-ui.js?v=1.0.42-catalog-grid';
 import { mountOnline } from './online/ui.js';
 import { mountTone, neutral, tuneImage } from './online/tone.js';
 window.peToneKit={mountTone,neutral,tuneImage};peBind();
@@ -1790,11 +1837,13 @@ async function layoutRequest(action, body, kind, origin) {
 
 mountLayouts(document.getElementById('layoutSettings'), {
   catalog: async fresh => {
-    const response = await fetch('/api/card/layout/catalog' + (fresh ? '?fresh=1' : ''));
+    const response = await fetch('./online/catalog.json', {cache:fresh ? 'reload' : 'no-cache'});
+    if (!response.ok) throw Error('读取本机版式目录失败');
     const data = await response.json();
-    if (!response.ok || !data.ok) throw Error(data.error || '读取云端目录失败');
+    if (data.catalogVersion !== 1 || !Array.isArray(data.categories)) throw Error('版式目录格式无效');
     return data;
   },
+  currentKind: () => document.querySelector('#tplNav button.on')?.dataset.tpl || 'summary',
   read: () => layoutRequest(),
   fetch: link => layoutRequest('fetch', link),
   parse: raw => JSON.parse(raw.replace(/^\uFEFF/, '')),
@@ -1815,6 +1864,7 @@ mountLayouts(document.getElementById('layoutSettings'), {
   },
   update: (action, pending, origin) => layoutRequest(action, pending ? JSON.stringify(pending) : '', undefined, origin),
   changed: async kind => {await load();await loadLayoutHistory();window.refreshLayoutCard(kind);},
+  checkUpdates: () => window.checkLayoutUpdate(),
 });
 </script>
 
@@ -1962,7 +2012,8 @@ async function histFav(path){
 <script>
 // ── 版式包：在线更新检查 + 历史回退 ──
 async function checkLayoutUpdate(){
-  document.getElementById('layoutUpdateMsg').textContent = '在上方查看新版预览，确认后应用；获取失败时保留当前版式。';
+  const status=document.querySelector('[data-layout-catalog-status]');
+  if(status)status.textContent='正在获取当前订阅的最新版本…';
   document.getElementById('layoutSettings').dispatchEvent(new CustomEvent('layout-fetch'));
 }
 async function loadLayoutHistory(){

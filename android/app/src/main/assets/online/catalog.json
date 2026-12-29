@@ -1,0 +1,609 @@
+{
+  "catalogVersion": 1,
+  "categories": [
+    {
+      "id": "weather",
+      "title": "天气",
+      "branches": [
+        {
+          "id": "weather-info",
+          "title": "气象信息",
+          "kind": "weather2",
+          "description": "空气、日出日落、湿度和天气详情",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "空气与光照 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-air-sun-dashboard.json"
+            },
+            {
+              "id": "v1",
+              "name": "今天几点天亮 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-day-night.json"
+            }
+          ]
+        },
+        {
+          "id": "weather-dashboard",
+          "title": "天气看板",
+          "kind": "weather",
+          "description": "较大气温、趋势和气象数据展示",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "通勤气温 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-commute-forecast.json"
+            },
+            {
+              "id": "v2",
+              "name": "清晰天气 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/weather-dashboard-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "出门天气 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-weather-field.json"
+            },
+            {
+              "id": "v1",
+              "name": "蓝色天气看板 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-weather-blue-weather.json"
+            },
+            {
+              "id": "v1",
+              "name": "安卓原版 · 天气看板 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-weather.json"
+            },
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://weather"
+            }
+          ]
+        },
+        {
+          "id": "color-block-weather",
+          "title": "色块天气",
+          "kind": "weather2",
+          "description": "满版色块、天气分区与空气质量信息",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "天气色卡 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-weather-tiles.json"
+            },
+            {
+              "id": "v1",
+              "name": "色块天气·原版 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-weather-blue-weather2.json"
+            },
+            {
+              "id": "v2",
+              "name": "色块天气 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-weather2-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "安卓原版 · 色块天气 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-weather2.json"
+            },
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://weather2"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "title": "每日总结",
+      "branches": [
+        {
+          "id": "daily-summary",
+          "title": "每日总结",
+          "kind": "summary",
+          "description": "日期、天气、待办、进度与每日内容",
+          "versions": [
+            {
+              "id": "v2",
+              "name": "晨间简报 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-daily-brief-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "晨间简报 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-daily-brief.json"
+            },
+            {
+              "id": "v1",
+              "name": "桌面日程 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-desk-agenda.json"
+            },
+            {
+              "id": "v1",
+              "name": "安卓原版 · 每日总结 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-summary.json"
+            },
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://summary"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "todo",
+      "title": "待办",
+      "branches": [
+        {
+          "id": "todo-list",
+          "title": "待办清单",
+          "kind": "todo",
+          "description": "待办列表与日程清单的不同排版",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "习惯清单 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/habit-checklist.json"
+            },
+            {
+              "id": "v1",
+              "name": "一周安排 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/weekly-overview.json"
+            },
+            {
+              "id": "v1",
+              "name": "家庭备忘 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/household-memo.json"
+            },
+            {
+              "id": "v1",
+              "name": "专注清单 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/focus-list.json"
+            },
+            {
+              "id": "v2",
+              "name": "今日待办 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-todo-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "安卓原版 · 今日待办 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-todo.json"
+            },
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://todo"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "countdown",
+      "title": "倒计时",
+      "branches": [
+        {
+          "id": "countdown-list",
+          "title": "倒计时清单",
+          "kind": "countdown",
+          "description": "期限、纪念日和倒计时列表",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "期限看板 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/deadline-board.json"
+            },
+            {
+              "id": "v2",
+              "name": "纪念日清单 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/anniversary-list-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "纪念日清单 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/anniversary-list.json"
+            },
+            {
+              "id": "v1",
+              "name": "安卓原版 · 倒计时 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-countdown.json"
+            },
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://countdown"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "calendar",
+      "title": "月历",
+      "branches": [
+        {
+          "id": "calendar",
+          "title": "月历",
+          "kind": "calendar",
+          "description": "不同月历排版",
+          "versions": [
+            {
+              "id": "v2",
+              "name": "桌面月历 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/monthly-desk-calendar-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "桌面月历 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/monthly-desk-calendar.json"
+            },
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://calendar"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "progress",
+      "title": "进度",
+      "branches": [
+        {
+          "id": "progress-cards",
+          "title": "进度卡",
+          "kind": "progress",
+          "description": "年度点阵和进度信息排版",
+          "versions": [
+            {
+              "id": "v2",
+              "name": "年度点阵 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/year-dot-grid-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "年度点阵 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/year-dot-grid.json"
+            },
+            {
+              "id": "v1",
+              "name": "今天与今年 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/milestone.json"
+            },
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://progress"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "quote",
+      "title": "每日一句",
+      "branches": [
+        {
+          "id": "daily-quote",
+          "title": "每日一句",
+          "kind": "quote",
+          "description": "引文、歌词、便笺和天气等不同版式",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "一句＋天气 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-quote-weather.json"
+            },
+            {
+              "id": "v2",
+              "name": "极简引文 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-minimal-quote-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "极简引文 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-minimal-quote.json"
+            },
+            {
+              "id": "v1",
+              "name": "摘录剪报 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-reading-clipping.json"
+            },
+            {
+              "id": "v1",
+              "name": "歌词海报 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-lyric-poster.json"
+            },
+            {
+              "id": "v1",
+              "name": "一封短信 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-letter-note.json"
+            },
+            {
+              "id": "v1",
+              "name": "安卓原版 · 每日一句 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-quote.json"
+            },
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://quote"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "poem",
+      "title": "诗词",
+      "branches": [
+        {
+          "id": "daily-poem",
+          "title": "每日诗词",
+          "kind": "poem",
+          "description": "诗笺、诗词日签和诗词日历等不同版式",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "每日诗词·经典白底 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-poem-classic.json"
+            },
+            {
+              "id": "v1",
+              "name": "诗笺 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-poetry-folio.json"
+            },
+            {
+              "id": "v1",
+              "name": "墨色诗帖 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-ink-poem.json"
+            },
+            {
+              "id": "v2",
+              "name": "诗词日签 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-verse-almanac-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "诗词日签 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-verse-almanac.json"
+            },
+            {
+              "id": "v1",
+              "name": "诗词日历 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/verse-almanac.json"
+            },
+            {
+              "id": "v1",
+              "name": "安卓原版 · 每日诗词 · 经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/android-original-poem.json"
+            },
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://poem"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "news",
+      "title": "实时资讯",
+      "branches": [
+        {
+          "id": "live-rates",
+          "title": "汇率速览",
+          "kind": "custom",
+          "description": "美元对人民币、港币、欧元和日元，显示参考汇率日期",
+          "versions": [
+            {
+              "id": "live",
+              "name": "实时更新",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-rates.json"
+            }
+          ]
+        },
+        {
+          "id": "live-holidays",
+          "title": "假日倒数",
+          "kind": "custom",
+          "description": "默认中国内地，完整放假区间、天数、跨年倒数及后续补班日期",
+          "versions": [
+            {
+              "id": "live",
+              "name": "实时更新",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-holidays.json"
+            }
+          ]
+        },
+        {
+          "id": "live-holidays-hk",
+          "title": "香港假日倒数",
+          "kind": "custom",
+          "description": "中国香港公众假期和最近一个假期的倒数，可独立添加",
+          "versions": [
+            {
+              "id": "live",
+              "name": "实时更新",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-holidays-hk.json"
+            }
+          ]
+        },
+        {
+          "id": "live-earthquake",
+          "title": "一周地震",
+          "kind": "custom",
+          "description": "美国地质调查局近一周最新重要地震，显示震级、时间和深度",
+          "versions": [
+            {
+              "id": "live",
+              "name": "实时更新",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-earthquake.json"
+            }
+          ]
+        },
+        {
+          "id": "live-television",
+          "title": "剧集档案",
+          "kind": "custom",
+          "description": "每日轮换，包含剧集首播日期、平台、状态、评分及简介",
+          "versions": [
+            {
+              "id": "live",
+              "name": "实时更新",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-television.json"
+            }
+          ]
+        },
+        {
+          "id": "online-history-note",
+          "title": "历史一页",
+          "kind": "custom",
+          "description": "按当天日期联网查询历史事件，可切换条目",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/online-history-note.json"
+            }
+          ]
+        },
+        {
+          "id": "live-community-note",
+          "title": "联网资料便笺",
+          "kind": "custom",
+          "description": "GitHub 项目名、收藏数及默认备注，云端定时更新；自定义字段编辑使用下方教程的原始配置",
+          "versions": [
+            {
+              "id": "live",
+              "name": "实时更新",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/live-community-note.json"
+            }
+          ]
+        },
+        {
+          "id": "builtin-custom",
+          "title": "自定义卡片 · 内置版",
+          "kind": "custom",
+          "description": "本机客户端内置布局",
+          "versions": [
+            {
+              "id": "builtin",
+              "name": "本机内置版",
+              "url": "builtin://custom"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "learning",
+      "title": "学习",
+      "branches": [
+        {
+          "id": "english-phrase",
+          "title": "英语短语",
+          "kind": "custom",
+          "description": "自带短语、释义、例句和搭配的示例",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/english-phrase.json"
+            }
+          ]
+        },
+        {
+          "id": "idiom-notebook",
+          "title": "成语笔记",
+          "kind": "custom",
+          "description": "收录成语读音、释义和例句，可替换词条",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/idiom-notebook.json"
+            }
+          ]
+        },
+        {
+          "id": "developer-note",
+          "title": "开发者笔记",
+          "kind": "custom",
+          "description": "包含一条可实用的 Git 技巧，命令与解释可编辑",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/developer-note.json"
+            }
+          ]
+        },
+        {
+          "id": "question-card",
+          "title": "问题卡",
+          "kind": "custom",
+          "description": "在桌边展示一个复盘或学习问题",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/question-card.json"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "custom",
+      "title": "自定义",
+      "branches": [
+        {
+          "id": "profile-card",
+          "title": "桌面名片",
+          "kind": "custom",
+          "description": "姓名、角色和联络方式为可替换示例",
+          "versions": [
+            {
+              "id": "v2",
+              "name": "桌面名片 · v2",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/profile-card-v2.json"
+            },
+            {
+              "id": "v1",
+              "name": "经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/profile-card.json"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "restore",
+      "title": "恢复版式",
+      "branches": [
+        {
+          "id": "restore-poem-weather",
+          "title": "仅恢复原版诗词与天气",
+          "kind": "poem",
+          "description": "每日诗词恢复经典白底红线，天气看板恢复安装版本的原内置版式；赏析最小18，超长明确省略",
+          "versions": [
+            {
+              "id": "v1",
+              "name": "经典版 · v1",
+              "url": "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/restore-poem-weather.json"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

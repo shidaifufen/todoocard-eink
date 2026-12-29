@@ -234,10 +234,14 @@ internal fun CloudBoardManager(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             versions.forEach { scene ->
                                                 val installed = boards.any { it.origin == scene.url }
-                                                FilterChip(selected = installed, enabled = !working,
+                                                FilterChip(selected = installed || scene.builtin, enabled = !working && !scene.builtin,
                                                     onClick = { fetch(scene.url) },
                                                     label = { Text(scene.versionName.ifBlank { "预览" } +
-                                                        if (installed) " · 已添加" else "") })
+                                                        when {
+                                                            scene.builtin -> " · 本机内置"
+                                                            installed -> " · 已添加"
+                                                            else -> ""
+                                                        }) })
                                             }
                                         }
                                         HorizontalDivider()

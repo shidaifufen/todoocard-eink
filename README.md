@@ -4,20 +4,22 @@
 
 > macOS 与 Windows 都已验证；网页版（纯浏览器，Web Bluetooth）见 [todoocard-web](https://github.com/shidaifufen/todoocard-web)。
 
-最新版：[Windows 1.0.40](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.40-windows) · [macOS 1.0.40](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.40-macos) · [Android 1.8.40](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.8.40-android)。iOS 源码也加入类型、样式和版本选择。微信小程序客户端源码同步，微信体验/正式发布仍需在微信公众平台完成。
+当前客户端版本目标为 Web/桌面 1.0.42、小程序 1.2.10、Android 1.8.41。三端共用按卡片类型、样式分支和版本组织的公开目录，微信体验/正式发布仍需在微信公众平台完成。
+
+本次同步把相近样式归到 24 个分支中，目录共保留 68 个版本和所有 52 个静态回退预览。内置版合并进对应类型目录。手机端按分支查看所有版本卡面，完整多卡包在候选预览里同时显示每张卡片缩略图，并标注本地在用版本。选择与预览不会应用，确认按钮才会更新本地。
 
 ---
 
 
 ## 安卓版（原生 Kotlin）
 
-- 安装包 [Android 1.8.40](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.8.40-android)。使用固定签名，可覆盖升级已采用该签名的版本。安装后可在「设置 → 关于 → 在线升级」检查并安装后续正式版。
+- 安装包 [Android 1.8.41](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.8.41-android)。使用固定签名，可覆盖升级已采用该签名的版本。安装后可在「设置 → 关于 → 在线升级」检查并安装后续正式版。
 - 源码：`android/`；构建：push 到 main 触发 `.github/workflows/build-android.yml`
 - 功能：卡片模板、照片裁切与调色、相册、每日计划与发送历史、配对后等广播推送、Android 系统分享与跨窗口拖放图片
 - 荣耀任意门由 MagicOS 推荐服务。土豆片已接入 Android 系统图片分享入口，任意门的厂商级独立服务仍需荣耀官方推荐服务接入。[荣耀任意门说明](https://www.honor.com/cn/support/content/zh-cn15868678/)
 - 交接与真机调试：见 [HANDOFF-ANDROID.md](HANDOFF-ANDROID.md)
 
-本次更新见 [跨端看板目录与版本选择](docs/LAYOUT-CATALOG-1.0.40.md)：按卡片类型、样式分支管理版式版本，支持固定历史版。Android、iOS、小程序、桌面和网页共用公开 JSON 目录。新增天气卡分区排版，并把天气图表、分隔线和外框统一到 2px 线宽。
+本次更新见 [跨端看板目录与版本选择](docs/LAYOUT-CATALOG-1.0.42.md)：相近样式合并为少量分支，完整目录保留 68 个版本，内置版并入对应类型。手机端和桌面端支持整包多卡预览与本地在用标记，Android、iOS、小程序、桌面和网页共用公开 JSON 目录。
 
 ### Android 1.8.18 操作更新
 
@@ -58,8 +60,8 @@ Windows、macOS 和纯网页版也可以导入同一份 JSON。在「看板版�
 
 | 平台 | 下载 |
 |---|---|
-| macOS (Apple Silicon) | [macOS 1.0.40](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.40-macos) |
-| Windows (x64) | [Windows 1.0.40](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.40-windows) |
+| macOS (Apple Silicon) | [macOS 1.0.42](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.42-macos) |
+| Windows (x64) | [Windows 1.0.42](https://github.com/shidaifufen/todoocard-eink/releases/tag/v1.0.42-windows) |
 
 1. 解压到任意文件夹（路径别带特殊符号）
 2. macOS 双击 `start-mac.command`（首次右键 → 打开）；Windows 双击 `土豆片卡片工坊.exe`
@@ -69,9 +71,9 @@ Windows、macOS 和纯网页版也可以导入同一份 JSON。在「看板版�
 
 ---
 
-## 1.0.39 更新
+## 1.0.42 / 1.8.41 / 1.2.10 更新
 
-独立自定义模板与“版式包 × 模板”条目、历史筛选/收藏/原图再编辑、完整照片调色、云端目录与更新预览，以及全模板字号/行距和资讯列表排版修复。升级前退出旧版，将旧 `data/` 复制到新程序同名目录；发布包不包含任何用户配置、照片或密钥。详见 [完整更新与验证](docs/DESKTOP-1.0.39.md)。
+版式目录按卡片类型、样式分支和版本统一管理。内置版并入对应类型目录，分支内保留全部版本并标出本地在用版本。桌面端、网页端、Android 和小程序都支持候选预览后再应用，完整版式包保留多卡预览。小程序同步修正手机端分支选择、版本网格和目录回退。升级前退出旧版，将旧 `data/` 复制到新程序同名目录；发布包不包含任何用户配置、照片或密钥。详见 [跨端看板目录与多卡预览](docs/LAYOUT-CATALOG-1.0.42.md)、[桌面与 Web 1.0.42](docs/DESKTOP-1.0.42.md)、[Android 1.8.41](docs/ANDROID-1.8.41.md) 和 [微信小程序 1.2.10](docs/MINIPROGRAM-1.2.10.md)。
 
 ## 能做什么
 
@@ -269,7 +271,7 @@ git tag v1.0.14-windows && git push origin v1.0.14-windows
 
 ### 微信小程序
 
-[微信小程序 1.2.9 使用与部署](miniprogram/README.md)：云端在线场景、云端看板、作者自定义字段、原素材历史再编辑和前台随机计划。看板作者请阅读[投稿与联网配置教程](layouts/CONTRIBUTING.md)。
+[微信小程序 1.2.10 使用与部署](miniprogram/README.md)：云端在线场景、云端看板、作者自定义字段、原素材历史再编辑和前台随机计划。看板作者请阅读[投稿与联网配置教程](layouts/CONTRIBUTING.md)。
 
 ### 版式引擎与云端样式更新
 
