@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {deviceView,savedDeviceView,friendlyFailure} from '../pages/workshop/device.js';
 import {planRows,historyRows,freshPlan} from '../pages/workshop/plans.js';
 let page;
@@ -40,6 +41,16 @@ test('battery pairing can succeed while iPhone image transport discovery remains
   assert.equal(link.action,'重试服务');
   assert.match(link.label,/传图通道未响应/);
   assert.match(link.detail,/72%/);
+});
+
+test('bottom tabs remain legible during a push and navigation stays guarded',async()=>{
+  const wxml=await readFile(new URL('../pages/workshop/index.wxml',import.meta.url),'utf8');
+  const source=await readFile(new URL('../pages/workshop/index.js',import.meta.url),'utf8');
+  const tabs=wxml.match(/<button wx:for="\{\{tabs\}\}"[\s\S]*?<\/button>/)?.[0] || '';
+  assert.ok(tabs);
+  assert.match(tabs,/aria-disabled="\{\{busy\}\}"/);
+  assert.doesNotMatch(tabs,/\sdisabled="\{\{busy\}\}"/);
+  assert.match(source,/goTo\(id\)\s*\{\s*if \(this\.data\.busy\) return wx\.showToast/);
 });
 
 test('history separates confirmed, uncertain and failed pushes with actionable details',()=>{

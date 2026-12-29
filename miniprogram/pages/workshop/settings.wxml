@@ -101,7 +101,7 @@
         <view class="arrow {{settingsGroup === 'about' ? 'arrow-up' : ''}}"></view>
       </button>
       <view wx:if="{{settingsGroup === 'about'}}" class="setting-body">
-      <text class="subtitle">土豆片 1.2.10</text>
+      <text class="subtitle">土豆片 1.2.11</text>
       <text class="subtitle">已保存文件 {{storageInfo.bytes || '0'}} MB · 照片 {{storageInfo.photos || 0}} 张 · 历史 {{storageInfo.history || 0}} 条</text>
       <view class="row"><button class="quiet small grow" bindtap="storageUsage">刷新用量</button>
       <button class="quiet small grow danger" bindtap="clearHistory" disabled="{{busy}}">清理发送历史</button></view>

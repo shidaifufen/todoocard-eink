@@ -209,7 +209,7 @@
   <include src="./settings.wxml"/>
 
   <view class="nav" aria-role="tablist">
-    <button wx:for="{{tabs}}" wx:key="id" class="nav-item {{nav === item.id ? 'current' : ''}}" aria-role="tab" aria-selected="{{nav === item.id}}" data-id="{{item.id}}" bindtap="navTo" disabled="{{busy}}">
+    <button wx:for="{{tabs}}" wx:key="id" class="nav-item {{nav === item.id ? 'current' : ''}}" aria-role="tab" aria-selected="{{nav === item.id}}" aria-disabled="{{busy}}" data-id="{{item.id}}" bindtap="navTo">
       <view class="nav-symbol"><image src="/assets/{{item.id}}.svg" mode="aspectFit"/></view>
       <text>{{item.name}}</text>
     </button>

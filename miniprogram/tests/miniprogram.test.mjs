@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildPayloads,W,H} from '../shared/payload.js';
 import {push,verify,scanCards} from '../lib/bluetooth.js';
+import {openCardConnection} from '../shared/card-connection.js';
 import {duePlans} from '../lib/store.js';
 import {parsePack,githubFile} from '../shared/layout-pack.js';
 import {hasHan,stripSeparators} from '../shared/text.js';
@@ -239,4 +240,66 @@ test('Layout parser and GitHub subscription validate their input',()=>{
   assert.equal(githubFile('https://github.com/shidaifufen/todoocard-eink/blob/main/layouts/featured.json').raw,
     'https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/featured.json');
   assert.throws(()=>githubFile('https://github.com.example.org/x/y/a/b'),/GitHub/);
+});
+
+function iphoneGatt({transportReadyOn = 2} = {}) {
+  const full = value => '0000' + value.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
+  const stats = { connects: 0, disconnects: 0, writes: 0, batteries: 0 };
+  let connected = false;
+  let notification;
+  const gatt = {
+    get connected() { return connected; },
+    async connect() { stats.connects++; connected = true; return gatt; },
+    async disconnect() { stats.disconnects++; connected = false; },
+    async getPrimaryService(number) {
+      if (number === 0x180f) return {
+        async getCharacteristic() {
+          return { async readValue() {
+            stats.batteries++;
+            return new DataView(Uint8Array.of(70).buffer);
+          }};
+        },
+      };
+      if (number === 0xfef0 && stats.connects >= transportReadyOn) return {
+        async getCharacteristic(code) {
+          if (code === 0xfef2) return { uuid:full(code), properties:{write:true} };
+          return {
+            uuid:full(code), properties:{write:true},
+            addEventListener(_, callback) { notification = callback; },
+            removeEventListener() { notification = undefined; },
+            async startNotifications() {},
+            async writeValue() {
+              stats.writes++;
+              notification({target:{value:new DataView(Uint8Array.of(1,244,0).buffer)}});
+            },
+          };
+        },
+      };
+      throw Object.assign(new Error('not found'), {name:'NotFoundError'});
+    },
+  };
+  return { device:{gatt,platform:'ios'}, stats };
+}
+
+test('iPhone retries once when battery works but the first transport service list is incomplete',async()=>{
+  const fake=iphoneGatt({transportReadyOn:2});
+  const session=await openCardConnection(fake.device,()=>{},()=>{},{securePause:0,retryPause:0,replyTimeout:100});
+  assert.equal(session.battery,70);
+  assert.equal(session.blockSize,240);
+  assert.equal(fake.stats.connects,2);
+  assert.equal(fake.stats.disconnects,1);
+  assert.equal(fake.stats.writes,1);
+  await session.close();
+  assert.equal(fake.stats.disconnects,2);
+});
+
+test('iPhone reports a transport discovery failure after one clean reconnect',async()=>{
+  const fake=iphoneGatt({transportReadyOn:3});
+  await assert.rejects(
+    openCardConnection(fake.device,()=>{},()=>{},{securePause:0,retryPause:0,replyTimeout:100}),
+    error=>error.transportDiscoveryMissing && /结束其他设备连接/.test(error.message),
+  );
+  assert.equal(fake.stats.connects,2);
+  assert.equal(fake.stats.disconnects,2);
+  assert.equal(fake.stats.writes,0);
 });

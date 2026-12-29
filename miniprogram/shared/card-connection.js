@@ -75,7 +75,14 @@ export async function openCardConnection(device, log = console.log, onState = ()
           break;
         } catch (error) { if (error.name !== 'NotFoundError') throw error; ctrl = null; }
       }
-      if (!ctrl || !data) throw new Error('未找到完整的卡片控制 / 数据服务');
+      if (!ctrl || !data) {
+        const missing = new Error('未找到完整的卡片控制 / 数据服务');
+        if (device.platform === 'ios' && Number.isFinite(battery)) {
+          missing.name = 'NetworkError';
+          missing.transportDiscoveryMissing = true;
+        }
+        throw missing;
+      }
       log(`准备使用控制特征 ${ctrl.uuid}；数据特征 ${data.uuid}`);
       let blockSize = 0, replyError = '';
       listener = event => {
@@ -113,9 +120,13 @@ export async function openCardConnection(device, log = console.log, onState = ()
       log(`连接准备失败（${stage}）：${error.name || 'Error'}: ${error.message || error}`);
       const details = [error.name, error.message].join(' ');
       const retryable = !/TimeoutError|SecurityError|NotAllowedError|authentication|authorization|encryption|already in progress/i.test(details)
-        && /NetworkError|GATT|断开/i.test(details);
+        && (/NetworkError|GATT|断开/i.test(details) || error.transportDiscoveryMissing);
       if (!retryable || attempt === 1) {
-        if (error.discoveryTimeout) throw new Error('未能发现传图服务。请确认其他设备已结束传输，唤醒卡片后重新扫描。');
+        if (error.discoveryTimeout || error.transportDiscoveryMissing) {
+          const failure = new Error('iPhone 微信未发现完整的传图服务。已断开并重连一次仍未响应，请结束其他设备连接后点「重试服务」或重新扫描。', { cause: error });
+          failure.transportDiscoveryMissing = true;
+          throw failure;
+        }
         if (/10003|权限|蓝牙已关闭|模拟器/.test(error.message)) throw error;
         const help = error.name === 'TimeoutError' ? '，请唤醒卡片后重试' : '';
         throw new Error(`${stage}失败：${error.message || error}${help}`, { cause: error });

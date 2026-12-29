@@ -112,7 +112,7 @@ export async function scanCards(onDevices, includeAll = false, duration = 8000, 
 
 function gattDevice(selected) {
   const deviceId = selected.id;
-  const gatt = { connected: false };
+  const gatt = { connected: false, platform: wx.getDeviceInfo?.()?.platform };
   let closing = Promise.resolve();
   let opening = false;
   let connectionOpen = false;
@@ -212,14 +212,20 @@ function gattDevice(selected) {
     return closing;
   };
   gatt.getPrimaryService = async number => {
-    if (!serviceList) serviceList = (await discover('getBLEDeviceServices', { deviceId })).services;
+    if (!serviceList) {
+      const reply = await discover('getBLEDeviceServices', { deviceId });
+      serviceList = Array.isArray(reply?.services) ? reply.services : [];
+    }
     const entry = serviceList.find(service => sameId(service.uuid, uuid(number)));
     if (!entry) throw missing('找不到服务 ' + number.toString(16));
     const serviceId = entry.uuid;
     let characters;
     return {
       async getCharacteristic(code) {
-        if (!characters) characters = (await discover('getBLEDeviceCharacteristics', { deviceId, serviceId })).characteristics;
+        if (!characters) {
+          const reply = await discover('getBLEDeviceCharacteristics', { deviceId, serviceId });
+          characters = Array.isArray(reply?.characteristics) ? reply.characteristics : [];
+        }
         const characteristic = characters.find(item => sameId(item.uuid, uuid(code)));
         if (!characteristic) throw missing('找不到特征 ' + code.toString(16));
         const options = { deviceId, serviceId, characteristicId: characteristic.uuid };
@@ -304,7 +310,7 @@ function gattDevice(selected) {
       }
     };
   };
-  return { id: deviceId, name: selected.name, gatt };
+  return { id: deviceId, name: selected.name, platform: gatt.platform, gatt };
 }
 
 export async function verify(selected, log, onState) {
