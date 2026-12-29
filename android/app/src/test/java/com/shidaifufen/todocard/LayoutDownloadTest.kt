@@ -61,7 +61,7 @@ class LayoutDownloadTest {
     @Test fun versionedCatalogKeepsCategoriesBranchesAndPinnedVersionsSelectable() {
         val rows=LayoutDownload.parseVersionedCatalog("""{
           "catalogVersion":1,"categories":[{"id":"weather","title":"天气","branches":[
-            {"id":"weather-dashboard","title":"天气 · 大字卡","description":"天气分区排版","versions":[
+            {"id":"weather-dashboard","title":"天气 · 大字卡","kind":"weather","description":"天气分区排版","versions":[
               {"id":"v2","name":"清晰天气 · v2","url":"https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts/scenes/weather-dashboard-v2.json"},
               {"id":"v1","name":"经典布局 · v1","url":"https://raw.githubusercontent.com/shidaifufen/todoocard-eink/v1.0.39-macos/layouts/scenes/online-weather-field.json"},
               {"id":"bad","name":"外部","url":"https://example.com/layout.json"}
@@ -72,6 +72,7 @@ class LayoutDownloadTest {
         assertEquals("weather-dashboard",rows.first().branch)
         assertEquals("v2",rows.first().version)
         assertEquals("清晰天气 · v2",rows.first().versionName)
+        assertEquals("weather",rows.first().kind)
         val pack = LayoutPack.parse(java.io.File("../../layouts/scenes/weather-dashboard-v2.json").readText())
         val (old, id) = CloudBoards.add(emptyList(), pack, rows.last().url)
         val (next, sameId) = CloudBoards.add(old, pack, rows.first().url, rows.map { it.url }.toSet())

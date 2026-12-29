@@ -185,7 +185,7 @@ export const deviceActions = {
       const transportTimeout = error?.discoveryTimeout || error?.transportDiscoveryMissing ||
         /未能发现传图服务|没有回调.*特征|未发现完整的传图服务/i.test(message(error));
       if (transportTimeout && Number.isFinite(this.linkBattery)) {
-        const detail = '已读取电量 ' + this.linkBattery + '%，加密配对通过；iPhone 微信连续两次未返回完整传图服务（FEF0/FDF0）。结束其他设备连接后，点「重试服务」或重新扫描。';
+        const detail = error.message || ('已读取电量 ' + this.linkBattery + '%，加密配对通过；iPhone 微信连续两次未返回完整传图服务（FEF0/FDF0）。结束其他设备连接后，点「重试服务」或重新扫描。');
         this.recordConnection('transportMissing', detail);
       } else this.recordConnection('failed', friendlyFailure(error));
       if (error.canOpenMiniProgramSettings) this.setData({scanPermission:true});

@@ -175,5 +175,7 @@ button.nav-item {flex:1;flex-direction:column;gap:4rpx;min-height:100rpx;padding
 .nav-item.current .nav-symbol {background:var(--tint);}
 .nav-item.current image {filter:brightness(.7) saturate(2.6);}
 .theme-dark .nav-symbol image,.theme-dark .small-icon {filter:brightness(1.55);}
+.theme-dark button.nav-item:not(.current) {color:#d8e6e1;}
+.theme-dark .nav-item:not(.current) .nav-symbol image {filter:brightness(1.35);}
 .theme-dark .nav-item.current image {filter:brightness(1.85);}
 .nav-item.current:active {transform:none;}

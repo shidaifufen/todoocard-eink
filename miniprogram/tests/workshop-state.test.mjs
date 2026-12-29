@@ -51,6 +51,8 @@ test('bottom tabs remain legible during a push and navigation stays guarded',asy
   assert.match(tabs,/aria-disabled="\{\{busy\}\}"/);
   assert.doesNotMatch(tabs,/\sdisabled="\{\{busy\}\}"/);
   assert.match(source,/goTo\(id\)\s*\{\s*if \(this\.data\.busy\) return wx\.showToast/);
+  const styles=await readFile(new URL('../pages/workshop/base.wxss',import.meta.url),'utf8');
+  assert.match(styles,/\.theme-dark button\.nav-item:not\(\.current\) \{color:#d8e6e1;\}/);
 });
 
 test('history separates confirmed, uncertain and failed pushes with actionable details',()=>{

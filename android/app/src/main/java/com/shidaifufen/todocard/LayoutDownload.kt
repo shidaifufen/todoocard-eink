@@ -12,7 +12,7 @@ internal object LayoutDownload {
     private const val LAYOUT_ROOT = "https://raw.githubusercontent.com/shidaifufen/todoocard-eink/main/layouts"
     data class Scene(val title: String, val group: String, val description: String, val url: String,
         val branch: String = url, val version: String = "", val versionName: String = "",
-        val builtin: Boolean = url.startsWith("builtin://")) {
+        val builtin: Boolean = url.startsWith("builtin://"), val kind: String = "") {
         val searchText: String
             get() {
                 val aliases = when (url.substringAfterLast('/')) {
@@ -119,7 +119,8 @@ internal object LayoutDownload {
                         if(!builtin && (!url.startsWith("https://raw.githubusercontent.com/shidaifufen/todoocard-eink/") ||
                             "/layouts/" !in url || url.contains("@") || url.contains("#"))) continue
                         add(Scene(title=name,group=title,description=branch.optString("description"),url=url,branch=branchId,
-                            version=version.optString("id"),versionName=version.optString("name"),builtin=builtin))
+                            version=version.optString("id"),versionName=version.optString("name"),builtin=builtin,
+                            kind=branch.optString("kind")))
                     }
                 }
             }

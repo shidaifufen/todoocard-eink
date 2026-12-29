@@ -5,7 +5,16 @@ import { sendToCard } from '../shared/ble-legacy.js';
 
 const uuid = number => '0000' + number.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
 const sameId = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
-const missing = message => Object.assign(new Error(message), { name: 'NotFoundError' });
+const canonicalBluetoothUuid = value => {
+  const hex = String(value || '').toLowerCase().replace(/[^0-9a-f]/g, '');
+  if (hex.length === 4) return '0000' + hex + '00001000800000805f9b34fb';
+  if (hex.length === 8) return hex + '00001000800000805f9b34fb';
+  return hex;
+};
+const sameBluetoothUuid = (a, b) => !!a && !!b && canonicalBluetoothUuid(a) === canonicalBluetoothUuid(b);
+const missing = (message, availableUuids = []) => Object.assign(new Error(message), {
+  name: 'NotFoundError', availableUuids,
+});
 const hardwareError = error => Object.assign(Error(error.errMsg || '蓝牙操作失败'), {
   errCode: error.errCode,
   name: error.errCode === 10006 ? 'NetworkError' : 'Error',
@@ -83,7 +92,7 @@ export async function scanCards(onDevices, includeAll = false, duration = 8000, 
         if (!item.deviceId) continue;
         const cardName = /^(todoo?card|potatocard|picksmart|nemr|ff:?ff)/i;
         const advertisesCard = item.advertisServiceUUIDs?.some(service =>
-          /^(?:fef0|fdf0)$/i.test(service) || sameId(service, uuid(0xfef0)) || sameId(service, uuid(0xfdf0)));
+          sameBluetoothUuid(service, uuid(0xfef0)) || sameBluetoothUuid(service, uuid(0xfdf0)));
         if (includeAll || cardName.test(item.localName || '') || cardName.test(name) ||
             /^ff:?ff/i.test(item.deviceId) || advertisesCard) {
           found.set(item.deviceId, { id: item.deviceId, name, rssi: item.RSSI });
@@ -149,7 +158,8 @@ function gattDevice(selected) {
   };
   const subscriptions = new Set();
   const matches = (event, options) => sameId(event.deviceId, options.deviceId) &&
-    sameId(event.serviceId, options.serviceId) && sameId(event.characteristicId, options.characteristicId);
+    sameBluetoothUuid(event.serviceId, options.serviceId) &&
+    sameBluetoothUuid(event.characteristicId, options.characteristicId);
   const handleDisconnect = event => {
     if (sameId(event.deviceId, deviceId) && !event.connected) {
       gatt.connected = false;
@@ -216,8 +226,8 @@ function gattDevice(selected) {
       const reply = await discover('getBLEDeviceServices', { deviceId });
       serviceList = Array.isArray(reply?.services) ? reply.services : [];
     }
-    const entry = serviceList.find(service => sameId(service.uuid, uuid(number)));
-    if (!entry) throw missing('找不到服务 ' + number.toString(16));
+    const entry = serviceList.find(service => sameBluetoothUuid(service.uuid, uuid(number)));
+    if (!entry) throw missing('找不到服务 ' + number.toString(16), serviceList.map(service => service.uuid));
     const serviceId = entry.uuid;
     let characters;
     return {
@@ -226,8 +236,8 @@ function gattDevice(selected) {
           const reply = await discover('getBLEDeviceCharacteristics', { deviceId, serviceId });
           characters = Array.isArray(reply?.characteristics) ? reply.characteristics : [];
         }
-        const characteristic = characters.find(item => sameId(item.uuid, uuid(code)));
-        if (!characteristic) throw missing('找不到特征 ' + code.toString(16));
+        const characteristic = characters.find(item => sameBluetoothUuid(item.uuid, uuid(code)));
+        if (!characteristic) throw missing('找不到特征 ' + code.toString(16), characters.map(item => item.uuid));
         const options = { deviceId, serviceId, characteristicId: characteristic.uuid };
         const listeners = new Map();
         const properties = characteristic.properties;

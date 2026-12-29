@@ -1,12 +1,15 @@
 package com.shidaifufen.todocard
 
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -14,7 +17,9 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,6 +50,7 @@ internal fun CloudBoardManager(
     var catalog by remember { mutableStateOf<List<LayoutDownload.Scene>?>(null) }
     var catalogError by remember { mutableStateOf("") }
     val previewCache = remember { mutableMapOf<String, LayoutPack.Pack>() }
+    val thumbnailCache = remember { mutableMapOf<String, Bitmap>() }
     var retry by remember { mutableIntStateOf(0) }
     var link by rememberSaveable { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
@@ -72,9 +78,11 @@ internal fun CloudBoardManager(
     }
 
     fun fetch(url: String) = runAction {
-        val origin = LayoutDownload.resolve(url).toString()
+        val origin = if (url.startsWith("builtin://")) url else LayoutDownload.resolve(url).toString()
         val pack = previewCache[origin] ?: withContext(Dispatchers.IO) {
-            try { LayoutDownload.fetch(origin) }
+            if (origin.startsWith("builtin://")) {
+                LayoutStore.defaultPack(ctx, origin.removePrefix("builtin://"))
+            } else try { LayoutDownload.fetch(origin) }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 val snapshots=ctx.assets.open("online/layout-snapshots.json").bufferedReader().use {
@@ -216,6 +224,9 @@ internal fun CloudBoardManager(
                                     }, label = { Text(group.ifBlank { "全部" }) })
                                 }
                             }
+                            Text("点击版本卡片直接预览，确认后才会应用", color = StudioMuted,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(top = 6.dp, bottom = 2.dp))
                             if (matches.isEmpty()) Text("没有匹配的看板", color = StudioMuted)
                             LazyColumn(Modifier.fillMaxWidth().weight(1f), state = catalogScroll) {
                                 matches.groupBy { it.group }.forEach { (group, scenes) ->
@@ -230,18 +241,15 @@ internal fun CloudBoardManager(
                                             modifier = Modifier.padding(top = 12.dp))
                                         Text(style.description, style = MaterialTheme.typography.bodySmall,
                                             color = StudioMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        Row(Modifier.horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            versions.forEach { scene ->
-                                                val installed = boards.any { it.origin == scene.url }
-                                                FilterChip(selected = installed || scene.builtin, enabled = !working && !scene.builtin,
-                                                    onClick = { fetch(scene.url) },
-                                                    label = { Text(scene.versionName.ifBlank { "预览" } +
-                                                        when {
-                                                            scene.builtin -> " · 本机内置"
-                                                            installed -> " · 已添加"
-                                                            else -> ""
-                                                        }) })
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            contentPadding = PaddingValues(vertical = 8.dp)) {
+                                            items(versions, key = { it.url }) { scene ->
+                                                val installed = boards.any { it.origin == scene.url } ||
+                                                    (scene.builtin && scene.kind.isNotBlank() &&
+                                                        scene.kind !in LayoutStore.changedKinds())
+                                                SceneVersionCard(scene, installed, working, previewCache, thumbnailCache) {
+                                                    fetch(scene.url)
+                                                }
                                             }
                                         }
                                         HorizontalDivider()
@@ -275,5 +283,87 @@ internal fun CloudBoardManager(
                 runAction { onSave(boards.filterNot { it.id == board.id }) }
             }) { Text("移除") } },
             dismissButton = { TextButton(onClick = { remove = null }) { Text("取消") } })
+    }
+}
+
+@Composable
+private fun SceneVersionCard(
+    scene: LayoutDownload.Scene,
+    installed: Boolean,
+    busy: Boolean,
+    previewCache: MutableMap<String, LayoutPack.Pack>,
+    thumbnailCache: MutableMap<String, Bitmap>,
+    onClick: () -> Unit,
+) {
+    val ctx = LocalContext.current
+    var bitmap by remember(scene.url) { mutableStateOf(thumbnailCache[scene.url]) }
+    var loading by remember(scene.url) { mutableStateOf(bitmap == null) }
+    var failed by remember(scene.url) { mutableStateOf(false) }
+
+    LaunchedEffect(scene.url) {
+        if (bitmap != null) {
+            loading = false
+            return@LaunchedEffect
+        }
+        try {
+            val pack = previewCache[scene.url] ?: withContext(Dispatchers.IO) {
+                if (scene.builtin) LayoutStore.defaultPack(ctx, scene.kind)
+                else LayoutDownload.fetch(scene.url)
+            }.also { previewCache[scene.url] = it }
+            val kind = scene.kind.takeIf { it in pack.templates } ?: pack.templates.keys.first()
+            val image = withContext(Dispatchers.Default) {
+                LayoutRender.render(PlanStore.card(ctx).copy(kind = kind), pack.templates.getValue(kind))
+            }
+            thumbnailCache[scene.url] = image
+            bitmap = image
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+
+    Card(
+        onClick = onClick,
+        enabled = !busy,
+        modifier = Modifier.width(156.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (installed) MaterialTheme.colorScheme.secondaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant,
+        ),
+    ) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(
+                Modifier.fillMaxWidth().height(204.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                bitmap?.let {
+                    Image(
+                        bitmap = it.asImageBitmap(),
+                        contentDescription = "预览 ${scene.versionName}",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+                if (loading) CircularProgressIndicator(strokeWidth = 2.dp)
+                if (!loading && failed) Text("预览失败\n点击重试", color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelSmall)
+            }
+            Text(
+                scene.versionName.ifBlank { "版本预览" },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Text(
+                when {
+                    installed -> "本地在用"
+                    scene.builtin -> "本机内置版"
+                    else -> "点击查看完整预览"
+                },
+                color = if (installed) StudioGreen else StudioMuted,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
     }
 }

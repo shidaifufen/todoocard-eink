@@ -7,10 +7,11 @@ import {duePlans} from '../lib/store.js';
 import {parsePack,githubFile} from '../shared/layout-pack.js';
 import {hasHan,stripSeparators} from '../shared/text.js';
 
-function bluetooth({mtu=247,failBattery=false,disconnectAt=-1,connectionError}={}) {
+function bluetooth({mtu=247,failBattery=false,disconnectAt=-1,connectionError,platform='android',shortUuids=false}={}) {
   const full = value => '0000'+value+'-0000-1000-8000-00805f9b34fb';
+  const bleUuid = value => shortUuids ? value : full(value);
   const deviceId = 'FF:FF:00:12:34:56';
-  const control = full('fef1');
+  const control = bleUuid('fef1');
   const chars = new Set(), links = new Set(), scanner = new Set();
   const operations=[], frames=[];
   let paddedLength=0;
@@ -19,7 +20,7 @@ function bluetooth({mtu=247,failBattery=false,disconnectAt=-1,connectionError}={
     for (const callback of chars) callback({deviceId,serviceId,characteristicId,value:Uint8Array.from(bytes).buffer});
   };
   globalThis.wx={
-    getDeviceInfo:()=>({platform:'android'}), openBluetoothAdapter:ok(),
+    getDeviceInfo:()=>({platform}), openBluetoothAdapter:ok(),
     createBLEConnection:({success,fail})=>{
       operations.push('connect');
       if (connectionError) fail(connectionError);
@@ -28,10 +29,10 @@ function bluetooth({mtu=247,failBattery=false,disconnectAt=-1,connectionError}={
     closeBLEConnection:({success})=>{operations.push('disconnect');success();},
     setBLEMTU:({success,mtu})=>{operations.push('mtu:'+mtu);success();},
     getBLEMTU:ok({mtu}),
-    getBLEDeviceServices:ok({services:[{uuid:full('180f')},{uuid:full('fef0')}]}),
+    getBLEDeviceServices:ok({services:[{uuid:bleUuid('180f')},{uuid:bleUuid('fef0')}]}),
     getBLEDeviceCharacteristics:({serviceId,success})=>success({
-      characteristics:(serviceId===full('180f') ? ['2a19'] : ['fef1','fef2']).map(code => ({
-        uuid:full(code),properties:{write:true,writeNoResponse:true},
+      characteristics:(serviceId===bleUuid('180f') ? ['2a19'] : ['fef1','fef2']).map(code => ({
+        uuid:bleUuid(code),properties:{write:true,writeNoResponse:true},
       })),
     }),
     onBLECharacteristicValueChange:callback=>chars.add(callback),
@@ -49,7 +50,7 @@ function bluetooth({mtu=247,failBattery=false,disconnectAt=-1,connectionError}={
       assert.equal(writeType,'write');
       if (characteristicId===control) {
         operations.push('control:'+bytes[0]);
-        if (bytes[0]===1) emit(full('fef0'),control,[1,244,0]);
+        if (bytes[0]===1) emit(bleUuid('fef0'),control,[1,244,0]);
         if (bytes[0]===2) paddedLength=bytes[1] + (bytes[2]<<8) + (bytes[3]<<16);
       } else {
         const frameIndex=new DataView(value).getUint32(0,true);
@@ -60,8 +61,8 @@ function bluetooth({mtu=247,failBattery=false,disconnectAt=-1,connectionError}={
           for (const callback of links) callback({deviceId,connected:false});
           return;
         }
-        emit(full('fef0'),control,[5,0,frameIndex&255,(frameIndex>>8)&255,0,0]);
-        if (frames.length*240===paddedLength) emit(full('fef0'),control,[5,8]);
+        emit(bleUuid('fef0'),control,[5,0,frameIndex&255,(frameIndex>>8)&255,0,0]);
+        if (frames.length*240===paddedLength) emit(bleUuid('fef0'),control,[5,8]);
       }
       success();
     },
@@ -102,6 +103,14 @@ test('Mini Program BLE adapter sends only the expected D-profile bytes', async (
   assert.ok(output.subarray(payload.length).every(byte=>byte===0));
   assert.equal(fake.chars.size,0);
   assert.equal(fake.links.size,0);
+});
+
+test('iPhone BLE adapter accepts short Bluetooth service and characteristic UUIDs',async()=>{
+  const fake=bluetooth({platform:'ios',shortUuids:true});
+  const result=await push(fake.device,new Uint8Array(16),()=>{});
+  assert.equal(result.acked,true);
+  assert.ok(fake.operations.includes('battery'));
+  assert.equal(fake.operations.filter(item=>item==='connect').length,1);
 });
 
 test('A disconnect during block 321 rejects the pending native write and closes once',async()=>{
@@ -275,7 +284,7 @@ function iphoneGatt({transportReadyOn = 2} = {}) {
           };
         },
       };
-      throw Object.assign(new Error('not found'), {name:'NotFoundError'});
+      throw Object.assign(new Error('not found'), {name:'NotFoundError',availableUuids:[full(0x180f)]});
     },
   };
   return { device:{gatt,platform:'ios'}, stats };
@@ -297,7 +306,7 @@ test('iPhone reports a transport discovery failure after one clean reconnect',as
   const fake=iphoneGatt({transportReadyOn:3});
   await assert.rejects(
     openCardConnection(fake.device,()=>{},()=>{},{securePause:0,retryPause:0,replyTimeout:100}),
-    error=>error.transportDiscoveryMissing && /结束其他设备连接/.test(error.message),
+    error=>error.transportDiscoveryMissing && /结束其他设备连接/.test(error.message) && /180f/i.test(error.message),
   );
   assert.equal(fake.stats.connects,2);
   assert.equal(fake.stats.disconnects,2);
