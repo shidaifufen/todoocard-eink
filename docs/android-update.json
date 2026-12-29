@@ -6,8 +6,8 @@
     {
       "name": "todocard-android-1.8.42.apk",
       "browser_download_url": "https://github.com/shidaifufen/todoocard-eink/releases/download/v1.8.42-android/todocard-android-1.8.42.apk",
-      "digest": "",
-      "size": 0
+      "digest": "sha256:55ce54582213e07effaf4edd777d47d379ea6e242e75db295cd5079e5d8c8b79",
+      "size": 16325819
     }
   ]
 }
